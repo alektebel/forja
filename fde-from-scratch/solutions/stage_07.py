@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 07: The workflow that waits for a human.
+"""FDE From Scratch — module 7 (stages 48–55): The workflow that waits for a human.
 
 The smallest machine that can stop: a plan of steps, the gate in it, an
 append-only journal of what happened, and an approval that is the only thing

@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 4: Retrieval that cannot leak a row.
+"""FDE From Scratch — module 4 (stages 27–32): Retrieval that cannot leak a row.
 
 The store stage 3 built is the customer's paperwork read and placed: the records,
 the postings over their text, and the `(tenant, classification)` pair of the row

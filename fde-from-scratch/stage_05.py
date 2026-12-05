@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 5: The legacy system as tools, and the credentials that stay behind.
+"""FDE From Scratch — module 5 (stages 33–40): The legacy system as tools, and the credentials that stay behind.
 
 Stage 4 answered questions out of a store that had already been filtered. This one
 goes the other way: the agent has to act on the customer's system of record — the

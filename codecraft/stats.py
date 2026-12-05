@@ -110,10 +110,29 @@ STAGES = {
     # rejections inside the shared helper), re-derived against L2's, mqtt's,
     # rag's and agents' recorded rows before it was applied; the mutants are the
     # `.fde-dev` harness's sweep, `mutate_all.py <stage>`, all twelve green.
+    # 2026-12-05: the twelve modules were split into 92 one-behaviour stages. Tests
+    # are re-counted per stage (asserts + refusal calls in the stage's helpers);
+    # mutants were measured per module and are booked on each module's first stage.
     "fde-from-scratch": [
-        (158, 87), (122, 78), (107, 76), (131, 65), (155, 77),
-        (112, 67), (106, 74), (116, 68), (66, 54), (76, 75),
-        (122, 79), (106, 84)],
+        (20, 87), (23, None), (9, None), (15, None), (7, None),
+        (4, None), (4, None), (5, None), (3, None), (3, None),
+        (11, None), (17, None), (13, None), (20, None), (43, 78),
+        (9, None), (29, None), (8, None), (25, None), (17, 76),
+        (7, None), (18, None), (6, None), (10, None), (22, None),
+        (22, None), (33, 65), (17, None), (31, None), (15, None),
+        (19, None), (11, None), (21, 77), (14, None), (13, None),
+        (14, None), (12, None), (7, None), (19, None), (40, None),
+        (14, 67), (9, None), (19, None), (14, None), (9, None),
+        (11, None), (31, None), (24, 74), (7, None), (2, None),
+        (6, None), (3, None), (15, None), (12, None), (24, None),
+        (30, 68), (24, None), (6, None), (13, None), (22, None),
+        (16, None), (10, 54), (5, None), (8, None), (9, None),
+        (4, None), (15, None), (9, None), (20, 75), (7, None),
+        (6, None), (9, None), (3, None), (26, None), (23, 79),
+        (6, None), (5, None), (5, None), (6, None), (25, None),
+        (6, None), (7, None), (27, None), (6, None), (15, 84),
+        (12, None), (5, None), (24, None), (21, None), (12, None),
+        (3, None), (7, None)],
     "agentic-retrieval-from-scratch": [
         (74, 50), (104, 64), (93, 58), (95, 56), (91, 57),
         (84, 51), (75, 52), (82, 56), (94, 57), (101, 88)],

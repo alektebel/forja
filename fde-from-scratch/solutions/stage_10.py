@@ -1,4 +1,4 @@
-"""stage_10.py — the solution for stage 10: shadow traffic and a verdict."""
+"""stage_10.py — the solution for module 10 (stages 69–74): shadow traffic and a verdict."""
 
 import estate
 

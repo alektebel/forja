@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 8: The model that fits the customer's GPU.
+"""FDE From Scratch — module 8 (stages 56–61): The model that fits the customer's GPU.
 
 Half of this customer's data may never leave their building, so the model has to
 come to the data — and the machine it lands on is theirs, not a cloud that scales

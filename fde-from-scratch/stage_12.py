@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 12: A runbook that is tested, and an admin who is not you.
+"""FDE From Scratch — module 12 (stages 85–92): A runbook that is tested, and an admin who is not you.
 
 Eleven stages have built things the FDE can demonstrate to a customer. This one
 builds the two artifacts that decide whether the customer still needs the FDE

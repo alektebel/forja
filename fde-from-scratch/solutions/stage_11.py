@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 11: From a vague ask to a scoped four weeks.
+"""FDE From Scratch — module 11 (stages 75–84): From a vague ask to a scoped four weeks.
 
 The solution: a transcript of statements in, a plan out, and the gaps in the
 transcript reported rather than smoothed over. Every statement is validated

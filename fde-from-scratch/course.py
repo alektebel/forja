@@ -1,6 +1,6 @@
 """FDE From Scratch — course manifest.
 
-Twelve graded stages between a customer's reality and a deployment that survives
+Twelve modules, split into 92 one-behaviour stages, between a customer's reality and a deployment that survives
 it. The world is provided and complete and frozen: `estate.py` is the customer —
 an identity provider that signs assertions with its own digest and moves its
 directory only through SCIM, a relational store whose rows carry a tenant, an
@@ -97,7 +97,7 @@ ORDER = 29
 
 
 # --- stage 1 -----------------------------------------------------------------------
-def check_1():
+def check_1(only=None):
     import os
     import shutil
     import sys
@@ -450,12 +450,12 @@ def check_1():
             "a session refused before the assertion was ever verified asked the directory "
             "anyway: %r" % (idp.stats(),))
 
-    def _s1_sessions(s, world):
+    def _s1_sessions_open(s, world):
         idp = world.IdP.build(7)
         grace = _s1_person(s, idp, "grace")
         ada = _s1_person(s, idp, "ada")
         sessions = s.Sessions()
-        assert (sessions.held(), sessions.expired(0)) == ((), ()), (
+        assert sessions.held() == (), (
             "a fresh store holds nobody: %r" % (sessions.held(),))
         later = sessions.open(grace, S1_AUDIENCE, 2, 6)
         assert (later["subject"], later["audience"], later["opened_at"],
@@ -464,15 +464,42 @@ def check_1():
             "later: %r" % (dict(later),))
         assert later["principal"] == grace, (
             "the session carries the principal it was opened for: %r" % (later["principal"],))
+        sessions.open(ada, S1_AUDIENCE, 0, 10)
+        assert sessions.held() == ("ada", "grace"), (
+            "the subjects holding a session come back sorted: %r" % (sessions.held(),))
+
+    def _s1_sessions_valid(s, world):
+        idp = world.IdP.build(7)
+        grace = _s1_person(s, idp, "grace")
+        ada = _s1_person(s, idp, "ada")
+        later = {"subject": "grace", "principal": grace, "audience": S1_AUDIENCE,
+                 "opened_at": 2, "expires_at": 8}
         assert s.session_valid(later, 7) is True, (
             "a session is good one tick before its expiry, and this one was not")
         assert s.session_valid(later, 8) is False, (
             "a session is dead at its own expires_at, and this one was alive at 8")
         assert s.session_valid(later, 9) is False, (
             "a session stays dead after its expiry, and this one was alive at 9")
+        _refuses(s.AuthError, "a session record missing a field",
+                 lambda: s.session_valid({"subject": "ada"}, 0), names=("subject",))
+        _refuses(s.AuthError, "a session record whose fields are in another order",
+                 lambda: s.session_valid({"principal": ada, "subject": "ada",
+                                          "audience": S1_AUDIENCE, "opened_at": 0,
+                                          "expires_at": 10}, 0), names=("expires_at",))
+        _refuses(s.AuthError, "a session that is a string",
+                 lambda: s.session_valid("ada", 0), names=("str",))
+        _refuses(s.AuthError, "a session whose expiry is not a whole number",
+                 lambda: s.session_valid(dict(later, expires_at="8"), 7), names=("8",))
+
+    def _s1_sessions_expired(s, world):
+        idp = world.IdP.build(7)
+        grace = _s1_person(s, idp, "grace")
+        ada = _s1_person(s, idp, "ada")
+        sessions = s.Sessions()
+        later = sessions.open(grace, S1_AUDIENCE, 2, 6)
         sessions.open(ada, S1_AUDIENCE, 0, 10)
-        assert sessions.held() == ("ada", "grace"), (
-            "the subjects holding a session come back sorted: %r" % (sessions.held(),))
+        assert sessions.expired(0) == (), (
+            "a store whose sessions all live has expired nobody: %r" % (sessions.expired(0),))
         assert sessions.expired(7) == (), (
             "a session that has not run out yet is not expired: %r" % (sessions.expired(7),))
         assert sessions.expired(8) == ("grace",), (
@@ -480,12 +507,35 @@ def check_1():
             % (sessions.expired(8),))
         assert sessions.expired(10) == ("ada", "grace"), (
             "both sessions have run out by tick 10: %r" % (sessions.expired(10),))
+
+    def _s1_sessions_current(s, world):
+        idp = world.IdP.build(7)
+        grace = _s1_person(s, idp, "grace")
+        ada = _s1_person(s, idp, "ada")
+        sessions = s.Sessions()
+        later = sessions.open(grace, S1_AUDIENCE, 2, 6)
+        sessions.open(ada, S1_AUDIENCE, 0, 10)
         assert sessions.current("ada", 9)["opened_at"] == 0, (
             "the session is current while it lives: %r" % (sessions.current("ada", 9),))
         assert sessions.current("ada", 10) is None, (
             "a session that has run out is not current at its expires_at")
         assert sessions.current("barbara", 9) is None, (
             "a subject holding no session has no current session")
+        newest = sessions.open(ada, S1_AUDIENCE, 8, 10)
+        assert newest["opened_at"] == 8, (
+            "the second session for a subject is the one that was just opened: %r"
+            % (newest,))
+        assert sessions.current("ada", 12)["opened_at"] == 8, (
+            "the store kept the older session of the two, so a second open did not replace "
+            "the first: %r" % (sessions.current("ada", 12),))
+
+    def _s1_sessions_group(s, world):
+        idp = world.IdP.build(7)
+        grace = _s1_person(s, idp, "grace")
+        ada = _s1_person(s, idp, "ada")
+        sessions = s.Sessions()
+        later = sessions.open(grace, S1_AUDIENCE, 2, 6)
+        sessions.open(ada, S1_AUDIENCE, 0, 10)
         assert sessions.by_group("engineering") == ("ada",), (
             "a session is found by a group its principal is in: %r"
             % (sessions.by_group("engineering"),))
@@ -495,13 +545,14 @@ def check_1():
         assert sessions.by_group("financials") == (), (
             "a group nobody holding a session is in answers nobody: %r"
             % (sessions.by_group("financials"),))
-        newest = sessions.open(ada, S1_AUDIENCE, 8, 10)
-        assert newest["opened_at"] == 8, (
-            "the second session for a subject is the one that was just opened: %r"
-            % (newest,))
-        assert sessions.current("ada", 12)["opened_at"] == 8, (
-            "the store kept the older session of the two, so a second open did not replace "
-            "the first: %r" % (sessions.current("ada", 12),))
+
+    def _s1_sessions_close(s, world):
+        idp = world.IdP.build(7)
+        grace = _s1_person(s, idp, "grace")
+        ada = _s1_person(s, idp, "ada")
+        sessions = s.Sessions()
+        later = sessions.open(grace, S1_AUDIENCE, 2, 6)
+        sessions.open(ada, S1_AUDIENCE, 0, 10)
         assert sessions.close("grace") == ("grace",), (
             "close names the subject whose session it closed: %r" % (sessions.close("grace"),))
         assert sessions.close("grace") == (), (
@@ -510,6 +561,14 @@ def check_1():
         assert sessions.held() == ("ada",), (
             "the closed subject's session is gone and the other is still held: %r"
             % (sessions.held(),))
+
+    def _s1_sessions_refusals(s, world):
+        idp = world.IdP.build(7)
+        grace = _s1_person(s, idp, "grace")
+        ada = _s1_person(s, idp, "ada")
+        sessions = s.Sessions()
+        later = sessions.open(grace, S1_AUDIENCE, 2, 6)
+        sessions.open(ada, S1_AUDIENCE, 0, 10)
         _refuses(s.AuthError, "a session opened for a principal with no subject",
                  lambda: sessions.open({"groups": ()}, S1_AUDIENCE, 0, 10),
                  names=("subject",))
@@ -535,16 +594,6 @@ def check_1():
                  names=("7",))
         _refuses(s.AuthError, "a group name that is not a string",
                  lambda: sessions.by_group(7), names=("7",))
-        _refuses(s.AuthError, "a session record missing a field",
-                 lambda: s.session_valid({"subject": "ada"}, 0), names=("subject",))
-        _refuses(s.AuthError, "a session record whose fields are in another order",
-                 lambda: s.session_valid({"principal": ada, "subject": "ada",
-                                          "audience": S1_AUDIENCE, "opened_at": 0,
-                                          "expires_at": 10}, 0), names=("expires_at",))
-        _refuses(s.AuthError, "a session that is a string",
-                 lambda: s.session_valid("ada", 0), names=("str",))
-        _refuses(s.AuthError, "a session whose expiry is not a whole number",
-                 lambda: s.session_valid(dict(later, expires_at="8"), 7), names=("8",))
 
     def _s1_rows(s, world):
         grid = tuple(tuple(s.refuse_reason(_s1_asker("northwind", clearance),
@@ -747,19 +796,41 @@ def check_1():
 
     import stage_01 as s
     import estate as world
-    _s1_constants(s, world)
-    _s1_rights(s)
-    _s1_principals(s, world)
-    _s1_mixed(s, world)
-    _s1_open(s, world)
-    _s1_sessions(s, world)
-    _s1_rows(s, world)
-    _s1_visible(s, world)
-    _s1_scim(s, world)
-    _s1_twice(s, world)
+    if only is None or "_s1_constants" in only:
+        _s1_constants(s, world)
+    if only is None or "_s1_rights" in only:
+        _s1_rights(s)
+    if only is None or "_s1_principals" in only:
+        _s1_principals(s, world)
+    if only is None or "_s1_mixed" in only:
+        _s1_mixed(s, world)
+    if only is None or "_s1_open" in only:
+        _s1_open(s, world)
+    if only is None or "_s1_sessions_valid" in only:
+        _s1_sessions_valid(s, world)
+    if only is None or "_s1_sessions_open" in only:
+        _s1_sessions_open(s, world)
+    if only is None or "_s1_sessions_expired" in only:
+        _s1_sessions_expired(s, world)
+    if only is None or "_s1_sessions_current" in only:
+        _s1_sessions_current(s, world)
+    if only is None or "_s1_sessions_group" in only:
+        _s1_sessions_group(s, world)
+    if only is None or "_s1_sessions_close" in only:
+        _s1_sessions_close(s, world)
+    if only is None or "_s1_sessions_refusals" in only:
+        _s1_sessions_refusals(s, world)
+    if only is None or "_s1_rows" in only:
+        _s1_rows(s, world)
+    if only is None or "_s1_visible" in only:
+        _s1_visible(s, world)
+    if only is None or "_s1_scim" in only:
+        _s1_scim(s, world)
+    if only is None or "_s1_twice" in only:
+        _s1_twice(s, world)
 
 # --- stage 2 -----------------------------------------------------------------------
-def check_2():
+def check_2(only=None):
     import os
     import shutil
     import sys
@@ -1292,16 +1363,23 @@ def check_2():
     import estate as world
     import network as netmod
     net = netmod.Network.build(7)
-    _constants(s, world)
-    _validate(s, world, net)
-    _plan(s, net)
-    _deploy(s, net)
-    _rollback(s, net)
-    _verify(s, net)
-    _twice(s, net)
+    if only is None or "_constants" in only:
+        _constants(s, world)
+    if only is None or "_validate" in only:
+        _validate(s, world, net)
+    if only is None or "_plan" in only:
+        _plan(s, net)
+    if only is None or "_deploy" in only:
+        _deploy(s, net)
+    if only is None or "_rollback" in only:
+        _rollback(s, net)
+    if only is None or "_verify" in only:
+        _verify(s, net)
+    if only is None or "_twice" in only:
+        _twice(s, net)
 
 # --- stage 3 -----------------------------------------------------------------------
-def check_3():
+def check_3(only=None):
     import os
     import shutil
     import sys
@@ -1832,18 +1910,27 @@ def check_3():
 
     import estate as world
     import stage_03 as s
-    _constants(s, world)
-    _readings(s, world)
-    _money(s, world)
-    _fields(s, world)
-    _tokens(s)
-    _reconcile(s, world)
-    _store(s, world)
-    _report(s, world)
-    _twice(s, world)
+    if only is None or "_constants" in only:
+        _constants(s, world)
+    if only is None or "_readings" in only:
+        _readings(s, world)
+    if only is None or "_money" in only:
+        _money(s, world)
+    if only is None or "_fields" in only:
+        _fields(s, world)
+    if only is None or "_tokens" in only:
+        _tokens(s)
+    if only is None or "_reconcile" in only:
+        _reconcile(s, world)
+    if only is None or "_store" in only:
+        _store(s, world)
+    if only is None or "_report" in only:
+        _report(s, world)
+    if only is None or "_twice" in only:
+        _twice(s, world)
 
 # --- stage 4 -----------------------------------------------------------------------
-def check_4():
+def check_4(only=None):
     import os
     import shutil
     import sys
@@ -2556,17 +2643,25 @@ def check_4():
     import stage_01 as auth
     import stage_03 as etl
     import stage_04 as s
-    _s4_constants(s, world)
-    _s4_search(s, etl, world)
-    _s4_filter(s, auth, etl, world)
-    _s4_species(s, etl, world)
-    _s4_answer(s, etl, world)
-    _s4_audit(s, etl, world)
-    _s4_isolation(s, auth, etl, world)
-    _s4_twice(s, auth, etl, world)
+    if only is None or "_s4_constants" in only:
+        _s4_constants(s, world)
+    if only is None or "_s4_search" in only:
+        _s4_search(s, etl, world)
+    if only is None or "_s4_filter" in only:
+        _s4_filter(s, auth, etl, world)
+    if only is None or "_s4_species" in only:
+        _s4_species(s, etl, world)
+    if only is None or "_s4_answer" in only:
+        _s4_answer(s, etl, world)
+    if only is None or "_s4_audit" in only:
+        _s4_audit(s, etl, world)
+    if only is None or "_s4_isolation" in only:
+        _s4_isolation(s, auth, etl, world)
+    if only is None or "_s4_twice" in only:
+        _s4_twice(s, auth, etl, world)
 
 # --- stage 5 -----------------------------------------------------------------------
-def check_5():
+def check_5(only=None):
     import os
     import shutil
     import sys
@@ -2790,8 +2885,7 @@ def check_5():
                 "the tool %r may never be called: its limit is %r"
                 % (tool["name"], tool["limits"]))
 
-    def _reading(s, estate):
-        """The vault: what it hands over, what it refuses, and what it writes down."""
+    def _vault_secret(s, estate):
         vault = s.Vault(dict(S5_LEASES))
         assert tuple(vault.log()) == (), (
             "the vault keeps a line before it is asked anything: %r" % (vault.log(),))
@@ -2800,7 +2894,22 @@ def check_5():
             "the vault does not answer the secret it holds under a name")
         assert len({vault.secret_of(name) for name in S5_LEASES}) == len(S5_LEASES), (
             "two names answer one secret, and a vault holds one secret per name")
+        _refuses(s.MCPError, "a secret the vault does not hold",
+                 lambda: vault.secret_of("payroll.read"), names=("payroll.read",))
+        _refuses(s.MCPError, "a vault built over something that is not a mapping",
+                 lambda: s.Vault("orders.read"), names=("str",))
+        for line in vault.log():
+            assert isinstance(line, tuple) and len(line) == 4, (
+                "a line the vault kept is %r, not an (action, name, tick, verdict) line"
+                % (line,))
+            assert S5_SECRET not in repr(line), (
+                "the vault wrote down the secret it holds: %r" % (line,))
+            for secret in S5_LEASES.values():
+                assert secret not in repr(line), (
+                    "the vault wrote down one of its secrets: %r" % (line,))
 
+    def _vault_lease(s, estate):
+        vault = s.Vault(dict(S5_LEASES))
         minted = vault.lease("orders.read", 5, 10)
         assert tuple(minted) == s.LEASE_KEYS, (
             "a lease carries %r, not %r" % (tuple(minted), s.LEASE_KEYS))
@@ -2815,7 +2924,29 @@ def check_5():
             "a lease minted at tick 0 for one tick expires at another tick")
         assert vault.lease("orders.read", 3, 7)["expires_at"] == 10, (
             "a lease's deadline is not the tick it was minted at plus its lifetime")
+        _refuses(s.MCPError, "a lease over a name the vault does not hold",
+                 lambda: vault.lease("payroll.read", 4, 0), names=("payroll.read",))
+        assert vault.log()[-1] == ("lease", "payroll.read", 0, "unknown"), (
+            "the vault's line for a name it does not hold is %r" % (vault.log()[-1],))
+        _refuses(s.MCPError, "a lease with no lifetime",
+                 lambda: vault.lease("orders.read", 0, 0), names=("0",))
+        _refuses(s.MCPError, "a lease with a negative lifetime",
+                 lambda: vault.lease("orders.read", -3, 0), names=("-3",))
+        _refuses(s.MCPError, "a lifetime that is not a count",
+                 lambda: vault.lease("orders.read", "five", 0), names=("five",))
+        for line in vault.log():
+            assert isinstance(line, tuple) and len(line) == 4, (
+                "a line the vault kept is %r, not an (action, name, tick, verdict) line"
+                % (line,))
+            assert S5_SECRET not in repr(line), (
+                "the vault wrote down the secret it holds: %r" % (line,))
+            for secret in S5_LEASES.values():
+                assert secret not in repr(line), (
+                    "the vault wrote down one of its secrets: %r" % (line,))
 
+    def _vault_redeem(s, estate):
+        vault = s.Vault(dict(S5_LEASES))
+        minted = vault.lease("orders.read", 5, 10)
         live = vault.lease("orders.read", 4, 0)
         assert vault.redeem(live, 3) == {"name": "orders.read", "expires_at": 4,
                                          "redeemed": True}, (
@@ -2837,28 +2968,12 @@ def check_5():
                  lambda: vault.redeem(spent, 2), names=("orders.read", "redeemed"))
         assert vault.log()[-1] == ("redeem", "orders.read", 2, "spent"), (
             "the vault's line for a lease spent twice is %r" % (vault.log()[-1],))
-
-        _refuses(s.MCPError, "a secret the vault does not hold",
-                 lambda: vault.secret_of("payroll.read"), names=("payroll.read",))
-        _refuses(s.MCPError, "a lease over a name the vault does not hold",
-                 lambda: vault.lease("payroll.read", 4, 0), names=("payroll.read",))
-        assert vault.log()[-1] == ("lease", "payroll.read", 0, "unknown"), (
-            "the vault's line for a name it does not hold is %r" % (vault.log()[-1],))
-        _refuses(s.MCPError, "a lease with no lifetime",
-                 lambda: vault.lease("orders.read", 0, 0), names=("0",))
-        _refuses(s.MCPError, "a lease with a negative lifetime",
-                 lambda: vault.lease("orders.read", -3, 0), names=("-3",))
-        _refuses(s.MCPError, "a lifetime that is not a count",
-                 lambda: vault.lease("orders.read", "five", 0), names=("five",))
-        _refuses(s.MCPError, "a vault built over something that is not a mapping",
-                 lambda: s.Vault("orders.read"), names=("str",))
         _refuses(s.MCPError, "a lease that is not a lease record",
                  lambda: vault.redeem({"name": "orders.read"}, 1), names=("redeemed",))
         _refuses(s.MCPError, "a lease whose flag is not a flag",
                  lambda: vault.redeem(dict(minted, redeemed="no"), 1), names=("no",))
         _refuses(s.MCPError, "a tick that is not a whole number",
                  lambda: vault.redeem(minted, "1"), names=("1",))
-
         for line in vault.log():
             assert isinstance(line, tuple) and len(line) == 4, (
                 "a line the vault kept is %r, not an (action, name, tick, verdict) line"
@@ -3303,17 +3418,29 @@ def check_5():
     import stage_01 as one
     import stage_05 as s
 
-    _constants(s, estate)
-    _reading(s, estate)
-    _catalogue(s)
-    _rights(s, one, estate)
-    _counters(s)
-    _allowed(s, one, estate)
-    _rejections(s, one, estate)
-    _twice(s, one, estate)
+    if only is None or "_constants" in only:
+        _constants(s, estate)
+    if only is None or "_vault_secret" in only:
+        _vault_secret(s, estate)
+    if only is None or "_vault_lease" in only:
+        _vault_lease(s, estate)
+    if only is None or "_vault_redeem" in only:
+        _vault_redeem(s, estate)
+    if only is None or "_catalogue" in only:
+        _catalogue(s)
+    if only is None or "_rights" in only:
+        _rights(s, one, estate)
+    if only is None or "_counters" in only:
+        _counters(s)
+    if only is None or "_allowed" in only:
+        _allowed(s, one, estate)
+    if only is None or "_rejections" in only:
+        _rejections(s, one, estate)
+    if only is None or "_twice" in only:
+        _twice(s, one, estate)
 
 # --- stage 6 -----------------------------------------------------------------------
-def check_6():
+def check_6(only=None):
     import os
     import shutil
     import sys
@@ -3528,7 +3655,7 @@ def check_6():
         _refuses(s.GuardError, "the detections of a number", lambda: s.detect(6789),
                  names=("int",))
 
-    def _masker(s):
+    def _mask(s):
         masker = s.Masker()
         empty = s.Masker()
         assert empty.mapping() == () and empty.seen() == (), (
@@ -3552,16 +3679,6 @@ def check_6():
         assert masker.mask(masked) == (masked, ()), (
             "a text that is already masked has nothing left to replace: %r"
             % (masker.mask(masked),))
-        assert masker.restore(masked) == TEXT, (
-            "restore is the inverse of mask for the text it masked: %r"
-            % (masker.restore(masked),))
-        assert masker.restore("no placeholders here") == "no placeholders here", (
-            "restore touches a text it masked nothing in: %r"
-            % (masker.restore("no placeholders here"),))
-        unknown = masker.restore("%s and [[ssn:9]]" % (masked,))
-        assert unknown == "%s and [[ssn:9]]" % (TEXT,), (
-            "restore puts back its own placeholders and guesses at nothing else: %r"
-            % (unknown,))
         again = masker.mask("again %s" % (CARD,))
         assert again == ("again [[card:1]]", (("[[card:1]]", CARD),)), (
             "a value seen before keeps its placeholder, and the answer is what this call "
@@ -3578,6 +3695,28 @@ def check_6():
         assert strict == ("[[ssn:1]] [[ssn:2]]",
                           (("[[ssn:1]]", pair[0]), ("[[ssn:2]]", pair[1]))), (
             "two values of one kind never share a placeholder: %r" % (strict,))
+        assert [placeholder for placeholder, value in mapping
+                if s.digits(value) and s.digits(value) in placeholder] == [], (
+            "a placeholder carries no digit of the value it hides: %r" % (mapping,))
+        assert len(set(placeholder for placeholder, value in mapping)) == len(mapping), (
+            "two values share one placeholder, so restoring gives the wrong one back: %r"
+            % (mapping,))
+        _refuses(s.GuardError, "the masking of a number", lambda: s.Masker().mask(4111),
+                 names=("int",))
+
+    def _restore(s):
+        masker = s.Masker()
+        masked, mapping = masker.mask(TEXT)
+        assert masker.restore(masked) == TEXT, (
+            "restore is the inverse of mask for the text it masked: %r"
+            % (masker.restore(masked),))
+        assert masker.restore("no placeholders here") == "no placeholders here", (
+            "restore touches a text it masked nothing in: %r"
+            % (masker.restore("no placeholders here"),))
+        unknown = masker.restore("%s and [[ssn:9]]" % (masked,))
+        assert unknown == "%s and [[ssn:9]]" % (TEXT,), (
+            "restore puts back its own placeholders and guesses at nothing else: %r"
+            % (unknown,))
         many = s.Masker()
         numbers = _ssns(11)
         masked_many, mapped_many = many.mask(" ".join(numbers))
@@ -3594,14 +3733,6 @@ def check_6():
             % (many.restore("[[ssn:11]] [[ssn:1]]"),))
         assert many.restore(masked_many) == " ".join(numbers), (
             "eleven numbers go out and eleven come back: %r" % (many.restore(masked_many),))
-        assert [placeholder for placeholder, value in mapping
-                if s.digits(value) and s.digits(value) in placeholder] == [], (
-            "a placeholder carries no digit of the value it hides: %r" % (mapping,))
-        assert len(set(placeholder for placeholder, value in mapping)) == len(mapping), (
-            "two values share one placeholder, so restoring gives the wrong one back: %r"
-            % (mapping,))
-        _refuses(s.GuardError, "the masking of a number", lambda: s.Masker().mask(4111),
-                 names=("int",))
         _refuses(s.GuardError, "the restoring of nothing",
                  lambda: s.Masker().restore(None), names=("NoneType",))
 
@@ -3807,17 +3938,27 @@ def check_6():
 
     import stage_06 as s
     import estate as world
-    _constants(s, world)
-    _digits(s)
-    _luhn(s)
-    _detect(s)
-    _masker(s)
-    _scan(s)
-    _forward(s, world)
-    _twice(s, world)
+    if only is None or "_constants" in only:
+        _constants(s, world)
+    if only is None or "_digits" in only:
+        _digits(s)
+    if only is None or "_luhn" in only:
+        _luhn(s)
+    if only is None or "_detect" in only:
+        _detect(s)
+    if only is None or "_mask" in only:
+        _mask(s)
+    if only is None or "_restore" in only:
+        _restore(s)
+    if only is None or "_scan" in only:
+        _scan(s)
+    if only is None or "_forward" in only:
+        _forward(s, world)
+    if only is None or "_twice" in only:
+        _twice(s, world)
 
 # --- stage 7 -----------------------------------------------------------------------
-def check_7():
+def check_7(only=None):
     import os
     import shutil
     import sys
@@ -3997,7 +4138,7 @@ def check_7():
         # open yet is a workflow the customer can still start and watch stop.
         s.Workflow(PLAN, (), 5)
 
-    def _gate(s):
+    def _gate_start(s):
         flow = s.Workflow(PLAN, APPROVERS, 5)
         record = flow.start("inv-1", 3)
         _state(s, record, {"ticket": "inv-1", "state": "waiting-approval",
@@ -4005,18 +4146,6 @@ def check_7():
                            "approver": "cfo", "due_at": 8,
                            "effects": ("logged", "drafted")},
                "a ticket started at tick 3 with a deadline of 5 ticks")
-        _same_lines(flow.journal(), GATE_LINES, "a ticket that stops at its gate")
-        assert flow.pending(7) == ("inv-1",), (
-            "a ticket due at 8 is still waiting at tick 7: %r" % (flow.pending(7),))
-        assert flow.pending(8) == (), (
-            "a ticket due at 8 waits for nobody at tick 8: %r" % (flow.pending(8),))
-        flow.start("cli-9", 4)
-        assert flow.pending(4) == ("cli-9", "inv-1"), (
-            "pending answers the tickets in order: %r" % (flow.pending(4),))
-        assert flow.pending(8) == ("cli-9",), (
-            "the second ticket started at 4 is due at 9: %r" % (flow.pending(8),))
-        assert flow.pending(9) == (), (
-            "no ticket is pending at tick 9: %r" % (flow.pending(9),))
         _refuses(s.WorkflowError, "a ticket that is already in the workflow",
                  lambda: flow.start("inv-1", 5), names=("inv-1",))
         _refuses(s.WorkflowError, "a ticket that is not a name",
@@ -4031,6 +4160,11 @@ def check_7():
                  lambda: flow.state("nope"), names=("nope",))
         _refuses(s.WorkflowError, "a ticket asked for as a number",
                  lambda: flow.state(7), names=("7",))
+
+    def _gate_journal(s):
+        flow = s.Workflow(PLAN, APPROVERS, 5)
+        flow.start("inv-1", 3)
+        _same_lines(flow.journal(), GATE_LINES, "a ticket that stops at its gate")
         # A gate nobody may open still stops the machine: that is the whole stage.
         closed = s.Workflow(PLAN, (), 5)
         assert closed.start("inv-1", 0)["state"] == "waiting-approval", (
@@ -4039,8 +4173,6 @@ def check_7():
         assert tuple(line["kind"] for line in closed.journal()) == (
             "started", "step", "effect", "step", "effect", "gate"), (
                 "the machine ran to the gate and no further: %r" % (closed.journal(),))
-        _refuses(s.WorkflowError, "an approval with nobody in the approver tuple",
-                 lambda: closed.approve("cfo", "inv-1", 1), names=("cfo",))
         # A plan with no gate at all is done before the caller can ask.
         flat = s.Workflow(FLAT, APPROVERS, 3)
         _state(s, flat.start("inv-1", 0),
@@ -4048,8 +4180,31 @@ def check_7():
                 "next": None, "approver": None, "due_at": 3, "effects": ("drafted",)},
                "a plan with no human step in it")
         _same_lines(flat.journal(), FLAT_LINES, "a plan with no human step in it")
+
+    def _gate_pending(s):
+        flow = s.Workflow(PLAN, APPROVERS, 5)
+        flow.start("inv-1", 3)
+        assert flow.pending(7) == ("inv-1",), (
+            "a ticket due at 8 is still waiting at tick 7: %r" % (flow.pending(7),))
+        assert flow.pending(8) == (), (
+            "a ticket due at 8 waits for nobody at tick 8: %r" % (flow.pending(8),))
+        flow.start("cli-9", 4)
+        assert flow.pending(4) == ("cli-9", "inv-1"), (
+            "pending answers the tickets in order: %r" % (flow.pending(4),))
+        assert flow.pending(8) == ("cli-9",), (
+            "the second ticket started at 4 is due at 9: %r" % (flow.pending(8),))
+        assert flow.pending(9) == (), (
+            "no ticket is pending at tick 9: %r" % (flow.pending(9),))
+        flat = s.Workflow(FLAT, APPROVERS, 3)
+        flat.start("inv-1", 0)
         assert flat.pending(0) == (), (
             "a ticket that is done is not pending: %r" % (flat.pending(0),))
+
+    def _gate_approve(s):
+        closed = s.Workflow(PLAN, (), 5)
+        closed.start("inv-1", 0)
+        _refuses(s.WorkflowError, "an approval with nobody in the approver tuple",
+                 lambda: closed.approve("cfo", "inv-1", 1), names=("cfo",))
         # A human step with no gate of its own waits for the plan's whole tuple.
         opened = s.Workflow(OPEN, APPROVERS, 3)
         assert opened.start("inv-1", 0)["approver"] is None, (
@@ -4351,16 +4506,29 @@ def check_7():
 
     import stage_07 as s
     import estate as world
-    _constants(s, world)
-    _plan_refusals(s)
-    _gate(s)
-    _verdicts(s)
-    _deadline(s)
-    _ledger(s)
-    _twice(s)
+    if only is None or "_constants" in only:
+        _constants(s, world)
+    if only is None or "_plan_refusals" in only:
+        _plan_refusals(s)
+    if only is None or "_gate_start" in only:
+        _gate_start(s)
+    if only is None or "_gate_journal" in only:
+        _gate_journal(s)
+    if only is None or "_gate_pending" in only:
+        _gate_pending(s)
+    if only is None or "_gate_approve" in only:
+        _gate_approve(s)
+    if only is None or "_verdicts" in only:
+        _verdicts(s)
+    if only is None or "_deadline" in only:
+        _deadline(s)
+    if only is None or "_ledger" in only:
+        _ledger(s)
+    if only is None or "_twice" in only:
+        _twice(s)
 
 # --- stage 8 -----------------------------------------------------------------------
-def check_8():
+def check_8(only=None):
     import os
     import shutil
     import sys
@@ -4609,7 +4777,7 @@ def check_8():
         """A scheduler wired the way a deployment is: the catalogue's own records."""
         return s.Scheduler(net.model(name), net.node(node), net, zone)
 
-    def _queueing(s, net):
+    def _queue_submit(s, net):
         sch = _fresh(s, net)
         offered = sch.submit("t-1", 900, 0)
         assert tuple(offered) == tuple(s.SUBMISSION_KEYS), (
@@ -4620,13 +4788,26 @@ def check_8():
         assert tuple(sch.queue()) == (offered,), (
             "the submission comes back from the queue just as it was offered: %r"
             % (sch.queue(),))
-        assert sch.served() == () and sch.refused() == (), (
-            "nothing has been served and nothing refused yet: %r, %r"
-            % (sch.served(), sch.refused()))
         sch.submit("t-2", 900, 2)
         assert tuple(entry["waiting"] for entry in sch.queue()) == (2, 0), (
             "a queued submission reports the ticks it has waited at the newest tick the "
             "scheduler has been told about: %r" % (sch.queue(),))
+        stale = _fresh(s, net)
+        stale.submit("s-1", 100, 5)
+        late = stale.submit("s-2", 100, 1)
+        assert late["waiting"] == 4, (
+            "the ticks a submission has waited are measured at the newest tick the "
+            "scheduler has been told about, not at its own: %r" % (late,))
+        assert tuple(entry["waiting"] for entry in stale.queue()) == (0, 4), (
+            "and the queue reports the two of them the same way: %r" % (stale.queue(),))
+
+    def _queue_drain(s, net):
+        sch = _fresh(s, net)
+        sch.submit("t-1", 900, 0)
+        assert sch.served() == () and sch.refused() == (), (
+            "nothing has been served and nothing refused yet: %r, %r"
+            % (sch.served(), sch.refused()))
+        sch.submit("t-2", 900, 2)
         served = sch.drain(2)
         assert tuple(served[0]) == tuple(s.SUBMISSION_KEYS), (
             "a served submission carries the same five fields: %r" % (served,))
@@ -4671,14 +4852,6 @@ def check_8():
         assert done == ({"name": "twice", "tokens": 1800, "tick": 0, "state": "served",
                          "waiting": 2},), (
             "a submission is served once its own last token is spent: %r" % (done,))
-        stale = _fresh(s, net)
-        stale.submit("s-1", 100, 5)
-        late = stale.submit("s-2", 100, 1)
-        assert late["waiting"] == 4, (
-            "the ticks a submission has waited are measured at the newest tick the "
-            "scheduler has been told about, not at its own: %r" % (late,))
-        assert tuple(entry["waiting"] for entry in stale.queue()) == (0, 4), (
-            "and the queue reports the two of them the same way: %r" % (stale.queue(),))
 
     def _refusing(s, net, pub):
         edge = _fresh(s, net)
@@ -4835,17 +5008,27 @@ def check_8():
     import network
     net = network.Network.build(7)
     pub = network.Network(_PUBLIC, net.images(), (), net.nodes(), net.models())
-    _constants(s, world)
-    _fits(s, net)
-    _place(s, net)
-    _queueing(s, net)
-    _refusing(s, net, pub)
-    _wiring(s, net)
-    _world(net, pub)
-    _twice(s, network)
+    if only is None or "_constants" in only:
+        _constants(s, world)
+    if only is None or "_fits" in only:
+        _fits(s, net)
+    if only is None or "_place" in only:
+        _place(s, net)
+    if only is None or "_queue_submit" in only:
+        _queue_submit(s, net)
+    if only is None or "_queue_drain" in only:
+        _queue_drain(s, net)
+    if only is None or "_refusing" in only:
+        _refusing(s, net, pub)
+    if only is None or "_wiring" in only:
+        _wiring(s, net)
+    if only is None or "_world" in only:
+        _world(net, pub)
+    if only is None or "_twice" in only:
+        _twice(s, network)
 
 # --- stage 9 -----------------------------------------------------------------------
-def check_9():
+def check_9(only=None):
     import os
     import shutil
     import sys
@@ -5236,18 +5419,27 @@ def check_9():
     import stage_09 as s
     import estate
     import meter
-    _constants(s, estate)
-    _rollup(s, meter)
-    _team_day(s, meter)
-    _dashboard(s, meter)
-    _anomalies(s, meter)
-    _unattributed(s, meter)
-    _refusals(s, meter)
-    _ledger(s, meter, estate)
-    _twice(s, meter)
+    if only is None or "_constants" in only:
+        _constants(s, estate)
+    if only is None or "_rollup" in only:
+        _rollup(s, meter)
+    if only is None or "_team_day" in only:
+        _team_day(s, meter)
+    if only is None or "_dashboard" in only:
+        _dashboard(s, meter)
+    if only is None or "_anomalies" in only:
+        _anomalies(s, meter)
+    if only is None or "_unattributed" in only:
+        _unattributed(s, meter)
+    if only is None or "_refusals" in only:
+        _refusals(s, meter)
+    if only is None or "_ledger" in only:
+        _ledger(s, meter, estate)
+    if only is None or "_twice" in only:
+        _twice(s, meter)
 
 # --- stage 10 ----------------------------------------------------------------------
-def check_10():
+def check_10(only=None):
     import os
     import shutil
     import sys
@@ -5635,21 +5827,30 @@ def check_10():
 
     import stage_10 as s
     import estate as world
-    _constants(s, world)
+    if only is None or "_constants" in only:
+        _constants(s, world)
     record = world.Estate.build(7)
     cases, expected, texts = _fixtures(record)
     before = record.stats()
-    _shadow(s, cases, texts, expected)
-    _grade(s, cases, texts, expected)
-    _calibrate(s, cases, texts, expected)
-    _verdict(s, cases, texts, expected)
-    _visible(s, cases, texts, expected)
-    _refusals(s, cases, texts, expected)
-    _unwritable(record, before)
-    _twice(s, cases, texts, expected)
+    if only is None or "_shadow" in only:
+        _shadow(s, cases, texts, expected)
+    if only is None or "_grade" in only:
+        _grade(s, cases, texts, expected)
+    if only is None or "_calibrate" in only:
+        _calibrate(s, cases, texts, expected)
+    if only is None or "_verdict" in only:
+        _verdict(s, cases, texts, expected)
+    if only is None or "_visible" in only:
+        _visible(s, cases, texts, expected)
+    if only is None or "_refusals" in only:
+        _refusals(s, cases, texts, expected)
+    if only is None or "_unwritable" in only:
+        _unwritable(record, before)
+    if only is None or "_twice" in only:
+        _twice(s, cases, texts, expected)
 
 # --- stage 11 ----------------------------------------------------------------------
-def check_11():
+def check_11(only=None):
     import os
     import shutil
     import sys
@@ -6264,21 +6465,33 @@ def check_11():
 
     import stage_11 as s
     import estate as world
-    _constants(s, world)
-    _requirements(s)
-    _priorities(s)
-    _workstreams(s)
-    _schedule(s)
-    _metrics(s)
-    _plan(s)
-    _capacity(s)
-    _sow(s)
-    _refusals(s)
-    _world(s, world)
-    _twice(s)
+    if only is None or "_constants" in only:
+        _constants(s, world)
+    if only is None or "_requirements" in only:
+        _requirements(s)
+    if only is None or "_priorities" in only:
+        _priorities(s)
+    if only is None or "_workstreams" in only:
+        _workstreams(s)
+    if only is None or "_schedule" in only:
+        _schedule(s)
+    if only is None or "_metrics" in only:
+        _metrics(s)
+    if only is None or "_plan" in only:
+        _plan(s)
+    if only is None or "_capacity" in only:
+        _capacity(s)
+    if only is None or "_sow" in only:
+        _sow(s)
+    if only is None or "_refusals" in only:
+        _refusals(s)
+    if only is None or "_world" in only:
+        _world(s, world)
+    if only is None or "_twice" in only:
+        _twice(s)
 
 # --- stage 12 ----------------------------------------------------------------------
-def check_12():
+def check_12(only=None):
     import os
     import shutil
     import sys
@@ -6447,8 +6660,8 @@ def check_12():
             "a caller's `except ValueError` must still catch it: %r"
             % (s.RunbookError.__mro__,))
 
-    def _adding(s):
-        """What `add` answers, keeps, refuses, and never hands out."""
+    def _add_record(s):
+        """What `add` answers and keeps."""
         held = s.Runbook()
         record = held.add(_procedure(
             "payments-restart", "the payments service is down", "customer",
@@ -6460,10 +6673,6 @@ def check_12():
             "the list that was handed in: %r" % (record["steps"],))
         assert record["rollback"] == (_step("set", "mode", "normal"),), (
             "a procedure's rollback comes back the same way: %r" % (record["rollback"],))
-        record["actor"] = "fde"
-        assert held.self_serve() == ("payments-restart",), (
-            "add() handed back the runbook's own record, so a caller rewriting it "
-            "rewrote the procedure the runbook holds: %r" % (held.self_serve(),))
         again = held.add(_procedure(
             "payments-restart", "the payments service is down", "fde",
             [_step("restart", "payments", "payments up")], []))
@@ -6471,9 +6680,14 @@ def check_12():
         assert again["actor"] == "customer", (
             "a duplicate name replaced the first record instead of keeping it: %r"
             % (again["actor"],))
-        assert held.problems() == (("payments-restart", "duplicate-name"),), (
-            "a duplicate name is reported once, and only as a duplicate: %r"
-            % (held.problems(),))
+
+    def _add_list(s):
+        """What `add` refuses, and the names it holds."""
+        held = s.Runbook()
+        record = held.add(_procedure(
+            "payments-restart", "the payments service is down", "customer",
+            [_step("restart", "payments", "payments up")],
+            [_step("set", "mode", "normal")]))
         for procedure in _catalogue():
             held.add(procedure)
         assert held.procedures() == ("logs-full", "payments-restart", "queue-wedge",
@@ -6522,6 +6736,24 @@ def check_12():
                  names=("3",))
         assert held.procedures() == before, (
             "a refused procedure was kept anyway: %r" % (held.procedures(),))
+
+    def _add_copies(s):
+        """`add` never hands out its own record."""
+        held = s.Runbook()
+        record = held.add(_procedure(
+            "payments-restart", "the payments service is down", "customer",
+            [_step("restart", "payments", "payments up")],
+            [_step("set", "mode", "normal")]))
+        record["actor"] = "fde"
+        assert held.self_serve() == ("payments-restart",), (
+            "add() handed back the runbook's own record, so a caller rewriting it "
+            "rewrote the procedure the runbook holds: %r" % (held.self_serve(),))
+        held.add(_procedure(
+            "payments-restart", "the payments service is down", "fde",
+            [_step("restart", "payments", "payments up")], []))
+        assert held.problems() == (("payments-restart", "duplicate-name"),), (
+            "a duplicate name is reported once, and only as a duplicate: %r"
+            % (held.problems(),))
 
     def _problems(s):
         """What the runbook cannot vouch for, in the order it prints it."""
@@ -6728,8 +6960,8 @@ def check_12():
         _refuses(s.RunbookError, "gaps read against something that is not a runbook",
                  lambda: s.gaps((), "runbook"), names=("str",))
 
-    def _admin(s):
-        """The admin's rights, its log, and a dry run that leaves nothing behind."""
+    def _admin_change(s):
+        """The admin's rights: applied or refused, never silently."""
         machine = Machine()
         rights = {"ops": ("restart", "purge"), "viewer": ()}
         admin = s.Admin(machine, rights)
@@ -6760,6 +6992,25 @@ def check_12():
                  lambda: admin.change("purge", 5, "purged", "viewer", 6), names=("5",))
         assert machine.applies == 1, (
             "a refused change touched the system: %r" % (machine.state(),))
+        _refuses(s.RunbookError, "an admin over something that is not a system",
+                 lambda: s.Admin("machine", rights), names=("str",))
+        _refuses(s.RunbookError, "an admin over a system with no state()",
+                 lambda: s.Admin(Half(), rights), names=("Half",))
+        _refuses(s.RunbookError, "rights held as a tuple rather than a mapping",
+                 lambda: s.Admin(Machine(), ("ops",)), names=("tuple",))
+        _refuses(s.RunbookError, "one actor's rights as a bare action name",
+                 lambda: s.Admin(Machine(), {"ops": "restart"}), names=("str",))
+        _refuses(s.RunbookError, "an empty action in an actor's rights",
+                 lambda: s.Admin(Machine(), {"ops": ("",)}), names=("ops",))
+
+    def _admin_log(s):
+        """One log line per attempt, handed out as copies."""
+        machine = Machine()
+        rights = {"ops": ("restart", "purge"), "viewer": ()}
+        admin = s.Admin(machine, rights)
+        first = admin.change("restart", "payments", "payments up", "ops", 3)
+        second = admin.change("purge", "cache", "purged", "viewer", 4)
+        third = admin.change("restart", "payments", "payments up", "nobody", 5)
         assert admin.log() == (first, second, third), (
             "log() answers one line per attempt, in the order the attempts were made, "
             "the refused ones included: %r" % (admin.log(),))
@@ -6775,16 +7026,9 @@ def check_12():
         assert admin.log()[-1]["verdict"] == "applied", (
             "log() handed out the admin's own lines, so rewriting one rewrote the "
             "log: %r" % (admin.log()[-1],))
-        _refuses(s.RunbookError, "an admin over something that is not a system",
-                 lambda: s.Admin("machine", rights), names=("str",))
-        _refuses(s.RunbookError, "an admin over a system with no state()",
-                 lambda: s.Admin(Half(), rights), names=("Half",))
-        _refuses(s.RunbookError, "rights held as a tuple rather than a mapping",
-                 lambda: s.Admin(Machine(), ("ops",)), names=("tuple",))
-        _refuses(s.RunbookError, "one actor's rights as a bare action name",
-                 lambda: s.Admin(Machine(), {"ops": "restart"}), names=("str",))
-        _refuses(s.RunbookError, "an empty action in an actor's rights",
-                 lambda: s.Admin(Machine(), {"ops": ("",)}), names=("ops",))
+
+    def _admin_dry(s):
+        """A dry run that leaves nothing behind."""
         box = Machine()
         operator = s.Admin(box, {"ops": ("restart", "purge")})
         operator.change("restart", "payments", "payments up", "ops", 3)
@@ -6839,151 +7083,787 @@ def check_12():
 
     import stage_12 as s
     import estate as world
-    _constants(s, world)
-    _adding(s)
-    _problems(s)
-    _run(s)
-    _drill(s)
-    _admin(s)
-    _twice(s)
+    if only is None or "_constants" in only:
+        _constants(s, world)
+    if only is None or "_add_record" in only:
+        _add_record(s)
+    if only is None or "_add_list" in only:
+        _add_list(s)
+    if only is None or "_add_copies" in only:
+        _add_copies(s)
+    if only is None or "_problems" in only:
+        _problems(s)
+    if only is None or "_run" in only:
+        _run(s)
+    if only is None or "_drill" in only:
+        _drill(s)
+    if only is None or "_admin_change" in only:
+        _admin_change(s)
+    if only is None or "_admin_log" in only:
+        _admin_log(s)
+    if only is None or "_admin_dry" in only:
+        _admin_dry(s)
+    if only is None or "_twice" in only:
+        _twice(s)
 
 # --- the manifest. One entry per stage, in the order a reader meets them.
+
+def _part(n, names):
+    """One stage of the split: run only these helpers of check_n."""
+    whole = globals()["check_%d" % n]
+    def run():
+        whole(only=names)
+    run.__name__ = "check_%d_%s" % (n, names[-1].lstrip("_"))
+    return run
+
 
 STAGES = [
     stage(
         1,
-        file="stage_01.py",
-        title="The assertion, the session and the row",
-        tags=["identity", "sessions", "tenancy"],
-        action="Write `principal`, `open_session`, `session_valid`, `rights`, "
-               "`row_visible`, `refuse_reason`, `visible_rows`, `Sessions` and "
-               "`apply_scim` in stage_01.py.",
-        predict="What a principal is actually made of once an assertion has been "
-                "verified, and which of the two things a refused row's reason is "
-                "about.",
-        check=check_1,
+        file='stage_01.py',
+        title='Rights come from roles',
+        tags=['the-assertion-the-session-and-the-row', 'identity', 'sessions'],
+        action='Write `rights` in stage_01.py.',
+        predict="What a principal is actually made of once an assertion has been verified, and which of the two things a refused row's reason is about.",
+        check=_part(1, ('_s1_constants', '_s1_rights')),
     ),
     stage(
         2,
-        file="stage_02.py",
-        title="A deployment that cannot reach out",
-        tags=["air-gap", "manifests", "egress"],
-        action="Write `DeployError`, `validate`, `plan`, `deploy`, `rollback` and "
-               "`verify` in stage_02.py.",
-        predict="Why a plan that would reach `public` is refused before a single "
-                "step runs, and how the world's own log proves it never did.",
-        check=check_2,
+        file='stage_01.py',
+        title='A principal built from verified claims',
+        tags=['the-assertion-the-session-and-the-row', 'identity', 'sessions'],
+        action='Write `principal` in stage_01.py.',
+        check=_part(1, ('_s1_principals',)),
     ),
     stage(
         3,
-        file="stage_03.py",
-        title="The invoice, the reconciliation and the hybrid store",
-        tags=["etl", "reconciliation", "ocr"],
-        action="Write `EtlError`, `parse`, `tokens`, `reconcile`, `hybrid_load` and "
-               "`report` in stage_03.py.",
-        predict="Which of a dirty amount's two separators is the decimal point, and "
-                "what a record reports when its amount cannot be read at all.",
-        check=check_3,
+        file='stage_01.py',
+        title="Roles from the claim's groups, tenant from the directory",
+        tags=['the-assertion-the-session-and-the-row', 'identity', 'sessions'],
+        action='Make the functions you already wrote in stage_01.py pass these cases.',
+        check=_part(1, ('_s1_mixed',)),
     ),
     stage(
         4,
-        file="stage_04.py",
-        title="Retrieval that cannot leak a row",
-        tags=["retrieval", "permissions", "audit"],
-        action="Write `RagError`, `search`, `filtered`, `answer` and "
-               "`audit_answer` in stage_04.py.",
-        predict="Where filtering has to happen so that a small `limit` cannot leak a "
-                "row, and what an answer says when everything it retrieved was "
-                "refused.",
-        check=check_4,
+        file='stage_01.py',
+        title='Open a session from a signed assertion',
+        tags=['the-assertion-the-session-and-the-row', 'identity', 'sessions'],
+        action='Write `open_session` in stage_01.py.',
+        check=_part(1, ('_s1_open',)),
     ),
     stage(
         5,
-        file="stage_05.py",
-        title="The legacy system as tools, and the credentials that stay behind",
-        tags=["tools", "leases", "rate-limits"],
-        action="Write `MCPError`, `Vault`, `describe`, `authorized`, `tick_calls` "
-               "and `call` in stage_05.py.",
-        predict="What a tool call is authorized against before anything else "
-                "happens, and how a lease is spent without its secret ever leaving "
-                "the vault.",
-        check=check_5,
+        file='stage_01.py',
+        title='A session is valid until, not at, its expiry',
+        tags=['the-assertion-the-session-and-the-row', 'identity', 'sessions'],
+        action='Write `session_valid` in stage_01.py.',
+        check=_part(1, ('_s1_sessions_valid',)),
     ),
     stage(
         6,
-        file="stage_06.py",
-        title="Mask, forward, restore, and prove nothing leaked",
-        tags=["pii", "masking", "guardrails"],
-        action="Write `GuardError`, `digits`, `luhn`, `detect`, `Masker`, `scan` "
-               "and `forward` in stage_06.py.",
-        predict="Why a card that contains an SSN-shaped run is one detection rather "
-                "than three, and what `forward` computes its leaks from.",
-        check=check_6,
+        file='stage_01.py',
+        title='Open and hold sessions',
+        tags=['the-assertion-the-session-and-the-row', 'identity', 'sessions'],
+        action='Write `Sessions()`, `Sessions.held`, `Sessions.open` in stage_01.py.',
+        check=_part(1, ('_s1_sessions_open',)),
     ),
     stage(
         7,
-        file="stage_07.py",
-        title="The workflow that waits for a human",
-        tags=["workflows", "approvals", "journals"],
-        action="Write `WorkflowError`, `Workflow`, `resume` and `effects_of` in "
-               "stage_07.py.",
-        predict="What a step whose actor is `human` does to everything after it, and "
-                "when an approval stops being accepted at all.",
-        check=check_7,
+        file='stage_01.py',
+        title='Which sessions have run out',
+        tags=['the-assertion-the-session-and-the-row', 'identity', 'sessions'],
+        action='Write `Sessions.expired` in stage_01.py.',
+        check=_part(1, ('_s1_sessions_expired',)),
     ),
     stage(
         8,
-        file="stage_08.py",
-        title="The model that fits the customer's GPU",
-        tags=["inference", "placement", "capacity"],
-        action="Write `EdgeError`, `fits`, `place` and `Scheduler` in stage_08.py.",
-        predict="What the integer headroom rule accepts at exactly 90% of a node's "
-                "GPU memory, and what a submission that would wait too long does to "
-                "the queue.",
-        check=check_8,
+        file='stage_01.py',
+        title="A subject's current session",
+        tags=['the-assertion-the-session-and-the-row', 'identity', 'sessions'],
+        action='Write `Sessions.current` in stage_01.py.',
+        check=_part(1, ('_s1_sessions_current',)),
     ),
     stage(
         9,
-        file="stage_09.py",
-        title="What the AI did for this team, in hours and cents",
-        tags=["observability", "roi", "attribution"],
-        action="Write `MetricError`, `rollup`, `team_day`, `dashboard`, `anomalies` "
-               "and `unattributed` in stage_09.py.",
-        predict="What a dashboard is recounted from, and what the ROI of a day whose "
-                "cost is zero is.",
-        check=check_9,
+        file='stage_01.py',
+        title='Find sessions by group',
+        tags=['the-assertion-the-session-and-the-row', 'identity', 'sessions'],
+        action='Write `Sessions.by_group` in stage_01.py.',
+        check=_part(1, ('_s1_sessions_group',)),
     ),
     stage(
         10,
-        file="stage_10.py",
-        title="Shadow traffic and a verdict",
-        tags=["evals", "shadow", "verdicts"],
-        action="Write `EvalError`, `shadow`, `grade`, `calibrate`, `verdict` and "
-               "`user_visible` in stage_10.py.",
-        predict="Which answer the user is allowed to see in a shadow run, and which "
-                "verdict reason is decided before the target is ever consulted.",
-        check=check_10,
+        file='stage_01.py',
+        title="Close a subject's session",
+        tags=['the-assertion-the-session-and-the-row', 'identity', 'sessions'],
+        action='Write `Sessions.close` in stage_01.py.',
+        check=_part(1, ('_s1_sessions_close',)),
     ),
     stage(
         11,
-        file="stage_11.py",
-        title="From a vague ask to a scoped four weeks",
-        tags=["discovery", "scoping", "requirements"],
-        action="Write `ScopeError`, `requirements`, `workstreams`, `schedule`, "
-               "`metrics` and `sow` in stage_11.py.",
-        predict="What a requirement keeps even when its owner or its metric is "
-                "missing, and where a priority actually comes from.",
-        check=check_11,
+        file='stage_01.py',
+        title='Refuse malformed sessions',
+        tags=['the-assertion-the-session-and-the-row', 'identity', 'sessions'],
+        action='Make the functions you already wrote in stage_01.py pass these cases.',
+        check=_part(1, ('_s1_sessions_refusals',)),
     ),
     stage(
         12,
-        file="stage_12.py",
-        title="A runbook that is tested, and an admin who is not you",
-        tags=["runbook", "handoff", "admin"],
-        action="Write `RunbookError`, `Runbook`, `Admin` and `gaps` in stage_12.py.",
-        predict="What `run` reports when a step's expectation fails and the rollback "
-                "list is empty, and which procedures `gaps` refuses to call "
-                "leverage.",
-        check=check_12,
+        file='stage_01.py',
+        title='One row: tenant first, then clearance',
+        tags=['the-assertion-the-session-and-the-row', 'identity', 'sessions'],
+        action='Write `refuse_reason`, `row_visible` in stage_01.py.',
+        check=_part(1, ('_s1_rows',)),
+    ),
+    stage(
+        13,
+        file='stage_01.py',
+        title='The rows a principal may read',
+        tags=['the-assertion-the-session-and-the-row', 'identity', 'sessions'],
+        action='Write `visible_rows` in stage_01.py.',
+        check=_part(1, ('_s1_visible',)),
+    ),
+    stage(
+        14,
+        file='stage_01.py',
+        title='A SCIM deactivation closes the sessions',
+        tags=['the-assertion-the-session-and-the-row', 'identity', 'sessions'],
+        action='Write `apply_scim` in stage_01.py.',
+        check=_part(1, ('_s1_scim', '_s1_twice')),
+    ),
+    stage(
+        15,
+        file='stage_02.py',
+        title='Refuse a manifest that would reach out',
+        tags=['a-deployment-that-cannot-reach-out', 'air-gap', 'manifests'],
+        action='Write `validate` in stage_02.py.',
+        predict="Why a plan that would reach `public` is refused before a single step runs, and how the world's own log proves it never did.",
+        check=_part(2, ('_constants', '_validate')),
+    ),
+    stage(
+        16,
+        file='stage_02.py',
+        title='Plan the install, step by step',
+        tags=['a-deployment-that-cannot-reach-out', 'air-gap', 'manifests'],
+        action='Write `plan` in stage_02.py.',
+        check=_part(2, ('_plan',)),
+    ),
+    stage(
+        17,
+        file='stage_02.py',
+        title='Deploy only a plan that validated',
+        tags=['a-deployment-that-cannot-reach-out', 'air-gap', 'manifests'],
+        action='Write `deploy` in stage_02.py.',
+        check=_part(2, ('_deploy',)),
+    ),
+    stage(
+        18,
+        file='stage_02.py',
+        title='Roll back what was installed',
+        tags=['a-deployment-that-cannot-reach-out', 'air-gap', 'manifests'],
+        action='Write `rollback` in stage_02.py.',
+        check=_part(2, ('_rollback',)),
+    ),
+    stage(
+        19,
+        file='stage_02.py',
+        title="Verify against the network's own log",
+        tags=['a-deployment-that-cannot-reach-out', 'air-gap', 'manifests'],
+        action='Write `verify` in stage_02.py.',
+        check=_part(2, ('_verify', '_twice')),
+    ),
+    stage(
+        20,
+        file='stage_03.py',
+        title='Parse a scanned invoice into a record',
+        tags=['the-invoice-the-reconciliation-and-the-h', 'etl', 'reconciliation'],
+        action='Write `parse` in stage_03.py.',
+        predict="Which of a dirty amount's two separators is the decimal point, and what a record reports when its amount cannot be read at all.",
+        check=_part(3, ('_constants', '_readings')),
+    ),
+    stage(
+        21,
+        file='stage_03.py',
+        title='Amounts: decimal commas and ambiguous separators',
+        tags=['the-invoice-the-reconciliation-and-the-h', 'etl', 'reconciliation'],
+        action='Make the functions you already wrote in stage_03.py pass these cases.',
+        check=_part(3, ('_money',)),
+    ),
+    stage(
+        22,
+        file='stage_03.py',
+        title='Missing fields are reported, never defaulted',
+        tags=['the-invoice-the-reconciliation-and-the-h', 'etl', 'reconciliation'],
+        action='Make the functions you already wrote in stage_03.py pass these cases.',
+        check=_part(3, ('_fields',)),
+    ),
+    stage(
+        23,
+        file='stage_03.py',
+        title='Tokens for the keyword index',
+        tags=['the-invoice-the-reconciliation-and-the-h', 'etl', 'reconciliation'],
+        action='Write `tokens` in stage_03.py.',
+        check=_part(3, ('_tokens',)),
+    ),
+    stage(
+        24,
+        file='stage_03.py',
+        title='Reconcile the invoice against the ledger',
+        tags=['the-invoice-the-reconciliation-and-the-h', 'etl', 'reconciliation'],
+        action='Write `reconcile` in stage_03.py.',
+        check=_part(3, ('_reconcile',)),
+    ),
+    stage(
+        25,
+        file='stage_03.py',
+        title='Load the hybrid store',
+        tags=['the-invoice-the-reconciliation-and-the-h', 'etl', 'reconciliation'],
+        action='Write `hybrid_load` in stage_03.py.',
+        check=_part(3, ('_store',)),
+    ),
+    stage(
+        26,
+        file='stage_03.py',
+        title='The reconciliation report',
+        tags=['the-invoice-the-reconciliation-and-the-h', 'etl', 'reconciliation'],
+        action='Write `report` in stage_03.py.',
+        check=_part(3, ('_report', '_twice')),
+    ),
+    stage(
+        27,
+        file='stage_04.py',
+        title='Score and rank a query',
+        tags=['retrieval-that-cannot-leak-a-row', 'retrieval', 'permissions'],
+        action='Write `search` in stage_04.py.',
+        predict='Where filtering has to happen so that a small `limit` cannot leak a row, and what an answer says when everything it retrieved was refused.',
+        check=_part(4, ('_s4_constants', '_s4_search')),
+    ),
+    stage(
+        28,
+        file='stage_04.py',
+        title='Filter before the limit',
+        tags=['retrieval-that-cannot-leak-a-row', 'retrieval', 'permissions'],
+        action='Write `filtered` in stage_04.py.',
+        check=_part(4, ('_s4_filter',)),
+    ),
+    stage(
+        29,
+        file='stage_04.py',
+        title='Answer, or abstain with a reason',
+        tags=['retrieval-that-cannot-leak-a-row', 'retrieval', 'permissions'],
+        action='Write `answer`, `audit_answer` in stage_04.py.',
+        check=_part(4, ('_s4_answer',)),
+    ),
+    stage(
+        30,
+        file='stage_04.py',
+        title='One audit line per answer',
+        tags=['retrieval-that-cannot-leak-a-row', 'retrieval', 'permissions'],
+        action='Make the functions you already wrote in stage_04.py pass these cases.',
+        check=_part(4, ('_s4_audit',)),
+    ),
+    stage(
+        31,
+        file='stage_04.py',
+        title='Refuse malformed stores, answers and audits',
+        tags=['retrieval-that-cannot-leak-a-row', 'retrieval', 'permissions'],
+        action='Make the functions you already wrote in stage_04.py pass these cases.',
+        check=_part(4, ('_s4_species',)),
+    ),
+    stage(
+        32,
+        file='stage_04.py',
+        title='Two tenants, no leak',
+        tags=['retrieval-that-cannot-leak-a-row', 'retrieval', 'permissions'],
+        action='Make the functions you already wrote in stage_04.py pass these cases.',
+        check=_part(4, ('_s4_isolation', '_s4_twice')),
+    ),
+    stage(
+        33,
+        file='stage_05.py',
+        title='The vault holds one secret per name',
+        tags=['the-legacy-system-as-tools-and-the-crede', 'tools', 'leases'],
+        action='Write `Vault.log`, `Vault.secret_of` in stage_05.py.',
+        predict='What a tool call is authorized against before anything else happens, and how a lease is spent without its secret ever leaving the vault.',
+        check=_part(5, ('_constants', '_vault_secret')),
+    ),
+    stage(
+        34,
+        file='stage_05.py',
+        title='Lease a credential for a few ticks',
+        tags=['the-legacy-system-as-tools-and-the-crede', 'tools', 'leases'],
+        action='Write `Vault.lease` in stage_05.py.',
+        check=_part(5, ('_vault_lease',)),
+    ),
+    stage(
+        35,
+        file='stage_05.py',
+        title='Redeem a lease once, before its deadline',
+        tags=['the-legacy-system-as-tools-and-the-crede', 'tools', 'leases'],
+        action='Write `Vault.redeem` in stage_05.py.',
+        check=_part(5, ('_vault_redeem',)),
+    ),
+    stage(
+        36,
+        file='stage_05.py',
+        title='Describe the legacy system as tools',
+        tags=['the-legacy-system-as-tools-and-the-crede', 'tools', 'leases'],
+        action='Write `describe` in stage_05.py.',
+        check=_part(5, ('_catalogue',)),
+    ),
+    stage(
+        37,
+        file='stage_05.py',
+        title='Who may call which tool',
+        tags=['the-legacy-system-as-tools-and-the-crede', 'tools', 'leases'],
+        action='Write `authorized` in stage_05.py.',
+        check=_part(5, ('_rights',)),
+    ),
+    stage(
+        38,
+        file='stage_05.py',
+        title='Count calls per tool per tick',
+        tags=['the-legacy-system-as-tools-and-the-crede', 'tools', 'leases'],
+        action='Write `tick_calls` in stage_05.py.',
+        check=_part(5, ('_counters',)),
+    ),
+    stage(
+        39,
+        file='stage_05.py',
+        title='An allowed call, the secret kept in the vault',
+        tags=['the-legacy-system-as-tools-and-the-crede', 'tools', 'leases'],
+        action='Write `call` in stage_05.py.',
+        check=_part(5, ('_allowed',)),
+    ),
+    stage(
+        40,
+        file='stage_05.py',
+        title='Refused calls spend nothing',
+        tags=['the-legacy-system-as-tools-and-the-crede', 'tools', 'leases'],
+        action='Make the functions you already wrote in stage_05.py pass these cases.',
+        check=_part(5, ('_rejections', '_twice')),
+    ),
+    stage(
+        41,
+        file='stage_06.py',
+        title='Digits out of text',
+        tags=['mask-forward-restore-and-prove-nothing-l', 'pii', 'masking'],
+        action='Write `digits` in stage_06.py.',
+        predict='Why a card that contains an SSN-shaped run is one detection rather than three, and what `forward` computes its leaks from.',
+        check=_part(6, ('_constants', '_digits')),
+    ),
+    stage(
+        42,
+        file='stage_06.py',
+        title='The Luhn checksum',
+        tags=['mask-forward-restore-and-prove-nothing-l', 'pii', 'masking'],
+        action='Write `luhn` in stage_06.py.',
+        check=_part(6, ('_luhn',)),
+    ),
+    stage(
+        43,
+        file='stage_06.py',
+        title='Detect PII spans',
+        tags=['mask-forward-restore-and-prove-nothing-l', 'pii', 'masking'],
+        action='Write `detect` in stage_06.py.',
+        check=_part(6, ('_detect',)),
+    ),
+    stage(
+        44,
+        file='stage_06.py',
+        title='Mask PII with stable placeholders',
+        tags=['mask-forward-restore-and-prove-nothing-l', 'pii', 'masking'],
+        action='Write `Masker.mapping`, `Masker.seen`, `Masker.mask` in stage_06.py.',
+        check=_part(6, ('_mask',)),
+    ),
+    stage(
+        45,
+        file='stage_06.py',
+        title='Restore exactly what was masked',
+        tags=['mask-forward-restore-and-prove-nothing-l', 'pii', 'masking'],
+        action='Write `Masker.restore` in stage_06.py.',
+        check=_part(6, ('_restore',)),
+    ),
+    stage(
+        46,
+        file='stage_06.py',
+        title='Scan what was actually sent',
+        tags=['mask-forward-restore-and-prove-nothing-l', 'pii', 'masking'],
+        action='Write `scan` in stage_06.py.',
+        check=_part(6, ('_scan',)),
+    ),
+    stage(
+        47,
+        file='stage_06.py',
+        title='Forward with no unsafe fallback',
+        tags=['mask-forward-restore-and-prove-nothing-l', 'pii', 'masking'],
+        action='Write `forward` in stage_06.py.',
+        check=_part(6, ('_forward', '_twice')),
+    ),
+    stage(
+        48,
+        file='stage_07.py',
+        title='Refuse a workflow plan that cannot run',
+        tags=['the-workflow-that-waits-for-a-human', 'workflows', 'approvals'],
+        action='Write `Workflow()` in stage_07.py.',
+        predict='What a step whose actor is `human` does to everything after it, and when an approval stops being accepted at all.',
+        check=_part(7, ('_constants', '_plan_refusals')),
+    ),
+    stage(
+        49,
+        file='stage_07.py',
+        title='Start a ticket and run to the gate',
+        tags=['the-workflow-that-waits-for-a-human', 'workflows', 'approvals'],
+        action='Write `Workflow.start`, `Workflow.state` in stage_07.py.',
+        check=_part(7, ('_gate_start',)),
+    ),
+    stage(
+        50,
+        file='stage_07.py',
+        title='Journal every step',
+        tags=['the-workflow-that-waits-for-a-human', 'workflows', 'approvals'],
+        action='Write `Workflow.journal` in stage_07.py.',
+        check=_part(7, ('_gate_journal',)),
+    ),
+    stage(
+        51,
+        file='stage_07.py',
+        title='Tickets still pending at a tick',
+        tags=['the-workflow-that-waits-for-a-human', 'workflows', 'approvals'],
+        action='Write `Workflow.pending` in stage_07.py.',
+        check=_part(7, ('_gate_pending',)),
+    ),
+    stage(
+        52,
+        file='stage_07.py',
+        title='An approver opens the gate',
+        tags=['the-workflow-that-waits-for-a-human', 'workflows', 'approvals'],
+        action='Write `Workflow.approve` in stage_07.py.',
+        check=_part(7, ('_gate_approve',)),
+    ),
+    stage(
+        53,
+        file='stage_07.py',
+        title='Approve, reject, and who may answer',
+        tags=['the-workflow-that-waits-for-a-human', 'workflows', 'approvals'],
+        action='Write `effects_of`, `Workflow.reject`, `Workflow.advance` in stage_07.py.',
+        check=_part(7, ('_verdicts',)),
+    ),
+    stage(
+        54,
+        file='stage_07.py',
+        title='Escalate at due_at, not a tick early',
+        tags=['the-workflow-that-waits-for-a-human', 'workflows', 'approvals'],
+        action='Make the functions you already wrote in stage_07.py pass these cases.',
+        check=_part(7, ('_deadline',)),
+    ),
+    stage(
+        55,
+        file='stage_07.py',
+        title='Resume from the journal exactly once',
+        tags=['the-workflow-that-waits-for-a-human', 'workflows', 'approvals'],
+        action='Write `resume` in stage_07.py.',
+        check=_part(7, ('_ledger', '_twice')),
+    ),
+    stage(
+        56,
+        file='stage_08.py',
+        title='Does the model fit the GPU, with headroom',
+        tags=['the-model-that-fits-the-customer-s-gpu', 'inference', 'placement'],
+        action='Write `fits` in stage_08.py.',
+        predict="What the integer headroom rule accepts at exactly 90% of a node's GPU memory, and what a submission that would wait too long does to the queue.",
+        check=_part(8, ('_constants', '_fits')),
+    ),
+    stage(
+        57,
+        file='stage_08.py',
+        title='Place the model on a node',
+        tags=['the-model-that-fits-the-customer-s-gpu', 'inference', 'placement'],
+        action='Write `place` in stage_08.py.',
+        check=_part(8, ('_place',)),
+    ),
+    stage(
+        58,
+        file='stage_08.py',
+        title='Submit work to the queue',
+        tags=['the-model-that-fits-the-customer-s-gpu', 'inference', 'placement'],
+        action='Write `Scheduler()`, `Scheduler.submit`, `Scheduler.queue` in stage_08.py.',
+        check=_part(8, ('_queue_submit',)),
+    ),
+    stage(
+        59,
+        file='stage_08.py',
+        title='Drain the queue, tokens_per_tick at a time',
+        tags=['the-model-that-fits-the-customer-s-gpu', 'inference', 'placement'],
+        action='Write `Scheduler.served`, `Scheduler.refused`, `Scheduler.drain` in stage_08.py.',
+        check=_part(8, ('_queue_drain',)),
+    ),
+    stage(
+        60,
+        file='stage_08.py',
+        title='A refused submission holds no slot',
+        tags=['the-model-that-fits-the-customer-s-gpu', 'inference', 'placement'],
+        action='Make the functions you already wrote in stage_08.py pass these cases.',
+        check=_part(8, ('_refusing', '_world')),
+    ),
+    stage(
+        61,
+        file='stage_08.py',
+        title='Never serve into a public zone',
+        tags=['the-model-that-fits-the-customer-s-gpu', 'inference', 'placement'],
+        action='Make the functions you already wrote in stage_08.py pass these cases.',
+        check=_part(8, ('_wiring', '_twice')),
+    ),
+    stage(
+        62,
+        file='stage_09.py',
+        title='Roll up spans per ticket and day',
+        tags=['what-the-ai-did-for-this-team-in-hours-a', 'observability', 'roi'],
+        action='Write `rollup` in stage_09.py.',
+        predict='What a dashboard is recounted from, and what the ROI of a day whose cost is zero is.',
+        check=_part(9, ('_constants', '_rollup')),
+    ),
+    stage(
+        63,
+        file='stage_09.py',
+        title="One team's day",
+        tags=['what-the-ai-did-for-this-team-in-hours-a', 'observability', 'roi'],
+        action='Write `team_day` in stage_09.py.',
+        check=_part(9, ('_team_day',)),
+    ),
+    stage(
+        64,
+        file='stage_09.py',
+        title='The dashboard, recounted from spans',
+        tags=['what-the-ai-did-for-this-team-in-hours-a', 'observability', 'roi'],
+        action='Write `dashboard` in stage_09.py.',
+        check=_part(9, ('_dashboard',)),
+    ),
+    stage(
+        65,
+        file='stage_09.py',
+        title="Anomalies against a team's own mean",
+        tags=['what-the-ai-did-for-this-team-in-hours-a', 'observability', 'roi'],
+        action='Write `anomalies` in stage_09.py.',
+        check=_part(9, ('_anomalies',)),
+    ),
+    stage(
+        66,
+        file='stage_09.py',
+        title='Tokens nobody can attribute',
+        tags=['what-the-ai-did-for-this-team-in-hours-a', 'observability', 'roi'],
+        action='Write `unattributed` in stage_09.py.',
+        check=_part(9, ('_unattributed',)),
+    ),
+    stage(
+        67,
+        file='stage_09.py',
+        title='Refusals in the order they are decided',
+        tags=['what-the-ai-did-for-this-team-in-hours-a', 'observability', 'roi'],
+        action='Make the functions you already wrote in stage_09.py pass these cases.',
+        check=_part(9, ('_refusals',)),
+    ),
+    stage(
+        68,
+        file='stage_09.py',
+        title='Read the meter without writing it',
+        tags=['what-the-ai-did-for-this-team-in-hours-a', 'observability', 'roi'],
+        action='Make the functions you already wrote in stage_09.py pass these cases.',
+        check=_part(9, ('_ledger', '_twice')),
+    ),
+    stage(
+        69,
+        file='stage_10.py',
+        title='Run the candidate in shadow',
+        tags=['shadow-traffic-and-a-verdict', 'evals', 'shadow'],
+        action='Write `shadow` in stage_10.py.',
+        predict='Which answer the user is allowed to see in a shadow run, and which verdict reason is decided before the target is ever consulted.',
+        check=_part(10, ('_constants', '_shadow')),
+    ),
+    stage(
+        70,
+        file='stage_10.py',
+        title='Grade the shadow answers',
+        tags=['shadow-traffic-and-a-verdict', 'evals', 'shadow'],
+        action='Write `grade` in stage_10.py.',
+        check=_part(10, ('_grade',)),
+    ),
+    stage(
+        71,
+        file='stage_10.py',
+        title='Calibrate the judge in basis points',
+        tags=['shadow-traffic-and-a-verdict', 'evals', 'shadow'],
+        action='Write `calibrate` in stage_10.py.',
+        check=_part(10, ('_calibrate',)),
+    ),
+    stage(
+        72,
+        file='stage_10.py',
+        title='One verdict: ship or not',
+        tags=['shadow-traffic-and-a-verdict', 'evals', 'shadow'],
+        action='Write `verdict` in stage_10.py.',
+        check=_part(10, ('_verdict',)),
+    ),
+    stage(
+        73,
+        file='stage_10.py',
+        title='The user only sees the incumbent',
+        tags=['shadow-traffic-and-a-verdict', 'evals', 'shadow'],
+        action='Write `user_visible` in stage_10.py.',
+        check=_part(10, ('_visible',)),
+    ),
+    stage(
+        74,
+        file='stage_10.py',
+        title='Refuse a verdict without evidence',
+        tags=['shadow-traffic-and-a-verdict', 'evals', 'shadow'],
+        action='Make the functions you already wrote in stage_10.py pass these cases.',
+        check=_part(10, ('_refusals', '_unwritable', '_twice')),
+    ),
+    stage(
+        75,
+        file='stage_11.py',
+        title='Requirements from a transcript',
+        tags=['from-a-vague-ask-to-a-scoped-four-weeks', 'discovery', 'scoping'],
+        action='Write `requirements` in stage_11.py.',
+        predict='What a requirement keeps even when its owner or its metric is missing, and where a priority actually comes from.',
+        check=_part(11, ('_constants', '_requirements')),
+    ),
+    stage(
+        76,
+        file='stage_11.py',
+        title='Priority from the words, not the speaker',
+        tags=['from-a-vague-ask-to-a-scoped-four-weeks', 'discovery', 'scoping'],
+        action='Make the functions you already wrote in stage_11.py pass these cases.',
+        check=_part(11, ('_priorities',)),
+    ),
+    stage(
+        77,
+        file='stage_11.py',
+        title='Group requirements into workstreams',
+        tags=['from-a-vague-ask-to-a-scoped-four-weeks', 'discovery', 'scoping'],
+        action='Write `workstreams` in stage_11.py.',
+        check=_part(11, ('_workstreams',)),
+    ),
+    stage(
+        78,
+        file='stage_11.py',
+        title='Schedule the weeks',
+        tags=['from-a-vague-ask-to-a-scoped-four-weeks', 'discovery', 'scoping'],
+        action='Write `schedule` in stage_11.py.',
+        check=_part(11, ('_schedule',)),
+    ),
+    stage(
+        79,
+        file='stage_11.py',
+        title='Metrics with a baseline',
+        tags=['from-a-vague-ask-to-a-scoped-four-weeks', 'discovery', 'scoping'],
+        action='Write `metrics` in stage_11.py.',
+        check=_part(11, ('_metrics',)),
+    ),
+    stage(
+        80,
+        file='stage_11.py',
+        title='The scoped plan',
+        tags=['from-a-vague-ask-to-a-scoped-four-weeks', 'discovery', 'scoping'],
+        action='Write `scope` in stage_11.py.',
+        check=_part(11, ('_plan',)),
+    ),
+    stage(
+        81,
+        file='stage_11.py',
+        title='What does not fit four weeks',
+        tags=['from-a-vague-ask-to-a-scoped-four-weeks', 'discovery', 'scoping'],
+        action='Make the functions you already wrote in stage_11.py pass these cases.',
+        check=_part(11, ('_capacity',)),
+    ),
+    stage(
+        82,
+        file='stage_11.py',
+        title='The statement of work',
+        tags=['from-a-vague-ask-to-a-scoped-four-weeks', 'discovery', 'scoping'],
+        action='Write `sow` in stage_11.py.',
+        check=_part(11, ('_sow',)),
+    ),
+    stage(
+        83,
+        file='stage_11.py',
+        title='Refuse a scope that cannot be planned',
+        tags=['from-a-vague-ask-to-a-scoped-four-weeks', 'discovery', 'scoping'],
+        action='Make the functions you already wrote in stage_11.py pass these cases.',
+        check=_part(11, ('_refusals',)),
+    ),
+    stage(
+        84,
+        file='stage_11.py',
+        title='The plan depends on the transcript alone',
+        tags=['from-a-vague-ask-to-a-scoped-four-weeks', 'discovery', 'scoping'],
+        action='Make the functions you already wrote in stage_11.py pass these cases.',
+        check=_part(11, ('_world', '_twice')),
+    ),
+    stage(
+        85,
+        file='stage_12.py',
+        title='Add a procedure to the runbook',
+        tags=['a-runbook-that-is-tested-and-an-admin-wh', 'runbook', 'handoff'],
+        action='Write `Runbook()`, `Runbook.add` in stage_12.py.',
+        predict="What `run` reports when a step's expectation fails and the rollback list is empty, and which procedures `gaps` refuses to call leverage.",
+        check=_part(12, ('_constants', '_add_record')),
+    ),
+    stage(
+        86,
+        file='stage_12.py',
+        title='List procedures, refuse malformed ones',
+        tags=['a-runbook-that-is-tested-and-an-admin-wh', 'runbook', 'handoff'],
+        action='Write `Runbook.procedures` in stage_12.py.',
+        check=_part(12, ('_add_list',)),
+    ),
+    stage(
+        87,
+        file='stage_12.py',
+        title='What the runbook cannot vouch for',
+        tags=['a-runbook-that-is-tested-and-an-admin-wh', 'runbook', 'handoff'],
+        action='Write `Runbook.self_serve`, `Runbook.problems` in stage_12.py.',
+        check=_part(12, ('_add_copies', '_problems')),
+    ),
+    stage(
+        88,
+        file='stage_12.py',
+        title='Run a procedure',
+        tags=['a-runbook-that-is-tested-and-an-admin-wh', 'runbook', 'handoff'],
+        action='Write `Runbook.run` in stage_12.py.',
+        check=_part(12, ('_run',)),
+    ),
+    stage(
+        89,
+        file='stage_12.py',
+        title='Drill against armed faults',
+        tags=['a-runbook-that-is-tested-and-an-admin-wh', 'runbook', 'handoff'],
+        action='Write `Runbook.drill`, `gaps` in stage_12.py.',
+        check=_part(12, ('_drill',)),
+    ),
+    stage(
+        90,
+        file='stage_12.py',
+        title='An admin applies or refuses a change',
+        tags=['a-runbook-that-is-tested-and-an-admin-wh', 'runbook', 'handoff'],
+        action='Write `Admin()`, `Admin.change` in stage_12.py.',
+        check=_part(12, ('_admin_change',)),
+    ),
+    stage(
+        91,
+        file='stage_12.py',
+        title='The admin log, one line per attempt',
+        tags=['a-runbook-that-is-tested-and-an-admin-wh', 'runbook', 'handoff'],
+        action='Write `Admin.log` in stage_12.py.',
+        check=_part(12, ('_admin_log',)),
+    ),
+    stage(
+        92,
+        file='stage_12.py',
+        title='A dry run changes nothing',
+        tags=['a-runbook-that-is-tested-and-an-admin-wh', 'runbook', 'handoff'],
+        action='Write `Admin.dry_run` in stage_12.py.',
+        check=_part(12, ('_admin_dry', '_twice')),
     ),
 ]

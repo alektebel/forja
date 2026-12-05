@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 1: The assertion, the session and the row.
+"""FDE From Scratch — module 1 (stages 1–14): The assertion, the session and the row.
 
 The world hands back a verified claim set and a row; this stage is the two
 mappings in between. Claims become a principal — rights from the roles the

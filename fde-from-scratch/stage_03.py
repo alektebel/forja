@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 3: The invoice, the reconciliation and the hybrid store.
+"""FDE From Scratch — module 3 (stages 20–26): The invoice, the reconciliation and the hybrid store.
 
 Thirty years of the customer's paperwork reached you as scans, and the scans
 reached you through an OCR pass nobody can re-run. What arrived is text: a vendor

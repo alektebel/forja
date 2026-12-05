@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 10: Shadow traffic and a verdict.
+"""FDE From Scratch — module 10 (stages 69–74): Shadow traffic and a verdict.
 
 A generic benchmark convinces nobody: it was not their tickets, not their
 invoices and not their customers. So the candidate model is put on the

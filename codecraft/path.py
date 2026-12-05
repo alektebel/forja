@@ -799,7 +799,7 @@ PHASES = [
         {"id": "K6", "title": "Forward Deployed Engineer",
          "course": "fde-from-scratch", "kind": "ready",
          "prereq": ["B1", "C1", "D1", "J4"],
-         "why": "The twelve skills an FDE is hired for, as twelve stages against a "
+         "why": "The twelve skills an FDE is hired for, as twelve modules (92 one-behaviour stages) against a "
                 "customer that is data: the assertion, the session and the row; a "
                 "deployment that cannot reach out; an invoice feed reconciled into a "
                 "hybrid store; a retriever that filters before the limit; the legacy "
@@ -810,7 +810,7 @@ PHASES = [
                 "customer's own tickets run in shadow and answered with one verdict; a "
                 "vague ask turned into a scoped four weeks; and a runbook drilled "
                 "against armed faults, handed to an admin who is not you. Built as "
-                "`fde-from-scratch`: twelve stages over a provided `estate.py`, "
+                "`fde-from-scratch`: twelve modules over a provided `estate.py`, "
                 "`network.py` and `meter.py` — the customer's directory, its basement "
                 "and its meter — where every claim is held against the world's own "
                 "log and no stage may write it. B1 is the retriever this course makes "

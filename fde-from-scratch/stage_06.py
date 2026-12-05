@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 6: Mask, forward, restore, and prove nothing leaked.
+"""FDE From Scratch — module 6 (stages 41–47): Mask, forward, restore, and prove nothing leaked.
 
 Stages 1 to 5 kept the customer's data behind a boundary they own: a session, a
 namespace, a store with permissions, a retriever that filters before it answers, a

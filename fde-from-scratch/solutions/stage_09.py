@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 9: What the AI did for this team, in hours and cents.
+"""FDE From Scratch — module 9 (stages 62–68): What the AI did for this team, in hours and cents.
 
 The ninth stage as the customer will read it: the per-(team, model) rollup of the
 meter's own spans, one day's dashboard recounted from those spans with its ROI, the

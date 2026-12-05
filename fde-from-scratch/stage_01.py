@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 1: The assertion, the session and the row.
+"""FDE From Scratch — module 1 (stages 1–14): The assertion, the session and the row.
 
 Twelve stages of an enterprise AI deployment, and this one is the rung the other
 eleven stand on: before anything can be retrieved, deployed, redacted or handed

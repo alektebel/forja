@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 7: The workflow that waits for a human.
+"""FDE From Scratch — module 7 (stages 48–55): The workflow that waits for a human.
 
 Every other stage in this course answers a question. This one has to *stop*.
 Legal accountability sits with a person, and a person is unavailable, asleep and

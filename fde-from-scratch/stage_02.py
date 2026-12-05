@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 2: A deployment that cannot reach out.
+"""FDE From Scratch — module 2 (stages 15–19): A deployment that cannot reach out.
 
 Stage 1 answered who is asking and which rows they may see. This stage is the
 basement those answers have to live in: a customer's own network, where nothing

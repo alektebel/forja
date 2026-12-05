@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 9: What the AI did for this team, in hours and cents.
+"""FDE From Scratch — module 9 (stages 62–68): What the AI did for this team, in hours and cents.
 
 Eight stages built the thing; this one has to say what it was worth. A renewal
 conversation is not held about prompts and tokens, it is held about hours saved and

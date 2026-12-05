@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 2: A deployment that cannot reach out.
+"""FDE From Scratch — module 2 (stages 15–19): A deployment that cannot reach out.
 
 The basement stage 1's answers have to live in. A manifest is the customer's ask,
 `validate` says what is wrong with it and what it would reach, `plan` turns it into

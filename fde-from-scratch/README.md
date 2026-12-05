@@ -164,20 +164,122 @@ nothing.
 
 ## The stages
 
-| # | File | The stage | The mechanism |
-|---|---|---|---|
-| 1 | `stage_01.py` | The assertion, the session and the row | `PRINCIPAL_KEYS`, `SESSION_KEYS`, `RIGHTS`, `ROLE_RIGHTS`, `ROLE_CLEARANCE`, `REFUSALS`, `AuthError`, `principal`, `open_session`, `session_valid`, `rights`, `row_visible`, `refuse_reason`, `visible_rows`, `Sessions` (`held`, `open`, `expired`, `by_group`, `close`), `apply_scim` |
-| 2 | `stage_02.py` | A deployment that cannot reach out | `MANIFEST_KEYS`, `STEPS`, `DEPLOY_KEYS`, `PROBLEMS`, `DeployError`, `validate`, `plan`, `deploy`, `rollback`, `verify` |
-| 3 | `stage_03.py` | The invoice, the reconciliation and the hybrid store | `RECORD_KEYS`, `PARSE_PROBLEMS`, `CURRENCIES`, `VERDICTS`, `MISMATCHES`, `STORE_KEYS`, `EtlError`, `parse`, `tokens`, `reconcile`, `hybrid_load`, `report` |
-| 4 | `stage_04.py` | Retrieval that cannot leak a row | `HIT_KEYS`, `SCORE_UNIT`, `ABSTENTIONS`, `MIN_SCORE`, `ANSWER_KEYS`, `RagError`, `search`, `filtered`, `answer`, `audit_answer` |
-| 5 | `stage_05.py` | The legacy system as tools, and the credentials that stay behind | `TOOL_KEYS`, `VERBS`, `TOOLS`, `LEASE_KEYS`, `REASONS`, `MCPError`, `Vault` (`lease`, `redeem`, `secret_of`), `describe`, `authorized`, `tick_calls`, `call` |
-| 6 | `stage_06.py` | Mask, forward, restore, and prove nothing leaked | `KINDS`, `DETECTION_KEYS`, `PLACEHOLDER`, `GUARD_KEYS`, `GuardError`, `digits`, `luhn`, `detect`, `Masker` (`mask`, `restore`, `mapping`, `seen`), `scan`, `forward` |
-| 7 | `stage_07.py` | The workflow that waits for a human | `STEP_KEYS`, `STATE_KEYS`, `STATES`, `ACTORS`, `JOURNAL_KEYS`, `KINDS_OF_LINE`, `WorkflowError`, `Workflow` (`start`, `advance`, `approve`, `reject`, `state`, `pending`, `journal`), `resume`, `effects_of` |
-| 8 | `stage_08.py` | The model that fits the customer's GPU | `FIT_REASONS`, `SERVE_REASONS`, `HEADROOM`, `QUEUE_MAX`, `BUDGET_TICKS`, `SUBMISSION_KEYS`, `EdgeError`, `fits`, `place`, `Scheduler` (`submit`, `drain`, `queue`, `served`, `refused`) |
-| 9 | `stage_09.py` | What the AI did for this team, in hours and cents | `ROLLUP_KEYS`, `DASHBOARD_KEYS`, `ANOMALY_KEYS`, `RATE_CENTS_PER_MINUTE`, `ROI_BASIS`, `MetricError`, `rollup`, `team_day`, `dashboard`, `anomalies`, `unattributed` |
-| 10 | `stage_10.py` | Shadow traffic and a verdict | `CASE_KEYS`, `SHADOW_KEYS`, `GRADE_KEYS`, `AGREEMENT_KEYS`, `VERDICTS`, `VERDICT_REASONS`, `MIN_SAMPLE`, `MIN_AGREEMENT_BP`, `EvalError`, `shadow`, `grade`, `calibrate`, `verdict`, `user_visible` |
-| 11 | `stage_11.py` | From a vague ask to a scoped four weeks | `STATEMENT_KEYS`, `KINDS`, `REQUIREMENT_KEYS`, `PRIORITIES`, `UNITS`, `METRIC_KEYS`, `PLAN_KEYS`, `WEEK_CAPACITY`, `MIN_WORDS`, `SCOPE_PROBLEMS`, `ScopeError`, `requirements`, `workstreams`, `schedule`, `metrics`, `scope`, `sow` |
-| 12 | `stage_12.py` | A runbook that is tested, and an admin who is not you | `PROCEDURE_KEYS`, `STEP_KEYS`, `ACTORS`, `OUTCOMES`, `DRILL_KEYS`, `FAULT_KEYS`, `ADMIN_KEYS`, `RUN_KEYS`, `RUNBOOK_PROBLEMS`, `GAP_REASONS`, `RunbookError`, `Runbook` (`add`, `procedures`, `problems`, `run`, `drill`, `self_serve`), `Admin` (`change`, `dry_run`, `log`), `gaps` |
+| Module | Stages | File | What the module builds | The mechanism |
+|---|---|---|---|---|
+| 1 | 1–14 | `stage_01.py` | The assertion, the session and the row | `PRINCIPAL_KEYS`, `SESSION_KEYS`, `RIGHTS`, `ROLE_RIGHTS`, `ROLE_CLEARANCE`, `REFUSALS`, `AuthError`, `principal`, `open_session`, `session_valid`, `rights`, `row_visible`, `refuse_reason`, `visible_rows`, `Sessions` (`held`, `open`, `expired`, `by_group`, `close`), `apply_scim` |
+| 2 | 15–19 | `stage_02.py` | A deployment that cannot reach out | `MANIFEST_KEYS`, `STEPS`, `DEPLOY_KEYS`, `PROBLEMS`, `DeployError`, `validate`, `plan`, `deploy`, `rollback`, `verify` |
+| 3 | 20–26 | `stage_03.py` | The invoice, the reconciliation and the hybrid store | `RECORD_KEYS`, `PARSE_PROBLEMS`, `CURRENCIES`, `VERDICTS`, `MISMATCHES`, `STORE_KEYS`, `EtlError`, `parse`, `tokens`, `reconcile`, `hybrid_load`, `report` |
+| 4 | 27–32 | `stage_04.py` | Retrieval that cannot leak a row | `HIT_KEYS`, `SCORE_UNIT`, `ABSTENTIONS`, `MIN_SCORE`, `ANSWER_KEYS`, `RagError`, `search`, `filtered`, `answer`, `audit_answer` |
+| 5 | 33–40 | `stage_05.py` | The legacy system as tools, and the credentials that stay behind | `TOOL_KEYS`, `VERBS`, `TOOLS`, `LEASE_KEYS`, `REASONS`, `MCPError`, `Vault` (`lease`, `redeem`, `secret_of`), `describe`, `authorized`, `tick_calls`, `call` |
+| 6 | 41–47 | `stage_06.py` | Mask, forward, restore, and prove nothing leaked | `KINDS`, `DETECTION_KEYS`, `PLACEHOLDER`, `GUARD_KEYS`, `GuardError`, `digits`, `luhn`, `detect`, `Masker` (`mask`, `restore`, `mapping`, `seen`), `scan`, `forward` |
+| 7 | 48–55 | `stage_07.py` | The workflow that waits for a human | `STEP_KEYS`, `STATE_KEYS`, `STATES`, `ACTORS`, `JOURNAL_KEYS`, `KINDS_OF_LINE`, `WorkflowError`, `Workflow` (`start`, `advance`, `approve`, `reject`, `state`, `pending`, `journal`), `resume`, `effects_of` |
+| 8 | 56–61 | `stage_08.py` | The model that fits the customer's GPU | `FIT_REASONS`, `SERVE_REASONS`, `HEADROOM`, `QUEUE_MAX`, `BUDGET_TICKS`, `SUBMISSION_KEYS`, `EdgeError`, `fits`, `place`, `Scheduler` (`submit`, `drain`, `queue`, `served`, `refused`) |
+| 9 | 62–68 | `stage_09.py` | What the AI did for this team, in hours and cents | `ROLLUP_KEYS`, `DASHBOARD_KEYS`, `ANOMALY_KEYS`, `RATE_CENTS_PER_MINUTE`, `ROI_BASIS`, `MetricError`, `rollup`, `team_day`, `dashboard`, `anomalies`, `unattributed` |
+| 10 | 69–74 | `stage_10.py` | Shadow traffic and a verdict | `CASE_KEYS`, `SHADOW_KEYS`, `GRADE_KEYS`, `AGREEMENT_KEYS`, `VERDICTS`, `VERDICT_REASONS`, `MIN_SAMPLE`, `MIN_AGREEMENT_BP`, `EvalError`, `shadow`, `grade`, `calibrate`, `verdict`, `user_visible` |
+| 11 | 75–84 | `stage_11.py` | From a vague ask to a scoped four weeks | `STATEMENT_KEYS`, `KINDS`, `REQUIREMENT_KEYS`, `PRIORITIES`, `UNITS`, `METRIC_KEYS`, `PLAN_KEYS`, `WEEK_CAPACITY`, `MIN_WORDS`, `SCOPE_PROBLEMS`, `ScopeError`, `requirements`, `workstreams`, `schedule`, `metrics`, `scope`, `sow` |
+| 12 | 85–92 | `stage_12.py` | A runbook that is tested, and an admin who is not you | `PROCEDURE_KEYS`, `STEP_KEYS`, `ACTORS`, `OUTCOMES`, `DRILL_KEYS`, `FAULT_KEYS`, `ADMIN_KEYS`, `RUN_KEYS`, `RUNBOOK_PROBLEMS`, `GAP_REASONS`, `RunbookError`, `Runbook` (`add`, `procedures`, `problems`, `run`, `drill`, `self_serve`), `Admin` (`change`, `dry_run`, `log`), `gaps` |
+
+## The 92 stages
+
+Each module is split into stages that each ask for one behaviour, usually one new
+function or method. A stage only runs the checks for its own behaviour, so a FAIL
+points at one thing. `python3 codecraft/cli.py stage fde-from-scratch N` prints
+what stage N asks you to write.
+
+| # | Module | Stage |
+|---|---|---|
+| 1 | 1 | Rights come from roles |
+| 2 | 1 | A principal built from verified claims |
+| 3 | 1 | Roles from the claim's groups, tenant from the directory |
+| 4 | 1 | Open a session from a signed assertion |
+| 5 | 1 | A session is valid until, not at, its expiry |
+| 6 | 1 | Open and hold sessions |
+| 7 | 1 | Which sessions have run out |
+| 8 | 1 | A subject's current session |
+| 9 | 1 | Find sessions by group |
+| 10 | 1 | Close a subject's session |
+| 11 | 1 | Refuse malformed sessions |
+| 12 | 1 | One row: tenant first, then clearance |
+| 13 | 1 | The rows a principal may read |
+| 14 | 1 | A SCIM deactivation closes the sessions |
+| 15 | 2 | Refuse a manifest that would reach out |
+| 16 | 2 | Plan the install, step by step |
+| 17 | 2 | Deploy only a plan that validated |
+| 18 | 2 | Roll back what was installed |
+| 19 | 2 | Verify against the network's own log |
+| 20 | 3 | Parse a scanned invoice into a record |
+| 21 | 3 | Amounts: decimal commas and ambiguous separators |
+| 22 | 3 | Missing fields are reported, never defaulted |
+| 23 | 3 | Tokens for the keyword index |
+| 24 | 3 | Reconcile the invoice against the ledger |
+| 25 | 3 | Load the hybrid store |
+| 26 | 3 | The reconciliation report |
+| 27 | 4 | Score and rank a query |
+| 28 | 4 | Filter before the limit |
+| 29 | 4 | Answer, or abstain with a reason |
+| 30 | 4 | One audit line per answer |
+| 31 | 4 | Refuse malformed stores, answers and audits |
+| 32 | 4 | Two tenants, no leak |
+| 33 | 5 | The vault holds one secret per name |
+| 34 | 5 | Lease a credential for a few ticks |
+| 35 | 5 | Redeem a lease once, before its deadline |
+| 36 | 5 | Describe the legacy system as tools |
+| 37 | 5 | Who may call which tool |
+| 38 | 5 | Count calls per tool per tick |
+| 39 | 5 | An allowed call, the secret kept in the vault |
+| 40 | 5 | Refused calls spend nothing |
+| 41 | 6 | Digits out of text |
+| 42 | 6 | The Luhn checksum |
+| 43 | 6 | Detect PII spans |
+| 44 | 6 | Mask PII with stable placeholders |
+| 45 | 6 | Restore exactly what was masked |
+| 46 | 6 | Scan what was actually sent |
+| 47 | 6 | Forward with no unsafe fallback |
+| 48 | 7 | Refuse a workflow plan that cannot run |
+| 49 | 7 | Start a ticket and run to the gate |
+| 50 | 7 | Journal every step |
+| 51 | 7 | Tickets still pending at a tick |
+| 52 | 7 | An approver opens the gate |
+| 53 | 7 | Approve, reject, and who may answer |
+| 54 | 7 | Escalate at due_at, not a tick early |
+| 55 | 7 | Resume from the journal exactly once |
+| 56 | 8 | Does the model fit the GPU, with headroom |
+| 57 | 8 | Place the model on a node |
+| 58 | 8 | Submit work to the queue |
+| 59 | 8 | Drain the queue, tokens_per_tick at a time |
+| 60 | 8 | A refused submission holds no slot |
+| 61 | 8 | Never serve into a public zone |
+| 62 | 9 | Roll up spans per ticket and day |
+| 63 | 9 | One team's day |
+| 64 | 9 | The dashboard, recounted from spans |
+| 65 | 9 | Anomalies against a team's own mean |
+| 66 | 9 | Tokens nobody can attribute |
+| 67 | 9 | Refusals in the order they are decided |
+| 68 | 9 | Read the meter without writing it |
+| 69 | 10 | Run the candidate in shadow |
+| 70 | 10 | Grade the shadow answers |
+| 71 | 10 | Calibrate the judge in basis points |
+| 72 | 10 | One verdict: ship or not |
+| 73 | 10 | The user only sees the incumbent |
+| 74 | 10 | Refuse a verdict without evidence |
+| 75 | 11 | Requirements from a transcript |
+| 76 | 11 | Priority from the words, not the speaker |
+| 77 | 11 | Group requirements into workstreams |
+| 78 | 11 | Schedule the weeks |
+| 79 | 11 | Metrics with a baseline |
+| 80 | 11 | The scoped plan |
+| 81 | 11 | What does not fit four weeks |
+| 82 | 11 | The statement of work |
+| 83 | 11 | Refuse a scope that cannot be planned |
+| 84 | 11 | The plan depends on the transcript alone |
+| 85 | 12 | Add a procedure to the runbook |
+| 86 | 12 | List procedures, refuse malformed ones |
+| 87 | 12 | What the runbook cannot vouch for |
+| 88 | 12 | Run a procedure |
+| 89 | 12 | Drill against armed faults |
+| 90 | 12 | An admin applies or refuses a change |
+| 91 | 12 | The admin log, one line per attempt |
+| 92 | 12 | A dry run changes nothing |
 
 The stages are cumulative in the only direction that matters: a stage imports the
 world and the earlier stages it needs, and nothing from a later one. Stage 1 owns
@@ -204,7 +306,7 @@ raises `NotImplementedError`. Implement them at the top level; finished versions
 are in `solutions/`, and nothing beyond `solutions/` ships a solution or a hint in
 this directory. The templates fail and the solutions pass, and that is the whole
 grading loop — this course is checker-driven and there is no test framework
-anywhere. The twelve checks are assembled into `course.py`, and every one of them is
+anywhere. The twelve module checks are assembled into `course.py`, split into 92 stages,, and every one of them is
 a module-level `def check():` of bare `assert <condition>, "<message>"` statements,
 where the message names the mistake rather than the symptom; an untouched template
 reports as not implemented yet rather than failing for the wrong reason, because

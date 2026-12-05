@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 6: Mask, forward, restore, and prove nothing leaked.
+"""FDE From Scratch — module 6 (stages 41–47): Mask, forward, restore, and prove nothing leaked.
 
 The stage's own reading of the contract, in the shape the template described: a
 closed table of patterns whose candidates are resolved leftmost-longest, a checksum

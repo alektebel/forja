@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 8: The model that fits the customer's GPU.
+"""FDE From Scratch — module 8 (stages 56–61): The model that fits the customer's GPU.
 
 The solution. Two records and nothing else decide a fit — the node's card, the
 quantisation of the variant, and the integer headroom rule, in that ladder order —

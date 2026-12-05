@@ -1,4 +1,4 @@
-"""FDE From Scratch — stage 11: From a vague ask to a scoped four weeks.
+"""FDE From Scratch — module 11 (stages 75–84): From a vague ask to a scoped four weeks.
 
 Everything up to here has been a machine doing what a document said. This stage
 is the document. A room full of people says things — an ask, a constraint, a
