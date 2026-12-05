@@ -16,8 +16,8 @@ Use the supplied bucket setup. Implement put_object and get_object so one opaque
 - Store the body under the FULL key, verbatim. "a/b.txt" is one opaque key: no split("/"), no normalisation, no case handling, no pathlib, nothing created for the a/ prefix.
 - get_object on the same bucket and key returns a Version whose body is exactly the bytes written (b"hello"), not a str, not decoded, not the key.
 - Fill the Version record: bucket._next_version() for version_id, body, size=len(body), last_modified=time.time(), metadata=dict(metadata or {}), and a placeholder etag string.
-- Keep bucket.objects[key] as a list of Version. Unversioned writes overwrite in place (history[:] = [version], length 1); versioned writes append (stage 15). Stage 9 exercises only the unversioned path.
-- get_object defaults version_id=None to the current (last) Version. Version lookup is stages 15-17; do not implement it yet.
+- Keep bucket.objects[key] as a list of Version. Unversioned writes overwrite in place (history[:] = [version], length 1); versioned writes append (stage 16). Stage 9 exercises only the unversioned path.
+- get_object defaults version_id=None to the current (last) Version. Version lookup is stages 16-18; do not implement it yet.
 - put_object returns a str. Stage 9 does not assert it: return the placeholder ETag string so stage 11 changes only compute_etag.
 - Do not call compute_etag(): it is stage 11 and still raises NotImplementedError.
 

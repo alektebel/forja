@@ -63,17 +63,22 @@ class Queue:
         """Enqueue. FIFO queues deduplicate within a 5-minute window."""
         now = time.time() if now is None else now
 
-        if self.fifo and dedup_id:
-            last = self.dedup_window.get(dedup_id)
-            if last is not None and now - last < 300:
-                return None            # silently dropped, exactly as SQS does
-            self.dedup_window[dedup_id] = now
+        if self.fifo and dedup_id and self._is_duplicate(dedup_id, now):
+            return None                # silently dropped, exactly as SQS does
 
         message = Message(body, str(uuid.uuid4())[:8], group_id, dedup_id)
         message.visible_at = now + self.delay_seconds
         self.messages.append(message)
         self.stats["sent"] += 1
         return message.message_id
+
+    def _is_duplicate(self, dedup_id: str, now: float) -> bool:
+        """True if dedup_id was accepted less than 300 seconds ago."""
+        last = self.dedup_window.get(dedup_id)
+        if last is not None and now - last < 300:
+            return True
+        self.dedup_window[dedup_id] = now
+        return False
 
     # -- consuming ----------------------------------------------------------
 

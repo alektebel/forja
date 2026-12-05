@@ -60,7 +60,7 @@ class Partition:
         self.throttled = 0
 
     def consume(self, units: float, kind: str, now: float) -> None:
-        # Basic metering is supplied; stage 31 adds capacity enforcement.
+        # Basic metering is supplied; stage 34 adds capacity enforcement.
         if now - self.window_start >= 1.0:
             self.window_start = now
             self.read_used = self.write_used = 0.0
@@ -90,7 +90,7 @@ class Table:
                       "returned_items": 0, "throttles": 0}
 
     def _partition(self, key_value: Any) -> Partition:
-        # Stage 32 replaces this single-slot starting point with a stable hash.
+        # Stage 35 replaces this single-slot starting point with a stable hash.
         slot = "p0"
         if slot not in self.partitions:
             self.partitions[slot] = Partition(slot, self.per_partition_read,
@@ -110,9 +110,9 @@ class Table:
         is the idiom for "create only if absent", and it is the difference
         between an idempotent create and a silent overwrite.
 
-        The ordinary write path is supplied. Stage 29 adds the conditional
-        guard before the write. Stage 31 enforces each partition's budget;
-        stage 32 spreads distinct keys with a stable hash. Follow one guide
+        The ordinary write path is supplied. Stage 32 adds the conditional
+        guard before the write. Stage 34 enforces each partition's budget;
+        stage 35 spreads distinct keys with a stable hash. Follow one guide
         at a time.
         """
         now = time.time() if now is None else now
@@ -120,7 +120,7 @@ class Table:
         partition = self._partition(partition_value)
         existing = partition.items.get((partition_value, sort_value))
         if condition is not None:
-            # Stage 29: check the current value before changing anything.
+            # Stage 32: check the current value before changing anything.
             raise NotImplementedError
         try:
             partition.consume(1.0, "write", now)
@@ -137,7 +137,15 @@ class Table:
 
     def delete_item(self, partition_value: Any, sort_value: Any = None,
                     now: Optional[float] = None) -> Optional[Item]:
-        raise NotImplementedError
+        now = time.time() if now is None else now
+        partition = self._partition(partition_value)
+        partition.consume(1.0, "write", now)
+        removed = partition.items.pop((partition_value, sort_value), None)
+        if removed is not None:
+            self.stream.append({"event": "REMOVE",
+                                "keys": (partition_value, sort_value),
+                                "old": removed, "new": None, "at": now})
+        return removed
     # -- reads --------------------------------------------------------------
 
     def get_item(self, partition_value: Any, sort_value: Any = None,
@@ -147,7 +155,7 @@ class Table:
         now = time.time() if now is None else now
         partition = self._partition(partition_value)
         if consistent:
-            # Stage 30: charge the extra read units.
+            # Stage 33: charge the extra read units.
             raise NotImplementedError
         partition.consume(0.5, "read", now)
         self.stats["reads"] += 1

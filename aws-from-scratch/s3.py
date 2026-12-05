@@ -89,7 +89,7 @@ class S3:
         """Versioning can be suspended but never turned OFF — existing versions
         stay, and stay billable. Modelled here because it is the part that
         surprises people on the invoice."""
-        raise NotImplementedError
+        self._bucket(bucket).versioning = enabled
     # -- objects ------------------------------------------------------------
 
     def put_object(self, bucket: str, key: str, body: bytes,

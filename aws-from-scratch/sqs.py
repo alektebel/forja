@@ -60,13 +60,26 @@ class Queue:
 
     def send(self, body: str, group_id: str = "", dedup_id: str = "",
              now: Optional[float] = None) -> Optional[str]:
-        """Enqueue. Stage 26 adds FIFO deduplication to this baseline."""
+        """Enqueue. FIFO queues drop a repeated dedup_id (stage 29)."""
         now = time.time() if now is None else now
+        if self.fifo and dedup_id and self._is_duplicate(dedup_id, now):
+            return None                # silently dropped, exactly as SQS does
         message = Message(body, str(uuid.uuid4())[:8], group_id, dedup_id)
         message.visible_at = now + self.delay_seconds
         self.messages.append(message)
         self.stats["sent"] += 1
         return message.message_id
+
+    def _is_duplicate(self, dedup_id: str, now: float) -> bool:
+        """Stage 29: has this dedup_id been seen within the last 300 seconds?
+
+        Record when each dedup_id was first accepted in self.dedup_window.
+        A repeat strictly inside the 300-second window is a duplicate (True);
+        once the window has passed, the id is accepted again and the window
+        restarts from now.
+        """
+        raise NotImplementedError
+
     # -- consuming ----------------------------------------------------------
 
     def receive(self, max_messages: int = 1,
@@ -78,8 +91,8 @@ class Queue:
         working. A FIFO queue serialises per group_id: while a message from a
         group is in flight, no other message from that group is delivered.
 
-        Stage 18: hide one received message. Stage 19: recover an expired lease.
-        Stage 20: give each receive a distinct handle. Stages 23–25 add the DLQ
+        Stage 21: hide one received message. Stage 22: recover an expired lease.
+        Stage 23: give each receive a distinct handle. Stages 26–28 add the DLQ
         and FIFO behavior. Follow the current guide rather than implementing
         everything at once.
         """
@@ -104,12 +117,16 @@ class Queue:
         raise NotImplementedError
 
     def oldest_age(self, now: Optional[float] = None) -> float:
-        """An internal toy diagnostic, not CloudWatch's SQS age metric.
+        """ApproximateAgeOfOldestMessage — the alarm that actually matters.
 
-        Real ApproximateAgeOfOldestMessage excludes repeatedly received poison
-        pills in standard queues; this helper can count all retained messages.
+        Queue DEPTH is a poor alarm: a healthy high-throughput queue is deep.
+        Age tells you whether anything is being drained at all.
         """
-        raise NotImplementedError
+        now = time.time() if now is None else now
+        pending = list(self.messages) + list(self.in_flight.values())
+        ages = [now - m.first_received for m in pending
+                if m.first_received is not None]
+        return max(ages) if ages else 0.0
 
 
 def _demo() -> None:

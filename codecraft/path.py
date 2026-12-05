@@ -23,7 +23,7 @@ PHASES = [
     ("A", "Cloud and LLM internals", [
         {"id": "A1", "title": "AWS From Scratch", "course": "aws-from-scratch",
          "kind": "ready", "prereq": [],
-         "why": "Eight mechanism families in pure Python, 18 checks. The best "
+         "why": "Eight mechanism families in pure Python, 68 one-behavior stages. The best "
                 "first course: no dependencies, every stage is a real failure mode."},
         {"id": "A2", "title": "LLM From Scratch", "course": "llm-from-scratch",
          "kind": "ready", "prereq": [],

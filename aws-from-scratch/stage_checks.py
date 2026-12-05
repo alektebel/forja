@@ -131,10 +131,49 @@ def _listed():
 
 
 def s13():
-    assert _listed().list_objects("b")["keys"] == ["a/1", "a/2", "top"]
+    from s3 import S3Error, compute_etag
+    store = _s3()
+    upload = store.create_multipart_upload("b", "big")
+    store.upload_part("b", upload, 2, b"world")
+    store.upload_part("b", upload, 1, b"hello")
+    try:
+        store.get_object("b", "big")
+        raise AssertionError("Nothing exists under the key before completion.")
+    except S3Error:
+        pass
+    tag = store.complete_multipart_upload("b", "big", upload)
+    assert store.get_object("b", "big").body == b"helloworld", (
+        "Parts are joined by part number, not by upload order.")
+    assert tag == compute_etag(b"helloworld", parts=[b"hello", b"world"])
+    try:
+        store.upload_part("b", "no-such-upload", 1, b"x")
+    except S3Error as exc:
+        assert exc.code == "NoSuchUpload"
+        return
+    raise AssertionError("An unknown upload id must raise NoSuchUpload.")
 
 
 def s14():
+    store = _s3()
+    left = store.create_multipart_upload("b", "left")
+    store.upload_part("b", left, 1, b"1234")
+    store.upload_part("b", left, 2, b"123456")
+    done = store.create_multipart_upload("b", "done")
+    store.upload_part("b", done, 1, b"x")
+    store.complete_multipart_upload("b", "done", done)
+    assert store.abandoned_uploads("b") == {left: 10}, (
+        "Only the never-completed upload remains, holding 4 + 6 bytes.")
+    assert "left" not in store.list_objects("b")["keys"], (
+        "Incomplete uploads are invisible to listings, yet still stored.")
+
+
+def s15():
+    assert _listed().list_objects("b")["keys"] == ["a/1", "a/2", "top"]
+    assert _listed().list_objects("b", prefix="a/")["keys"] == ["a/1", "a/2"], (
+        "prefix keeps only keys that start with it.")
+
+
+def s16():
     listing = _listed().list_objects("b", delimiter="/")
     assert listing["keys"] == ["top"]
     assert listing["common_prefixes"] == ["a/"]
@@ -147,14 +186,30 @@ def _versioned():
     return store
 
 
-def s15():
+def s17():
+    store = _listed()
+    first = store.list_objects("b", max_keys=2)
+    assert first["keys"] == ["a/1", "a/2"] and first["is_truncated"], (
+        "max_keys=2 returns two keys and flags that more remain.")
+    token = first["next_continuation_token"]
+    second = store.list_objects("b", max_keys=2, continuation_token=token)
+    assert second["keys"] == ["top"] and not second["is_truncated"], (
+        "The token resumes strictly after the last key returned.")
+    assert second["next_continuation_token"] is None, (
+        "The last page hands back no token.")
+    exact = store.list_objects("b", max_keys=3)
+    assert len(exact["keys"]) == 3 and not exact["is_truncated"], (
+        "Exactly max_keys keys with nothing left is not truncated.")
+
+
+def s18():
     store = _versioned()
     history = store.list_object_versions("b", "doc")
     assert len(history) == 2
     assert store.get_object("b", "doc", history[0].version_id).body == b"old"
 
 
-def s16():
+def s19():
     from s3 import S3Error
     store = _versioned()
     old_id = store.list_object_versions("b", "doc")[0].version_id
@@ -166,9 +221,11 @@ def s16():
     else:
         raise AssertionError("Plain GET must fail after a delete marker.")
     assert store.get_object("b", "doc", old_id).body == b"old"
+    assert "doc" not in store.list_objects("b")["keys"], (
+        "A key whose newest version is a delete marker is hidden from listings.")
 
 
-def s17():
+def s20():
     store = _versioned()
     first_id = store.list_object_versions("b", "doc")[0].version_id
     store.delete_object("b", "doc", version_id=first_id)
@@ -183,33 +240,40 @@ def _queue():
     return queue
 
 
-def s18():
+def s21():
     queue = _queue()
     assert len(queue.receive(now=0)) == 1
     assert queue.receive(now=5) == []
+    queue.send("a", now=0)
+    queue.send("b", now=0)
+    assert len(queue.receive(max_messages=1, now=0)) == 1, (
+        "receive(max_messages=1) leases at most one message.")
 
 
-def s19():
+def s22():
     queue = _queue()
     queue.receive(now=0)
-    assert len(queue.receive(now=11)) == 1
+    assert queue.receive(now=9.9) == [], "Still inside the 10-second lease."
+    assert len(queue.receive(now=10)) == 1, (
+        "Leased at t=0 for 10 seconds: the message is visible again at "
+        "exactly t=10 (visible_at <= now).")
 
 
-def s20():
+def s23():
     queue = _queue()
     first = queue.receive(now=0)[0]
     second = queue.receive(now=11)[0]
     assert first.receipt_handle != second.receipt_handle
 
 
-def s21():
+def s24():
     queue = _queue()
     handle = queue.receive(now=0)[0].receipt_handle
     assert queue.delete(handle)
     assert queue.receive(now=11) == []
 
 
-def s22():
+def s25():
     queue = _queue()
     handle = queue.receive(now=0)[0].receipt_handle
     queue.change_visibility(handle, 60, now=5)
@@ -217,18 +281,22 @@ def s22():
     assert len(queue.receive(now=66)) == 1
 
 
-def s23():
+def s26():
     from sqs import Queue
     dead = Queue("dead")
     main = Queue("main", visibility_timeout=1, max_receives=2, dead_letter=dead)
     main.send("poison", now=0)
-    for now in (0, 2, 4):
-        main.receive(now=now)
+    assert len(main.receive(now=0)) == 1
+    assert len(main.receive(now=2)) == 1, (
+        "max_receives=2 means the message is delivered twice; only a third "
+        "receive moves it.")
+    assert dead.messages == []
+    main.receive(now=4)
     assert main.receive(now=6) == []
     assert len(dead.messages) == 1
 
 
-def s24():
+def s27():
     from sqs import Queue
     queue = Queue("f.fifo", fifo=True)
     queue.send("A1", group_id="A", now=0)
@@ -237,7 +305,7 @@ def s24():
     assert len(batch) == 1 and batch[0].body == "A1"
 
 
-def s25():
+def s28():
     from sqs import Queue
     queue = Queue("f.fifo", fifo=True)
     queue.send("A1", group_id="A", now=0)
@@ -246,11 +314,12 @@ def s25():
     assert {m.group_id for m in queue.receive(max_messages=3, now=0)} == {"A", "B"}
 
 
-def s26():
+def s29():
     from sqs import Queue
     queue = Queue("f.fifo", fifo=True)
     assert queue.send("pay", group_id="A", dedup_id="order-7", now=0)
     assert queue.send("pay", group_id="A", dedup_id="order-7", now=10) is None
+    assert queue.send("pay", group_id="A", dedup_id="order-7", now=299.9) is None
     assert queue.send("pay", group_id="A", dedup_id="order-7", now=400)
 
 
@@ -260,7 +329,7 @@ def _table(**options):
                  write_capacity=1000, num_partitions=4, **options)
 
 
-def s27():
+def s30():
     table = _table()
     table.put_item({"pk": "alice", "sk": "001", "v": 1}, now=0)
     table.put_item({"pk": "bob", "sk": "001", "v": 2}, now=0)
@@ -268,14 +337,14 @@ def s27():
     assert table.get_item("bob", "001", now=0)["v"] == 2
 
 
-def s28():
+def s31():
     table = _table()
     for pk in ("alice", "bob"):
         table.put_item({"pk": pk, "sk": "001"}, now=0)
     assert [row["pk"] for row in table.query("alice", now=0)] == ["alice"]
 
 
-def s29():
+def s32():
     from dynamodb import ConditionalCheckFailed
     table = _table()
     table.put_item({"pk": "a", "sk": "1", "v": 1}, now=0)
@@ -289,7 +358,7 @@ def s29():
     assert table.get_item("a", "1", now=0)["v"] == 1
 
 
-def s30():
+def s33():
     from dynamodb import Table
     table = Table("t", partition_key="pk", read_capacity=100, num_partitions=1)
     table.put_item({"pk": "x"}, now=0)
@@ -302,7 +371,7 @@ def s30():
     assert part.read_used == 2 * eventual
 
 
-def s31():
+def s34():
     from dynamodb import Table, ThroughputExceeded
     table = Table("t", partition_key="pk", sort_key="sk", write_capacity=40,
                   num_partitions=4)
@@ -316,7 +385,7 @@ def s31():
     raise AssertionError("The 11th same-partition write must throttle in this toy.")
 
 
-def s32():
+def s35():
     from dynamodb import Table, ThroughputExceeded
     table = Table("t", partition_key="pk", sort_key="sk", write_capacity=40,
                   num_partitions=4)
@@ -328,7 +397,7 @@ def s32():
     assert len(table.partitions) > 1
 
 
-def s33():
+def s36():
     table = _table()
     for pk in ("alice", "bob", "carol"):
         table.put_item({"pk": pk, "sk": "1"}, now=0)
@@ -346,7 +415,24 @@ def _lambda(handler=None, **options):
     return service
 
 
-def s34():
+def s37():
+    from dynamodb import Table
+    table = Table("orders", partition_key="customer", sort_key="order",
+                  num_partitions=4)
+    table.put_item({"customer": "ana", "order": "1", "status": "pending"}, now=0)
+    table.put_item({"customer": "ana", "order": "2", "status": "shipped"}, now=0)
+    table.put_item({"customer": "bo", "order": "1", "status": "pending"}, now=0)
+    table.put_item({"customer": "cy", "order": "1"}, now=0)
+    index = table.add_gsi("by_status", "status")
+    assert table.indexes["by_status"] is index
+    found = sorted((item["customer"], item["order"]) for item in index.query("pending"))
+    assert found == [("ana", "1"), ("bo", "1")], (
+        "The index answers by status across every partition; items without "
+        "the attribute are simply absent from it.")
+    assert index.query("lost") == []
+
+
+def s38():
     service = _lambda()
     first = service.invoke("f", {}, now=0)
     assert first.cold and first.billed_ms >= 800
@@ -358,34 +444,43 @@ def _counter(event, context):
     return state["n"]
 
 
-def s35():
+def s39():
     service = _lambda(_counter)
     service.invoke("f", {}, now=0)
     second = service.invoke("f", {}, now=1)
     assert not second.cold and second.result == 2
 
 
-def s36():
+def s40():
     service = _lambda(_counter, env_ttl_s=300)
     service.invoke("f", {}, now=0)
     again = service.invoke("f", {}, now=1000)
     assert again.cold and again.result == 1
 
 
-def s37():
+def s41():
     service = _lambda(timeout_s=1)
     result = service.invoke("f", {}, now=0, duration_ms=2000)
     assert result.error and "timed out" in result.error.lower()
     assert result.billed_ms == 1000
 
 
-def s38():
+def s42():
     service = _lambda()
     ran, throttled = service.concurrent_invoke("f", [{}] * 15, now=0)
     assert (ran, throttled) == (10, 5)
+    from lambda_svc import Throttled
+    service.functions["f"].busy = 9
+    service.invoke("f", {}, now=1)          # the 10th slot is still free
+    service.functions["f"].busy = 10
+    try:
+        service.invoke("f", {}, now=2)
+    except Throttled:
+        return
+    raise AssertionError("With all 10 slots busy, invoke() must raise Throttled.")
 
 
-def s39():
+def s43():
     from lambda_svc import Function
     service = _lambda()
     service.register(Function("critical", lambda event, context: "ok",
@@ -399,26 +494,26 @@ def _explode(event, context):
     raise ValueError("boom")
 
 
-def s40():
+def s44():
     service = _lambda(_explode)
     result = service.invoke("f", {}, now=0)
     assert result.error and service.functions["f"].stats["invocations"] == 1
 
 
-def s41():
+def s45():
     service = _lambda(_explode)
     attempts = service.invoke_async("f", {"job": 1}, now=0)
     assert len(attempts) == 3
 
 
-def s42():
+def s46():
     dead = []
     service = _lambda(_explode, dead_letter=dead)
     service.invoke_async("f", {"job": 1}, now=0)
     assert dead == [{"job": 1}]
 
 
-def s43():
+def s47():
     from sns import Topic
     from sqs import Queue
     topic = Topic("t")
@@ -431,27 +526,40 @@ def s43():
     assert b.receive(now=0)[0].body == "hello"
 
 
-def s44():
+def s48():
     from sns import matches_filter
     assert matches_filter({"env": ["prod", "staging"]}, {"env": "staging"})
     assert not matches_filter({"env": ["prod", "staging"]}, {"env": "dev"})
 
 
-def s45():
+def s49():
     from sns import matches_filter
     policy = {"type": ["pdf"], "env": ["prod"]}
     assert matches_filter(policy, {"type": "pdf", "env": "prod"})
     assert not matches_filter(policy, {"type": "pdf"})
 
 
-def s46():
+def s50():
+    from sns import matches_filter
+    def ok(spec, n):
+        return matches_filter({"amount": [{"numeric": spec}]}, {"amount": n})
+    assert ok([">", 100], 101) and not ok([">", 100], 100)
+    assert ok([">=", 100], 100) and not ok([">=", 100], 99)
+    assert ok(["<", 5], 4) and not ok(["<", 5], 5)
+    assert ok(["<=", 5], 5) and not ok(["<=", 5], 6)
+    assert ok(["=", 7], 7) and not ok(["=", 7], 8)
+    assert ok([">=", 0, "<", 10], 0) and not ok([">=", 0, "<", 10], 10), (
+        "A range lists operator/bound pairs; every pair must hold.")
+
+
+def s51():
     from sns import matches_event_pattern
     pattern = {"detail": {"state": ["terminated"]}}
     assert matches_event_pattern(pattern, {"detail": {"state": "terminated"}})
     assert not matches_event_pattern(pattern, {"detail": {"state": "running"}})
 
 
-def s47():
+def s52():
     from sns import EventBus
     bus = EventBus()
     first, second = [], []
@@ -469,14 +577,14 @@ def _kms():
     return kms
 
 
-def s48():
+def s53():
     kms = _kms()
     data_key = kms.generate_data_key("k")
     assert data_key.encrypted.wrapped != data_key.plaintext
     assert kms.decrypt_data_key(data_key.encrypted) == data_key.plaintext
 
 
-def s49():
+def s54():
     from kms import EnvelopeCipher
     cipher = EnvelopeCipher(_kms(), "k")
     ciphertext, wrapped = cipher.encrypt(b"secret")
@@ -484,7 +592,7 @@ def s49():
     assert cipher.decrypt(ciphertext, wrapped) == b"secret"
 
 
-def s50():
+def s55():
     from kms import EnvelopeCipher, KMSError
     cipher = EnvelopeCipher(_kms(), "k")
     ciphertext, wrapped = cipher.encrypt(b"tenant A", {"tenant": "A"})
@@ -496,7 +604,7 @@ def s50():
     raise AssertionError("A different context must not unwrap the data key.")
 
 
-def s51():
+def s56():
     from kms import EnvelopeCipher
     kms = _kms()
     cipher = EnvelopeCipher(kms, "k")
@@ -505,16 +613,26 @@ def s51():
     assert cipher.decrypt(ciphertext, wrapped) == b"before"
 
 
-def s52():
+def s57():
     from vpc import Cidr
     assert Cidr("10.0.0.0/16").contains(Cidr("10.0.1.0/24"))
     assert not Cidr("10.0.0.0/16").contains(Cidr("10.1.0.0/24"))
+    assert Cidr("10.0.0.0/16").contains(Cidr("10.0.0.0/16")), "A block contains itself."
+    assert Cidr("10.0.0.0/16").contains(Cidr("10.0.255.0/24")), (
+        "The last /24 ends on the broadcast address and is still inside.")
 
 
-def s53():
+def s58():
     from vpc import Vpc
     vpc = Vpc("v", "10.0.0.0/16")
     vpc.add_subnet("a", "10.0.1.0/24")
+    vpc.add_subnet("next", "10.0.2.0/24")   # adjacent, not overlapping
+    try:
+        vpc.add_subnet("edge", "10.0.1.255/32")
+        raise AssertionError("10.0.1.255 is the last address of 10.0.1.0/24: "
+                             "sharing one address is an overlap.")
+    except ValueError:
+        pass
     try:
         vpc.add_subnet("b", "10.0.1.128/25")
     except ValueError:
@@ -522,22 +640,25 @@ def s53():
     raise AssertionError("Overlapping subnets must be rejected.")
 
 
-def s54():
+def s59():
     from vpc import Cidr
     assert Cidr("10.0.0.0/28").usable_hosts() == 11
 
 
-def s55():
+def s60():
     from vpc import Vpc
     vpc = Vpc("v", "10.0.0.0/16")
     subnet = vpc.add_subnet("a", "10.0.1.0/24")
     subnet.add_route("0.0.0.0/0", "default")
     subnet.add_route("10.1.0.0/16", "wide")
     subnet.add_route("10.1.5.0/24", "narrow")
-    assert subnet.route_for("10.1.5.7") == "narrow"
+    subnet.add_route("10.1.5.128/25", "elsewhere")
+    assert subnet.route_for("10.1.5.7") == "narrow", (
+        "Only routes that CONTAIN the address compete; 10.1.5.128/25 is more "
+        "specific but does not include 10.1.5.7.")
 
 
-def s56():
+def s61():
     from vpc import SecurityGroup, test_connection
     group = SecurityGroup("web")
     group.allow_inbound("tcp", 443, 443, "0.0.0.0/0")
@@ -545,16 +666,21 @@ def s56():
                            security_group=group)["allowed"]
 
 
-def s57():
+def s62():
     from vpc import NetworkAcl, test_connection
     acl = NetworkAcl("web")
     acl.add("in", 100, "allow", "tcp", 443, 443, "0.0.0.0/0")
     acl.add("out", 100, "allow", "tcp", 443, 443, "0.0.0.0/0")
     assert not test_connection("203.0.113.5", "10.0.1.10", 443,
                                acl=acl)["allowed"]
+    acl = NetworkAcl("web")
+    acl.add("in", 100, "allow", "tcp", 443, 443, "0.0.0.0/0")
+    acl.add("out", 100, "allow", "tcp", 1024, 65535, "0.0.0.0/0")
+    assert test_connection("203.0.113.5", "10.0.1.10", 443, acl=acl)["allowed"], (
+        "Inbound 443 plus outbound ephemeral ports is the working NACL pair.")
 
 
-def s58():
+def s63():
     from vpc import NetworkAcl
     acl = NetworkAcl("ordered")
     acl.add("in", 200, "allow", "tcp", 22, 22, "10.0.0.0/8")
@@ -567,7 +693,7 @@ def _system():
     return build()
 
 
-def s59():
+def s64():
     from capstone import upload
     system = _system()
     upload(system, system["uploader"], "acme", "doc.pdf", b"x", now=0)
@@ -575,14 +701,14 @@ def s59():
     assert system["topic"].stats["published"] == 1
 
 
-def s60():
+def s65():
     from capstone import upload
     system = _system()
     upload(system, system["uploader"], "acme", "doc.pdf", b"x", now=0)
     assert system["queue"].depth(now=0)["visible"] == 1
 
 
-def s61():
+def s66():
     from capstone import drain, upload
     system = _system()
     upload(system, system["uploader"], "acme", "doc.pdf", b"x", now=0)
@@ -590,7 +716,7 @@ def s61():
     assert len(system["documents"].query("acme", now=2)) == 1
 
 
-def s62():
+def s67():
     from capstone import AccessDenied, upload
     system = _system()
     try:
@@ -603,7 +729,7 @@ def s62():
     assert system["queue"].depth(now=0)["visible"] == 0
 
 
-def s63():
+def s68():
     from capstone import drain, failure_origin, upload
     system = _system()
     for n in range(12):
@@ -614,4 +740,4 @@ def s63():
         "Use the worker failure and the database partition report to name the cause.")
 
 
-CHECKS = [globals()[f"s{number:02d}"] for number in range(1, 64)]
+CHECKS = [s01, s02, s03, s04, s05, s06, s07, s08, s09, s10, s11, s12, s13, s14, s15, s16, s17, s18, s19, s20, s21, s22, s23, s24, s25, s26, s27, s28, s29, s30, s31, s32, s33, s34, s35, s36, s37, s38, s39, s40, s41, s42, s43, s44, s45, s46, s47, s48, s49, s50, s51, s52, s53, s54, s55, s56, s57, s58, s59, s60, s61, s62, s63, s64, s65, s66, s67, s68]

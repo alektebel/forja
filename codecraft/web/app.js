@@ -68,35 +68,35 @@ const COURSE_TREES = {
       { id: "vpc", label: "VPC", icon: "logos/aws-vpc.svg", color: "#6aa5f0", files: ["vpc.py"] },
       { id: "capstone", label: "Integration", icon: "logos/aws-cfn.svg", color: "#ff9900", files: ["capstone.py"] },
     ],
-    stageIcons: { 46: "logos/aws-eventbridge.svg", 47: "logos/aws-eventbridge.svg" },
+    stageIcons: { 51: "logos/aws-eventbridge.svg", 52: "logos/aws-eventbridge.svg" },
     deps: [
       /* one behavior at a time inside each mechanism */
       [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8],
-      [9, 10], [10, 11], [11, 12], [12, 13], [13, 14], [14, 15], [15, 16], [16, 17],
-      [18, 19], [19, 20], [20, 21], [21, 22], [22, 23], [23, 24], [24, 25], [25, 26],
-      [27, 28], [28, 29], [29, 30], [30, 31], [31, 32], [32, 33],
-      [34, 35], [35, 36], [36, 37], [37, 38], [38, 39], [39, 40], [40, 41], [41, 42],
-      [43, 44], [44, 45], [45, 46], [46, 47],
-      [48, 49], [49, 50], [50, 51],
-      [52, 53], [53, 54], [54, 55], [55, 56], [56, 57], [57, 58],
-      [59, 60], [60, 61], [61, 62], [62, 63],
+      [9, 10], [10, 11], [11, 12], [12, 13], [13, 14], [14, 15], [15, 16], [16, 17], [17, 18], [18, 19], [19, 20],
+      [21, 22], [22, 23], [23, 24], [24, 25], [25, 26], [26, 27], [27, 28], [28, 29],
+      [30, 31], [31, 32], [32, 33], [33, 34], [34, 35], [35, 36], [36, 37],
+      [38, 39], [39, 40], [40, 41], [41, 42], [42, 43], [43, 44], [44, 45], [45, 46],
+      [47, 48], [48, 49], [49, 50], [50, 51], [51, 52],
+      [53, 54], [54, 55], [55, 56],
+      [57, 58], [58, 59], [59, 60], [60, 61], [61, 62], [62, 63],
+      [64, 65], [65, 66], [66, 67], [67, 68],
       /* IAM gates every service; the condition rule returns in filters and KMS */
-      [8, 9], [8, 18], [8, 27], [8, 34], [8, 43], [8, 48], [8, 52], [8, 59],
-      [5, 44], [5, 45], [5, 50],
-      [23, 42],
+      [8, 9], [8, 21], [8, 30], [8, 38], [8, 47], [8, 53], [8, 57], [8, 64],
+      [5, 48], [5, 49], [5, 55],
+      [26, 46],
       /* the integration ladder wires the last behavior of each service */
-      [9, 59], [43, 59], [18, 60], [34, 61], [27, 61], [8, 62], [9, 62],
-      [31, 63], [42, 63],
+      [9, 64], [47, 64], [21, 65], [38, 66], [30, 66], [8, 67], [9, 67],
+      [34, 68], [46, 68],
     ],
   },
 };
-/* Nine service lanes, one stage per row. Wide enough for nine stages
-   (IAM, S3, SQS and Lambda all have nine) without overlaps. */
+/* Nine service lanes, one stage per row. Tall enough for the longest lane
+   (S3 has 12 stages) without overlaps. */
 const COURSE_TREE_LAYOUT = {
   laneW: 126, gap: 14, left: 16, top: 14, headerH: 58,
   rowH: 40, nodeW: 126, nodeH: 36, bottom: 18,
   get width() { return this.left * 2 + 9 * this.laneW + 8 * this.gap; },
-  get height() { return this.top + this.headerH + 9 * this.rowH + this.bottom; },
+  get height() { return this.top + this.headerH + 12 * this.rowH + this.bottom; },
 };
 
 /* which branch a project belongs to */

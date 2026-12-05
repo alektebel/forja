@@ -75,7 +75,7 @@ def build() -> Dict[str, Any]:
     cloud.queues["processing-dlq"] = dlq
 
     topic = Topic("uploads")
-    # Stage 60: subscribe the queue to this topic.
+    # Stage 65: subscribe the queue to this topic.
     cloud.topics["uploads"] = topic
 
     def process(event, context):
@@ -106,9 +106,9 @@ def build() -> Dict[str, Any]:
 def upload(system: Dict[str, Any], credentials: Credentials, tenant: str,
            key: str, body: bytes, content_type: str = "application/pdf",
            now: float = 0.0) -> Dict[str, Any]:
-    """Stage 59: store an encrypted object, then publish its notification.
+    """Stage 64: store an encrypted object, then publish its notification.
 
-    Stage 62 adds authorization before either side effect. Follow the current
+    Stage 67 adds authorization before either side effect. Follow the current
     stage guide; the path grows one behavior at a time.
     """
     raise NotImplementedError
@@ -121,7 +121,7 @@ def drain(system: Dict[str, Any], now: float = 0.0,
 
 
 def failure_origin(system: Dict[str, Any], outcome: Dict[str, int]) -> Optional[str]:
-    """Stage 63: name the root cause from worker and database observations."""
+    """Stage 68: name the root cause from worker and database observations."""
     raise NotImplementedError
 
 

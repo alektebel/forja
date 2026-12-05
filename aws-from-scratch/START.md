@@ -2,7 +2,7 @@
 
 Toy IAM, S3, SQS, DynamoDB, Lambda, SNS, KMS and VPC, plus a capstone that wires them and breaks them on purpose.
 
-**63 short stages.** Build one behavior at a time in your editor.
+**68 short stages.** Build one behavior at a time in your editor.
 
 ## Check the setup
 

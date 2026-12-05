@@ -97,8 +97,8 @@
       "Store the body under the FULL key, verbatim. \"a/b.txt\" is one opaque key: no split(\"/\"), no normalisation, no case handling, no pathlib, nothing created for the a/ prefix.",
       "get_object on the same bucket and key returns a Version whose body is exactly the bytes written (b\"hello\"), not a str, not decoded, not the key.",
       "Fill the Version record: bucket._next_version() for version_id, body, size=len(body), last_modified=time.time(), metadata=dict(metadata or {}), and a placeholder etag string.",
-      "Keep bucket.objects[key] as a list of Version. Unversioned writes overwrite in place (history[:] = [version], length 1); versioned writes append (stage 15). Stage 9 exercises only the unversioned path.",
-      "get_object defaults version_id=None to the current (last) Version. Version lookup is stages 15-17; do not implement it yet.",
+      "Keep bucket.objects[key] as a list of Version. Unversioned writes overwrite in place (history[:] = [version], length 1); versioned writes append (stage 16). Stage 9 exercises only the unversioned path.",
+      "get_object defaults version_id=None to the current (last) Version. Version lookup is stages 16-18; do not implement it yet.",
       "put_object returns a str. Stage 9 does not assert it: return the placeholder ETag string so stage 11 changes only compute_etag.",
       "Do not call compute_etag(): it is stage 11 and still raises NotImplementedError."
     ],
@@ -113,15 +113,31 @@
       "failure_focus": "Inspect the key used in Bucket.objects and the body on the Version returned by get_object.",
       "concept": {
         "prompt": "After storing a/b.txt, what is the key in the bucket's object map?",
-        "options": ["a/b.txt", "b.txt inside a folder named a", "Two keys: a and b.txt"],
+        "options": [
+          "a/b.txt",
+          "b.txt inside a folder named a",
+          "Two keys: a and b.txt"
+        ],
         "correct": 0,
-        "feedback": ["The slash is part of one opaque key.", "S3 has no folder object to contain b.txt; the slash belongs to the key.", "Putting one object creates one key, even when its name contains a slash."]
+        "feedback": [
+          "The slash is part of one opaque key.",
+          "S3 has no folder object to contain b.txt; the slash belongs to the key.",
+          "Putting one object creates one key, even when its name contains a slash."
+        ]
       },
       "transfer": {
         "prompt": "A bucket has logs/2026/nov.txt and logs/2026/dec.txt. What must a rename to archive/2026/ change?",
-        "options": ["Both object keys", "One folder pointer", "Only each object's metadata"],
+        "options": [
+          "Both object keys",
+          "One folder pointer",
+          "Only each object's metadata"
+        ],
         "correct": 0,
-        "feedback": ["The apparent folder is a shared key prefix, so both keys change.", "There is no folder pointer in the flat key map.", "Metadata does not determine an object's key."]
+        "feedback": [
+          "The apparent folder is a shared key prefix, so both keys change.",
+          "There is no folder pointer in the flat key map.",
+          "Metadata does not determine an object's key."
+        ]
       }
     },
     "optional": false,
@@ -143,15 +159,31 @@
       "failure_focus": "Check whether get_object distinguishes a missing history from a Version whose body is b''.",
       "concept": {
         "prompt": "A key contains b''; another key was never stored. Which result is correct?",
-        "options": ["GET returns empty bytes for the first and raises NoSuchKey for the second", "Both raise NoSuchKey", "Both return empty bytes"],
+        "options": [
+          "GET returns empty bytes for the first and raises NoSuchKey for the second",
+          "Both raise NoSuchKey",
+          "Both return empty bytes"
+        ],
         "correct": 0,
-        "feedback": ["Presence of a key is separate from the size of its body.", "A stored empty body is still an object.", "An absent key has no Version to return."]
+        "feedback": [
+          "Presence of a key is separate from the size of its body.",
+          "A stored empty body is still an object.",
+          "An absent key has no Version to return."
+        ]
       },
       "transfer": {
         "prompt": "A client treats `if not version.body` as proof that a key is missing. What goes wrong?",
-        "options": ["It reports a stored empty object as missing", "It mistakes a missing key for an empty object", "Nothing; empty bodies are never stored"],
+        "options": [
+          "It reports a stored empty object as missing",
+          "It mistakes a missing key for an empty object",
+          "Nothing; empty bodies are never stored"
+        ],
         "correct": 0,
-        "feedback": ["The Version exists even when its body is falsy; check key presence instead.", "The bug runs after a Version was returned, so it wrongly rejects a stored empty body.", "An empty bytes body is valid in this model."]
+        "feedback": [
+          "The Version exists even when its body is falsy; check key presence instead.",
+          "The bug runs after a Version was returned, so it wrongly rejects a stored empty body.",
+          "An empty bytes body is valid in this model."
+        ]
       }
     },
     "optional": false,
@@ -173,15 +205,31 @@
       "failure_focus": "Check which bytes reach MD5 and whether the function returns its hexadecimal digest string.",
       "concept": {
         "prompt": "In this toy's single-part case, what input determines the ETag?",
-        "options": ["The object's body bytes", "The object's key", "The body length alone"],
+        "options": [
+          "The object's body bytes",
+          "The object's key",
+          "The body length alone"
+        ],
         "correct": 0,
-        "feedback": ["The toy hashes the original body bytes for a single part.", "The key is not part of this digest.", "Different bodies can have the same length and different digests."]
+        "feedback": [
+          "The toy hashes the original body bytes for a single part.",
+          "The key is not part of this digest.",
+          "Different bodies can have the same length and different digests."
+        ]
       },
       "transfer": {
         "prompt": "Two single-part objects have different keys but identical body bytes. In this toy, how do their ETags compare?",
-        "options": ["They match", "They differ because the keys differ", "They match only if their metadata matches"],
+        "options": [
+          "They match",
+          "They differ because the keys differ",
+          "They match only if their metadata matches"
+        ],
         "correct": 0,
-        "feedback": ["The toy's single-part digest depends on body bytes alone.", "The key does not enter the digest.", "Metadata does not enter this toy's single-part digest."]
+        "feedback": [
+          "The toy's single-part digest depends on body bytes alone.",
+          "The key does not enter the digest.",
+          "Metadata does not enter this toy's single-part digest."
+        ]
       }
     },
     "optional": false,
@@ -203,15 +251,31 @@
       "failure_focus": "Check that the multipart branch hashes ordered part digests and includes the number of parts.",
       "concept": {
         "prompt": "Why can a two-part ETag differ from the single-part ETag for the same combined body?",
-        "options": ["It hashes the ordered part digests and records the part count", "It hashes the full body twice", "It includes the object key"],
+        "options": [
+          "It hashes the ordered part digests and records the part count",
+          "It hashes the full body twice",
+          "It includes the object key"
+        ],
         "correct": 0,
-        "feedback": ["Part boundaries change the digest input; the count is recorded in the suffix.", "The multipart input is the part digests, not two passes over the full body.", "The object key is not an input to this toy ETag."]
+        "feedback": [
+          "Part boundaries change the digest input; the count is recorded in the suffix.",
+          "The multipart input is the part digests, not two passes over the full body.",
+          "The object key is not an input to this toy ETag."
+        ]
       },
       "transfer": {
         "prompt": "Two multipart uploads have the same combined bytes and two parts each, but split the bytes at different positions. Can their ETags differ?",
-        "options": ["Yes, the part digests change with the split", "No, the combined bytes and part count are the same", "Only if the object keys differ"],
+        "options": [
+          "Yes, the part digests change with the split",
+          "No, the combined bytes and part count are the same",
+          "Only if the object keys differ"
+        ],
         "correct": 0,
-        "feedback": ["Different boundaries produce different per-part digests.", "The multipart digest also depends on the bytes inside each part.", "The object key does not determine this toy ETag."]
+        "feedback": [
+          "Different boundaries produce different per-part digests.",
+          "The multipart digest also depends on the bytes inside each part.",
+          "The object key does not determine this toy ETag."
+        ]
       }
     },
     "optional": false,
@@ -220,15 +284,35 @@
   {
     "id": 13,
     "file": "s3.py",
+    "title": "Assemble multipart parts in part-number order",
+    "context": "Large objects upload as numbered parts, possibly out of order and in parallel. Nothing exists under the key until the upload is completed; completion joins the parts by part number, not by arrival order, and stamps the multipart ETag from stage 12.",
+    "task": "Implement create_multipart_upload (returns a new upload id), upload_part (stores the body under its part number; unknown upload id raises S3Error NoSuchUpload) and complete_multipart_upload (joins parts sorted by number, stores the object, removes the upload, returns the ETag).",
+    "predict": "Parts 2 then 1 are uploaded; what body does get_object return after completion?",
+    "optional": false,
+    "target": "S3.complete_multipart_upload"
+  },
+  {
+    "id": 14,
+    "file": "s3.py",
+    "title": "Report incomplete multipart uploads as stored bytes",
+    "context": "An upload that is never completed or aborted keeps its parts. They are invisible to listings but still stored and still billed, which is why buckets that take large uploads need a lifecycle rule to abort them.",
+    "task": "Implement abandoned_uploads(bucket): map each still-open upload id to the total bytes of its parts. Completed uploads no longer appear.",
+    "predict": "One upload has a 4-byte and a 6-byte part and was never completed. What does abandoned_uploads report? Does list_objects show it?",
+    "optional": false,
+    "target": "S3.abandoned_uploads"
+  },
+  {
+    "id": 15,
+    "file": "s3.py",
     "title": "List object keys as a flat sequence",
     "context": "S3 stores keys in a flat namespace.",
-    "task": "List object keys as a flat sequence.",
+    "task": "List object keys as a flat sequence, sorted, keeping only keys that start with prefix (an empty prefix keeps everything).",
     "predict": "How many keys appear when listing a/1, a/2, and top without a delimiter?",
     "optional": false,
     "target": "S3.list_objects"
   },
   {
-    "id": 14,
+    "id": 16,
     "file": "s3.py",
     "title": "Collapse shared prefixes when a delimiter is requested",
     "context": "A delimiter groups keys only during a listing.",
@@ -238,7 +322,17 @@
     "target": "S3.list_objects"
   },
   {
-    "id": 15,
+    "id": 17,
+    "file": "s3.py",
+    "title": "Page a listing with max_keys and a continuation token",
+    "context": "S3 never returns an unbounded listing. A response holds at most max_keys entries, sets is_truncated when more remain, and hands back next_continuation_token: the last key it returned.",
+    "task": "Extend S3.list_objects: stop once max_keys keys (plus common prefixes) are collected, report is_truncated only if live keys remain beyond them, and when continuation_token is given, start strictly after that key.",
+    "predict": "Listing a/1, a/2, top with max_keys=2: what comes back, and what does the second call with the token return?",
+    "optional": false,
+    "target": "S3.list_objects"
+  },
+  {
+    "id": 18,
     "file": "s3.py",
     "title": "Retain prior values after writes to a versioned key",
     "context": "Versioning preserves earlier object values.",
@@ -248,7 +342,7 @@
     "target": "S3.put_object / S3.get_object"
   },
   {
-    "id": 16,
+    "id": 19,
     "file": "s3.py",
     "title": "Append a delete marker for a plain delete in a versioned bucket",
     "context": "A delete marker hides a versioned key without erasing history.",
@@ -258,7 +352,7 @@
     "target": "S3.delete_object"
   },
   {
-    "id": 17,
+    "id": 20,
     "file": "s3.py",
     "title": "Delete one specified version",
     "context": "Deleting by version ID removes only the chosen version.",
@@ -268,17 +362,17 @@
     "target": "S3.delete_object"
   },
   {
-    "id": 18,
+    "id": 21,
     "file": "sqs.py",
     "title": "Hide a received message for its visibility interval",
     "context": "Receiving an SQS message temporarily hides it from other consumers.",
-    "task": "Queue.send is supplied. Implement receive so one message becomes invisible until its visibility timeout. Lease expiry arrives in stage 19.",
+    "task": "Queue.send is supplied. Implement receive so one message becomes invisible until its visibility timeout. Lease expiry arrives in stage 22.",
     "predict": "Can a second consumer receive the message five seconds after the first?",
     "optional": false,
     "target": "Queue.receive"
   },
   {
-    "id": 19,
+    "id": 22,
     "file": "sqs.py",
     "title": "Make an undeleted message visible after the interval",
     "context": "A consumer may crash before deleting a message.",
@@ -288,7 +382,7 @@
     "target": "Queue.receive"
   },
   {
-    "id": 20,
+    "id": 23,
     "file": "sqs.py",
     "title": "Give each receive a new receipt handle",
     "context": "A new receive issues a new handle for the same message.",
@@ -298,7 +392,7 @@
     "target": "Queue.receive"
   },
   {
-    "id": 21,
+    "id": 24,
     "file": "sqs.py",
     "title": "Delete the message with its current handle",
     "context": "Acknowledging a message is separate from receiving it.",
@@ -308,7 +402,7 @@
     "target": "Queue.delete"
   },
   {
-    "id": 22,
+    "id": 25,
     "file": "sqs.py",
     "title": "Change visibility relative to the call time",
     "context": "Slow work can renew the visibility period.",
@@ -318,7 +412,7 @@
     "target": "Queue.change_visibility"
   },
   {
-    "id": 23,
+    "id": 26,
     "file": "sqs.py",
     "title": "Move a repeatedly received message to a dead-letter queue",
     "context": "A poison message needs a place to go after repeated attempts.",
@@ -328,7 +422,7 @@
     "target": "Queue.receive"
   },
   {
-    "id": 24,
+    "id": 27,
     "file": "sqs.py",
     "title": "Block another in-flight message from the same FIFO group",
     "context": "FIFO ordering serializes work within one group.",
@@ -338,7 +432,7 @@
     "target": "Queue.receive"
   },
   {
-    "id": 25,
+    "id": 28,
     "file": "sqs.py",
     "title": "Let a different FIFO group progress",
     "context": "Different FIFO groups can proceed independently.",
@@ -348,17 +442,17 @@
     "target": "Queue.receive"
   },
   {
-    "id": 26,
+    "id": 29,
     "file": "sqs.py",
     "title": "Suppress a duplicate deduplication ID inside the toy window",
-    "context": "A bounded deduplication window absorbs producer retries.",
-    "task": "Suppress a duplicate deduplication ID inside the toy window.",
+    "context": "A FIFO queue drops a message whose deduplication ID it accepted less than 300 seconds ago, so producer retries do not create duplicates. send() already calls _is_duplicate(); you write it.",
+    "task": "In sqs.py, implement Queue._is_duplicate(dedup_id, now): return True if dedup_window holds that id from less than 300 seconds ago; otherwise record now for the id and return False.",
     "predict": "What happens to a repeated dedup ID at t=10 and t=400?",
     "optional": false,
-    "target": "Queue.send"
+    "target": "Queue._is_duplicate"
   },
   {
-    "id": 27,
+    "id": 30,
     "file": "dynamodb.py",
     "title": "Use both partition and sort values as a composite key",
     "context": "A composite DynamoDB key has partition and sort components.",
@@ -368,7 +462,7 @@
     "target": "Table._keys"
   },
   {
-    "id": 28,
+    "id": 31,
     "file": "dynamodb.py",
     "title": "Query only a named partition key",
     "context": "A query is routed by its partition key.",
@@ -378,7 +472,7 @@
     "target": "Table.query"
   },
   {
-    "id": 29,
+    "id": 32,
     "file": "dynamodb.py",
     "title": "Make a conditional put atomic",
     "context": "A conditional write protects a value from an unwanted overwrite.",
@@ -388,7 +482,7 @@
     "target": "Table.put_item"
   },
   {
-    "id": 30,
+    "id": 33,
     "file": "dynamodb.py",
     "title": "Charge the toy's strong read twice its eventual read",
     "context": "A strong read has a higher read-unit cost in this toy.",
@@ -398,7 +492,7 @@
     "target": "Table.get_item"
   },
   {
-    "id": 31,
+    "id": 34,
     "file": "dynamodb.py",
     "title": "Apply the toy's write budget per partition",
     "context": "This toy assigns a fixed write budget to each partition.",
@@ -408,7 +502,7 @@
     "target": "Partition.consume"
   },
   {
-    "id": 32,
+    "id": 35,
     "file": "dynamodb.py",
     "title": "Spread distinct partition keys across partitions",
     "context": "A stable hash lets different keys use different partitions.",
@@ -418,7 +512,7 @@
     "target": "Table._partition"
   },
   {
-    "id": 33,
+    "id": 36,
     "file": "dynamodb.py",
     "title": "Apply a scan filter after reading items",
     "context": "A scan reads items before applying its filter.",
@@ -428,7 +522,17 @@
     "target": "Table.scan"
   },
   {
-    "id": 34,
+    "id": 37,
+    "file": "dynamodb.py",
+    "title": "Query a global secondary index by a non-key attribute",
+    "context": "A table can only be queried by its partition key. A global secondary index is a second copy of the items, keyed by another attribute, so you can ask a different question without a scan.",
+    "task": "Implement Table.add_gsi (create the index, register it in self.indexes, build it) and GlobalSecondaryIndex.reindex and query: index every item that has the index's partition attribute, and return copies of the items under one value.",
+    "predict": "Orders are keyed by customer. Through an index on status, which orders does a query for 'pending' return?",
+    "optional": false,
+    "target": "Table.add_gsi"
+  },
+  {
+    "id": 38,
     "file": "lambda_svc.py",
     "title": "Initialize an execution environment on first use",
     "context": "An execution environment has an initialization cost.",
@@ -438,7 +542,7 @@
     "target": "LambdaService.invoke / LambdaService._acquire_environment"
   },
   {
-    "id": 35,
+    "id": 39,
     "file": "lambda_svc.py",
     "title": "Reuse an environment between invocations",
     "context": "A reused execution environment retains memory between calls.",
@@ -448,7 +552,7 @@
     "target": "LambdaService._acquire_environment"
   },
   {
-    "id": 36,
+    "id": 40,
     "file": "lambda_svc.py",
     "title": "Replace an expired toy environment",
     "context": "The toy's deterministic TTL lets us observe environment replacement.",
@@ -458,7 +562,7 @@
     "target": "LambdaService._acquire_environment"
   },
   {
-    "id": 37,
+    "id": 41,
     "file": "lambda_svc.py",
     "title": "Report and bill an invocation timeout",
     "context": "A timed-out invocation still occupied capacity.",
@@ -468,7 +572,7 @@
     "target": "LambdaService.invoke"
   },
   {
-    "id": 38,
+    "id": 42,
     "file": "lambda_svc.py",
     "title": "Enforce the account concurrency ceiling",
     "context": "Lambda concurrency limits simultaneous work.",
@@ -478,7 +582,7 @@
     "target": "LambdaService.concurrent_invoke"
   },
   {
-    "id": 39,
+    "id": 43,
     "file": "lambda_svc.py",
     "title": "Subtract reserved concurrency from the unreserved pool",
     "context": "Reserved concurrency reduces the shared unreserved pool.",
@@ -488,7 +592,7 @@
     "target": "LambdaService.unreserved_capacity"
   },
   {
-    "id": 40,
+    "id": 44,
     "file": "lambda_svc.py",
     "title": "Return synchronous handler failure to its caller",
     "context": "Synchronous invocation reports a handler error to its caller.",
@@ -498,7 +602,7 @@
     "target": "LambdaService.invoke"
   },
   {
-    "id": 41,
+    "id": 45,
     "file": "lambda_svc.py",
     "title": "Retry a failed asynchronous handler in the toy's three-attempt policy",
     "context": "An asynchronous handler error can trigger another attempt.",
@@ -508,7 +612,7 @@
     "target": "LambdaService.invoke_async"
   },
   {
-    "id": 42,
+    "id": 46,
     "file": "lambda_svc.py",
     "title": "Send an exhausted asynchronous event to the dead-letter queue",
     "context": "An exhausted asynchronous event can be preserved for inspection.",
@@ -518,7 +622,7 @@
     "target": "LambdaService.invoke_async"
   },
   {
-    "id": 43,
+    "id": 47,
     "file": "sns.py",
     "title": "Fan one publish out to all subscriptions",
     "context": "SNS sends a copy of one publication to each subscriber.",
@@ -528,7 +632,7 @@
     "target": "Topic.publish / Topic._deliver"
   },
   {
-    "id": 44,
+    "id": 48,
     "file": "sns.py",
     "title": "Match any allowed value for one SNS filter key",
     "context": "A filter key can admit several alternative values.",
@@ -538,7 +642,7 @@
     "target": "matches_filter"
   },
   {
-    "id": 45,
+    "id": 49,
     "file": "sns.py",
     "title": "Require every ordinary SNS filter key",
     "context": "Ordinary SNS filter keys must all be present and match.",
@@ -548,7 +652,17 @@
     "target": "matches_filter"
   },
   {
-    "id": 46,
+    "id": 50,
+    "file": "sns.py",
+    "title": "Match a numeric range in an SNS filter",
+    "context": "A filter value can be {\"numeric\": [op, bound, ...]}: operator/bound pairs such as [\">=\", 0, \"<\", 10]. Every pair must hold. Boundaries are where filters silently drop messages.",
+    "task": "Extend _value_matches so a {\"numeric\": [...]} rule supports <, <=, >, >= and =, checking each operator/bound pair in turn.",
+    "predict": "Does amount=100 match [\">\", 100]? Does it match [\">=\", 100]?",
+    "optional": false,
+    "target": "_value_matches"
+  },
+  {
+    "id": 51,
     "file": "sns.py",
     "title": "Match a nested EventBridge pattern",
     "context": "EventBridge patterns can describe nested event fields.",
@@ -558,7 +672,7 @@
     "target": "matches_event_pattern"
   },
   {
-    "id": 47,
+    "id": 52,
     "file": "sns.py",
     "title": "Fire every matching EventBridge rule",
     "context": "More than one EventBridge rule may match one event.",
@@ -568,7 +682,7 @@
     "target": "EventBus.put_event"
   },
   {
-    "id": 48,
+    "id": 53,
     "file": "kms.py",
     "title": "Return plaintext and wrapped copies of one data key",
     "context": "Envelope encryption begins with a plaintext and wrapped data key.",
@@ -578,7 +692,7 @@
     "target": "KMS.generate_data_key / KMS.decrypt_data_key"
   },
   {
-    "id": 49,
+    "id": 54,
     "file": "kms.py",
     "title": "Encrypt an object locally with its data key",
     "context": "The data key encrypts the payload outside KMS.",
@@ -588,7 +702,7 @@
     "target": "EnvelopeCipher.encrypt / EnvelopeCipher.decrypt"
   },
   {
-    "id": 50,
+    "id": 55,
     "file": "kms.py",
     "title": "Bind the wrapped key to an encryption context",
     "context": "Encryption context binds a wrapped key to request metadata.",
@@ -598,7 +712,7 @@
     "target": "KMS.decrypt_data_key"
   },
   {
-    "id": 51,
+    "id": 56,
     "file": "kms.py",
     "title": "Keep old key material usable after rotation",
     "context": "Rotation keeps older key material available for decryption.",
@@ -608,7 +722,7 @@
     "target": "MasterKey.rotate"
   },
   {
-    "id": 52,
+    "id": 57,
     "file": "vpc.py",
     "title": "Decide whether one CIDR contains another",
     "context": "CIDR containment describes an address range inside another.",
@@ -618,7 +732,7 @@
     "target": "Cidr.contains"
   },
   {
-    "id": 53,
+    "id": 58,
     "file": "vpc.py",
     "title": "Reject an overlapping subnet",
     "context": "Overlapping subnets make address assignment ambiguous.",
@@ -628,7 +742,7 @@
     "target": "Vpc.add_subnet"
   },
   {
-    "id": 54,
+    "id": 59,
     "file": "vpc.py",
     "title": "Subtract AWS's five reserved subnet addresses",
     "context": "AWS reserves five addresses in each VPC subnet.",
@@ -638,7 +752,7 @@
     "target": "Cidr.usable_hosts"
   },
   {
-    "id": 55,
+    "id": 60,
     "file": "vpc.py",
     "title": "Select the longest matching route prefix",
     "context": "Routing chooses the most specific matching destination.",
@@ -648,7 +762,7 @@
     "target": "Subnet.route_for"
   },
   {
-    "id": 56,
+    "id": 61,
     "file": "vpc.py",
     "title": "Permit reply traffic for an allowed security-group connection",
     "context": "A security group tracks allowed connection state.",
@@ -658,7 +772,7 @@
     "target": "test_connection"
   },
   {
-    "id": 57,
+    "id": 62,
     "file": "vpc.py",
     "title": "Evaluate a NACL reply separately",
     "context": "A NACL checks the reply packet separately.",
@@ -668,7 +782,7 @@
     "target": "test_connection"
   },
   {
-    "id": 58,
+    "id": 63,
     "file": "vpc.py",
     "title": "Evaluate NACL rules in number order",
     "context": "NACL rules have numeric priority.",
@@ -678,7 +792,7 @@
     "target": "NetworkAcl.evaluate"
   },
   {
-    "id": 59,
+    "id": 64,
     "file": "capstone.py",
     "title": "Publish one event after an upload",
     "context": "An upload can publish a notification after storing an object.",
@@ -688,7 +802,7 @@
     "target": "upload"
   },
   {
-    "id": 60,
+    "id": 65,
     "file": "capstone.py",
     "title": "Subscribe the work queue to the topic",
     "context": "An SNS subscription can deliver that notification to SQS.",
@@ -698,7 +812,7 @@
     "target": "build"
   },
   {
-    "id": 61,
+    "id": 66,
     "file": "capstone.py",
     "title": "Connect SQS processing through Lambda to DynamoDB",
     "context": "A worker can consume one queued event and write one row.",
@@ -708,7 +822,7 @@
     "target": "drain"
   },
   {
-    "id": 62,
+    "id": 67,
     "file": "capstone.py",
     "title": "Authorize before the upload's first side effect",
     "context": "Authorization must happen before an upload's first side effect.",
@@ -718,7 +832,7 @@
     "target": "upload"
   },
   {
-    "id": 63,
+    "id": 68,
     "file": "capstone.py",
     "title": "Name the downstream failure origin",
     "context": "A downstream database limit can appear as a worker failure.",

@@ -14,8 +14,8 @@ from stage_checks import CHECKS as STAGE_CHECKS  # noqa: E402
 
 def main() -> None:
     course = load("aws-from-scratch")
-    assert len(LESSONS) == len(CHECKS) == len(STAGE_CHECKS) == len(course["stages"]) == 63
-    assert [row["id"] for row in LESSONS] == list(range(1, 64))
+    assert len(LESSONS) == len(CHECKS) == len(STAGE_CHECKS) == len(course["stages"]) == 68
+    assert [row["id"] for row in LESSONS] == list(range(1, 69))
     assert (ROOT / "START.md").read_text() == render_start(course)
     for number, (lesson, (file, title, check)) in enumerate(zip(LESSONS, CHECKS), 1):
         assert check.__name__ == f"s{number:02d}"
@@ -24,8 +24,8 @@ def main() -> None:
         path = guide_path(course, number)
         assert path, f"missing stage {number} page"
         assert pathlib.Path(path).read_text() == render_stage(course, number), path
-    assert len(list((ROOT / "stages").glob("*.md"))) == 63
-    print("63 checks, lesson records, and generated guides agree")
+    assert len(list((ROOT / "stages").glob("*.md"))) == 68
+    print("68 checks, lesson records, and generated guides agree")
 
 
 if __name__ == "__main__":

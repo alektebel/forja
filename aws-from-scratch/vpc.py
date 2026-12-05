@@ -106,9 +106,9 @@ class NetworkAcl:
 
     def evaluate(self, direction: str, protocol: str, port: int,
                  address: str) -> Tuple[bool, str]:
-        """Stage 58 replaces insertion order with lowest-rule-number priority."""
+        """Stage 63 replaces insertion order with lowest-rule-number priority."""
         rules = self.inbound if direction == "in" else self.outbound
-        # Stage 58 will order these by rule number. For now use insertion order.
+        # Stage 63 will order these by rule number. For now use insertion order.
         for rule in rules:
             if rule.matches(protocol, port, address):
                 return rule.action == "allow", f"rule {rule.number} ({rule.action})"
