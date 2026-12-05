@@ -177,7 +177,7 @@ self.onmessage = async ({ data }) => {
   const { id, files, stage, mode = "stage", course = "aws-from-scratch", label = "", input = "" } = data;
   const root = `/forja-${course}`;
   try {
-    if (!Number.isInteger(stage) || stage < 1 || stage > 63) throw new Error("Invalid stage");
+    if (!Number.isInteger(stage) || stage < 1 || stage > 999) throw new Error("Invalid stage");
     if (!/^[a-z0-9-]+$/.test(course)) throw new Error("Invalid course");
     const specific = mode === "tests" ? TEST_SCRIPTS[`${course}:${stage}`] : null;
     const script = specific || (mode === "tests" ? GENERIC_TEST_SCRIPT : STAGE_SCRIPT);

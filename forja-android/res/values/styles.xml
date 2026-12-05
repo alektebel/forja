@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Forja" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bar</item>
+        <item name="android:colorAccent">@color/accent</item>
+    </style>
+    <color name="bg">#090A0C</color>
+    <color name="bar">#0C1013</color>
+    <color name="accent">#54D1A4</color>
+    <color name="icon_bg">#090A0C</color>
+</resources>

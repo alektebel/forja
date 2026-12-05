@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The forja anvil from logos/forja.svg on the app background. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="132"
+    android:viewportHeight="132">
+    <path android:fillColor="#090A0C" android:pathData="M30,0h72a30,30 0 0 1 30,30v72a30,30 0 0 1 -30,30h-72a30,30 0 0 1 -30,-30v-72a30,30 0 0 1 30,-30z" />
+    <group android:translateX="18" android:translateY="18">
+        <path android:fillColor="#E4E4E7"
+            android:pathData="M8,30c10,0 18,-1 24,-5h54v11c-9,1 -15,4 -17,10l-2,9 10,6v8H23v-8l10,-6 -2,-9c-2,-6 -9,-10 -23,-16Z" />
+        <path android:strokeColor="#090A0C" android:strokeWidth="4.5"
+            android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M38,41l8,6 -8,6" />
+        <path android:strokeColor="#E0B44E" android:strokeWidth="4.5"
+            android:strokeLineCap="round" android:pathData="M50,54h11" />
+    </group>
+</vector>

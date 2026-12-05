@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrome forja anvil for the status bar. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="132"
+    android:viewportHeight="132">
+    <group android:translateX="18" android:translateY="18">
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M8,30c10,0 18,-1 24,-5h54v11c-9,1 -15,4 -17,10l-2,9 10,6v8H23v-8l10,-6 -2,-9c-2,-6 -9,-10 -23,-16Z" />
+    </group>
+</vector>
