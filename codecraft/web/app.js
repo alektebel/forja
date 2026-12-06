@@ -112,6 +112,7 @@ const CATEGORY = {
   "continual-learning-from-scratch": "AI", "hierarchical-sequence-from-scratch": "AI",
   "recursive-depth-from-scratch": "AI", "library-learning-from-scratch": "AI",
   "causal-invariance-from-scratch": "AI", "data-curation-from-scratch": "AI",
+  "video-world-model-from-scratch": "AI",
 
   "infrastructure-from-scratch": "Distributed", "aws-from-scratch": "Distributed",
   "queue-and-workers-from-scratch": "Distributed", "dynamo-paper": "Distributed",

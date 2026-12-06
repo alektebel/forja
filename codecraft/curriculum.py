@@ -356,6 +356,14 @@ CURRICULUM = {
              "predict": "successful-write rate under 30% node churn."},
     },
 
+    "video-world-model-from-scratch": {
+        "title": "Video World Model From Scratch",
+        "blurb": "VAE latents, flow matching, 3D RoPE, a DiT block with adaLN-Zero, "
+                 "block-causal masks, diffusion forcing, action conditioning, VQ "
+                 "tokens and latent actions on a tiny playable game.",
+        "level": "advanced",
+        "order": 32,
+    },
     "deploy-and-debug": {
         1: {"tags": ["capacity"],
             "action": "KV cache bytes/token = 2 * layers * KV_HEADS * head_dim * "

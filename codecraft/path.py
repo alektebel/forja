@@ -452,7 +452,8 @@ PHASES = [
                 "and an inference-from-scratch set exists on a branch."},
         {"id": "H3", "title": "Generative models", "course": None,
          "kind": "legacy", "prereq": ["C1"],
-         "why": "diffusion-models, world-models (10k lines of PyTorch), deepfake "
+         "why": "Superseded for video generation by H9 (video-world-model-from-scratch). "
+                "diffusion-models, world-models (10k lines of PyTorch), deepfake "
                 "creation and detection. The architecture primitives these "
                 "assume (convolution, recurrence) are A9's syllabus; H3 "
                 "itself waits for a checker."},
@@ -523,6 +524,21 @@ PHASES = [
                 "PINS schedules replayed from real runs."},
     ]),
     ("I", "Inference engineering: from silicon to serving", [
+        {"id": "H9", "title": "Video World Models", "course": "video-world-model-from-scratch",
+         "kind": "ready", "prereq": ["C1"],
+         "why": "Built: 44 one-behaviour stages over the video world-model recipe "
+                "(Wan, Oasis, GameNGen, Genie): VAE reparameterization, KL and the "
+                "latent scale factor; flow matching with a shifted schedule, Euler "
+                "sampling and a straightness measure; patchify with (t, row, col) "
+                "positions; 3D RoPE and its relative-position proof; a DiT block "
+                "with adaLN-Zero; spatial, temporal and block-causal masks with a "
+                "leak audit; diffusion forcing, scheduled sampling, rollout and "
+                "drift on a provided 4x4 game; action and anchor conditioning with "
+                "a sensitivity check; VQ with straight-through gradients and a "
+                "bigram next-token model; latent actions from unlabeled frames, "
+                "named afterwards by purity. Plain-Python floats, runs on the "
+                "phone. Not here: training at scale, CausVid/Self Forcing "
+                "distillation."},
         {"id": "I1", "title": "Systems & GPU Foundations", "course": "compiler-and-vgpu",
          "kind": "ready", "prereq": ["G1"],
          "why": "The silicon half: thread blocks, warps and SIMT divergence are G1's "
