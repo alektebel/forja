@@ -817,9 +817,10 @@ PHASES = [
                 "refuse a row, C1 the harness it points at the customer's tickets, D1 "
                 "the protocol behind its tools, and J4 the discipline its credentials "
                 "follow."},
-        {"id": "K7", "title": "Data Curation & Synthetic Pipelines", "course": None,
-         "kind": "author", "prereq": ["A2", "C1"],
-         "why": "The dataset before the trainer, judged by the filter's own "
+        {"id": "K7", "title": "Data Curation & Synthetic Pipelines", "course": "data-curation-from-scratch",
+         "kind": "ready", "prereq": ["A2", "C1"],
+         "why": "Built: 29 one-behaviour stages — normalize and fingerprint, shingles and exact Jaccard, MinHash with a stable hash, LSH bands and the S-curve, union-find clusters, 8-gram contamination, Gopher-style quality rules, a largest-remainder token mixture with epoch caps, and a verifier that parses arithmetic instead of eval() and filters synthetic traces. Not yet: the quality classifier and the scaling-law fit. "
+                "The dataset before the trainer, judged by the filter's own "
                 "decisions: a document stream with the duplicates planted in it "
                 "(exact, near, and cross-corpus), MinHash shingles and LSH "
                 "bands that must cluster the near pair and pass the merely "

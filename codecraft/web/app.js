@@ -111,7 +111,7 @@ const CATEGORY = {
   "llm-security-from-scratch": "AI", "mechinterp-from-scratch": "AI",
   "continual-learning-from-scratch": "AI", "hierarchical-sequence-from-scratch": "AI",
   "recursive-depth-from-scratch": "AI", "library-learning-from-scratch": "AI",
-  "causal-invariance-from-scratch": "AI",
+  "causal-invariance-from-scratch": "AI", "data-curation-from-scratch": "AI",
 
   "infrastructure-from-scratch": "Distributed", "aws-from-scratch": "Distributed",
   "queue-and-workers-from-scratch": "Distributed", "dynamo-paper": "Distributed",

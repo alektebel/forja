@@ -502,6 +502,14 @@ COURSE_INFO = {
         "level": "intermediate",
         "order": 5,
     },
+    "data-curation-from-scratch": {
+        "title": "Data Curation From Scratch",
+        "blurb": "The dataset before the trainer: exact and MinHash/LSH dedup, "
+                 "benchmark contamination, quality rules, an exact token mixture, "
+                 "and a verifier that filters synthetic reasoning traces.",
+        "level": "intermediate",
+        "order": 31,
+    },
     "deploy-and-debug": {
         "title": "Deploy & Debug",
         "blurb": "Capacity math, percentiles, SLOs and error budgets, root-causing "
