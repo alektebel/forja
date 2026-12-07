@@ -126,6 +126,19 @@ PHASES = [
                 "level-triggered pass that survives a dead node and a bad "
                 "image. Not yet: StatefulSets, Jobs, networking, RBAC, and "
                 "GPU scheduling (I10 builds on this)."},
+        {"id": "A12", "title": "CI/CD From Scratch",
+         "course": "cicd-from-scratch", "kind": "ready", "prereq": ["A7"],
+         "why": "Built: 32 one-behaviour stages. The pipeline as a graph "
+                "(stuck jobs, waves, skip-on-failure, the critical path, a "
+                "limited pool of runners), content-addressed caching where a "
+                "README edit rebuilds nothing, a registry where tags move and "
+                "digests do not, promotion of the digest staging verified, "
+                "versions from conventional commits, feature flags on a stable "
+                "hash, canary verdicts against a baseline with automatic "
+                "rollback, blue-green cutover, error-budget burn alerts on two "
+                "windows, migrations the running version survives, and one "
+                "release() that leaves production alone when any link says "
+                "no. Not yet: secrets, runners and isolation, GitOps sync."},
     ]),
     ("B", "RAG", [
         {"id": "B1", "title": "RAG From Scratch", "course": "rag-from-scratch",

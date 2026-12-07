@@ -565,6 +565,15 @@ COURSE_INFO = {
         "level": "intermediate",
         "order": 31,
     },
+    "cicd-from-scratch": {
+        "title": "CI/CD From Scratch",
+        "blurb": "The path from a commit to production: the pipeline as a "
+                 "graph, content-addressed build caching, artifacts promoted "
+                 "by digest, feature flags, canary analysis with automatic "
+                 "rollback, error-budget burn alerts, and safe migrations.",
+        "level": "intermediate",
+        "order": 34,
+    },
     "kubernetes-from-scratch": {
         "title": "Kubernetes From Scratch",
         "blurb": "The control plane as code: quantities, selectors, the "
