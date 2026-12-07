@@ -56,7 +56,8 @@ PHASES = [
         {"id": "A7", "title": "Deploy & Debug", "course": "deploy-and-debug",
          "kind": "ready", "prereq": ["A1"],
          "why": "Capacity math, SLOs, root-causing faults from metrics. The "
-                "operations thread that every later course leans on. 12 checks."},
+                "operations thread that every later course leans on. 41 "
+                "one-behaviour stages; the diagnosis rules are one stage each."},
         {"id": "A8", "title": "Autograd From Scratch",
          "course": "autograd-from-scratch", "kind": "ready", "prereq": ["A2"],
          "why": "Built: the engine every training course in this repository "

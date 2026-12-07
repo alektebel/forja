@@ -23,7 +23,7 @@ Thirty-one courses, 349 graded checks between them, no dependencies.
 | `contextcite` | 14 | Context attribution by ablation + LASSO; the eval-flavoured one |
 | `llm-from-scratch` | 13 | BPE, attention, sampling, KV cache, RoPE |
 | `compiler-and-vgpu` | 12 | ISA, assembler, front end, register allocation, SIMT divergence |
-| `deploy-and-debug` | 12 | Capacity math, percentiles, SLOs, fault diagnosis, rollout |
+| `deploy-and-debug` | 41 | Capacity math, percentiles, SLOs, fault diagnosis, rollout |
 | `fde-from-scratch` | 12 | Enterprise AI delivery end to end: identity and the row, air-gapped deployment, dirty invoices reconciled into a hybrid store, retrieval that filters before the limit, the ERP as tools with the credential staying in the vault, PII masked out and restored back, a gate a person answers, the model that fits the customer's GPU, the work counted in hours and cents, shadow evals and one verdict, a vague ask scoped to four weeks, a runbook drilled against armed faults |
 | `evals-from-scratch` | 13 | Group-wise splits, EM/F1, nDCG, judge bias, kappa, paired significance, Holm, the gate, structured fields, ECE, format sensitivity |
 | `agents-from-scratch` | 10 | The tool loop and its transcript, tool schemas, errors as observations, parsing a reply, retries + idempotent effects, turn-aware memory, a path sandbox, an approval gate, budgets, a state-based audit |

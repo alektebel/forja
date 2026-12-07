@@ -35,19 +35,72 @@ build and why, then `raise NotImplementedError`. `solutions/` has complete versi
 
 ```bash
 cd deploy-and-debug
-python3 check.py            # what to build next
-python3 check.py            # re-run after each function
+python3 check.py            # the next stage to write
+python3 check.py --all      # every stage
+python3 check.py 22         # one stage
 ```
 
-`check.py` runs **12 graded checks** against your code. Grey `·` = not written yet,
-red `✗` = written but wrong, with the reasoning attached:
+`check.py` runs **41 stages**, each asking for one behaviour: usually one function,
+and in `diagnose.py` one rule at a time. Grey `·` = not written yet, red `✗` =
+written but wrong, with the reasoning attached:
 
 ```
-  ✗  1. capacity.py          KV cache and batch-size math
+  ✗  1. capacity.py      KV cache bytes per token
       Llama-3-8B should be 131,072 bytes/token (128 KiB), got 524,288.
       If you got 524,288 you used the 32 query heads instead of the 8 KV
       heads — that sizes your fleet 4x too large.
 ```
+
+In `diagnose.py` you build `diagnose_serving` and `diagnose_store` rule by rule.
+Keep the `raise NotImplementedError` at the end of the function until its last
+stage: a snapshot your rules do not cover yet then reads as "not written", not as
+a wrong answer.
+
+### The 41 stages
+
+| # | File | Stage | You write |
+|---|---|---|---|
+| 1 | `capacity.py` | KV cache bytes per token | `kv_bytes_per_token` |
+| 2 | `capacity.py` | GPU memory left for the cache | `kv_cache_capacity` |
+| 3 | `capacity.py` | How many sequences fit | `max_concurrent_sequences` |
+| 4 | `capacity.py` | Requests per second from batch size | `throughput_estimate` |
+| 5 | `capacity.py` | Replicas with headroom | `replicas_needed` |
+| 6 | `capacity.py` | Is the quorum strict? | `quorum_is_strict` |
+| 7 | `capacity.py` | How many nodes can fail | `tolerable_failures` |
+| 8 | `capacity.py` | Disk per node | `storage_per_node` |
+| 9 | `capacity.py` | What adding a node moves | `rebalance_cost` |
+| 10 | `metrics.py` | Percentiles | `percentile` |
+| 11 | `metrics.py` | The summary for a dashboard | `summarize` |
+| 12 | `metrics.py` | What the mean hides | `why_not_the_mean` |
+| 13 | `metrics.py` | Waiting time against utilisation | `queueing_delay` |
+| 14 | `metrics.py` | Fan-out makes the tail worse | `fanout_tail` |
+| 15 | `metrics.py` | An SLO | `SLO.__init__` |
+| 16 | `metrics.py` | The allowed failure fraction | `SLO.allowed_failure_fraction` |
+| 17 | `metrics.py` | The budget in minutes | `SLO.budget_minutes` |
+| 18 | `metrics.py` | Evaluate an incident against the SLO | `SLO.evaluate` |
+| 19 | `metrics.py` | Burn rate | `burn_rate` |
+| 20 | `diagnose.py` | Serving: one slow replica | `diagnose_serving` |
+| 21 | `diagnose.py` | Serving: the KV budget is too small | `diagnose_serving` |
+| 22 | `diagnose.py` | Serving: too much traffic | `diagnose_serving` |
+| 23 | `diagnose.py` | Serving: prefix caching is off | `diagnose_serving` |
+| 24 | `diagnose.py` | Serving: routing wastes the cache | `diagnose_serving` |
+| 25 | `diagnose.py` | Serving: queueing with nothing else wrong | `diagnose_serving` |
+| 26 | `diagnose.py` | Serving: healthy | `diagnose_serving` |
+| 27 | `diagnose.py` | Store: the ring is split | `diagnose_store` |
+| 28 | `diagnose.py` | Store: a quorum with no tolerance | `diagnose_store` |
+| 29 | `diagnose.py` | Store: too many nodes down | `diagnose_store` |
+| 30 | `diagnose.py` | Store: a hot partition | `diagnose_store` |
+| 31 | `diagnose.py` | Store: a node down, still serving | `diagnose_store` |
+| 32 | `diagnose.py` | Store: healthy | `diagnose_store` |
+| 33 | `diagnose.py` | Dispatch on the kind of deployment | `diagnose` |
+| 34 | `rollout.py` | A health probe | `HealthCheck.__init__` |
+| 35 | `rollout.py` | Liveness restarts, readiness drains | `HealthCheck.record` |
+| 36 | `rollout.py` | Probe timings for a slow model load | `probe_plan` |
+| 37 | `rollout.py` | Compare a canary with the baseline | `compare_versions` |
+| 38 | `rollout.py` | Has the canary seen enough? | `enough_samples` |
+| 39 | `rollout.py` | Promote, roll back or hold | `canary_verdict` |
+| 40 | `rollout.py` | A staged rollout | `Rollout.run` |
+| 41 | `rollout.py` | When to revert automatically | `rollback_triggers` |
 
 `deployment.py` is **provided complete — not an exercise.** It models two fleets (an
 LLM server and a Dynamo-style store) well enough that faults produce realistic,
@@ -166,6 +219,9 @@ deploy-and-debug/
 ├── README.md
 ├── RUNBOOK.md            # the real commands: vllm, nodetool, nvidia-smi, k8s
 ├── check.py              # progress checker — run this first
+├── stage_checks.py       # the 41 checks, one per stage
+├── lessons.json          # what each stage asks for
+├── START.md, stages/     # the guide pages, one per stage
 ├── deployment.py         # PROVIDED complete: fleets you can break
 ├── capacity.py           # templates with TODOs
 ├── metrics.py

@@ -1,0 +1,580 @@
+[
+  {
+    "id": 1,
+    "file": "capacity.py",
+    "title": "KV cache bytes per token",
+    "target": "kv_bytes_per_token",
+    "optional": false,
+    "tags": [
+      "capacity"
+    ],
+    "context": "Every token a model is holding costs memory in every layer: one K and one V tensor. With grouped-query attention the KV heads are fewer than the query heads.",
+    "task": "In capacity.py, write kv_bytes_per_token: 2 x layers x KV heads x head_dim x dtype_bytes.",
+    "predict": "Bytes per token for Llama-3-8B: 32 layers, 8 KV heads, head_dim 128, fp16.",
+    "example": "return 2 * num_layers * num_kv_heads * head_dim * dtype_bytes"
+  },
+  {
+    "id": 2,
+    "file": "capacity.py",
+    "title": "GPU memory left for the cache",
+    "target": "kv_cache_capacity",
+    "optional": false,
+    "tags": [
+      "capacity"
+    ],
+    "context": "The card holds the weights, the activations and some headroom. What is left is the KV cache, and that is what limits the batch.",
+    "task": "In capacity.py, write kv_cache_capacity: total x gpu_memory_utilization, minus weights, minus activations, never below 0.",
+    "predict": "An 80 GiB card at 0.90 with 16 GiB of weights and 2 GiB of activations leaves how much?",
+    "example": "usable = total_gpu_gib * gpu_memory_utilization"
+  },
+  {
+    "id": 3,
+    "file": "capacity.py",
+    "title": "How many sequences fit",
+    "target": "max_concurrent_sequences",
+    "optional": false,
+    "tags": [
+      "capacity"
+    ],
+    "context": "The cache divided by the cost of one sequence is the ceiling on your batch size. It depends on the context length you size for.",
+    "task": "In capacity.py, write max_concurrent_sequences: floor(kv bytes / (bytes_per_token x avg_context_tokens)), as an int. ValueError for a context length that is not positive.",
+    "predict": "54 GiB of cache at 128 KiB per token: how many 2k-token sequences? How many at 32k?",
+    "example": "return int((kv_gib * BYTES_PER_GIB) // per_seq)"
+  },
+  {
+    "id": 4,
+    "file": "capacity.py",
+    "title": "Requests per second from batch size",
+    "target": "throughput_estimate",
+    "optional": false,
+    "tags": [
+      "capacity"
+    ],
+    "context": "A rough throughput number from per-token costs. It only has to tell you whether you are within 2x of the target.",
+    "task": "In capacity.py, write throughput_estimate: service_ms = prefill tokens x prefill cost + output tokens x decode cost; requests_per_s = concurrent x 1000 / service_ms; output_tokens_per_s = requests_per_s x output tokens.",
+    "predict": "1800 prompt tokens at 0.09 ms and 200 output tokens at 7.5 ms: which part dominates?",
+    "example": "requests_per_s = concurrent * 1000.0 / service_ms"
+  },
+  {
+    "id": 5,
+    "file": "capacity.py",
+    "title": "Replicas with headroom",
+    "target": "replicas_needed",
+    "optional": false,
+    "tags": [
+      "capacity"
+    ],
+    "context": "A fleet sized to 100% utilisation has no tail latency left. Headroom is the fraction of each replica you plan to use.",
+    "task": "In capacity.py, write replicas_needed: ceil(target / (per_replica x headroom)), at least 1. ValueError unless 0 < headroom <= 1.",
+    "predict": "400 req/s at 130 per replica: how many replicas at 0.7 headroom, and at 1.0?",
+    "example": "return max(1, math.ceil(target_rps / (per_replica_rps * headroom)))"
+  },
+  {
+    "id": 6,
+    "file": "capacity.py",
+    "title": "Is the quorum strict?",
+    "target": "quorum_is_strict",
+    "optional": false,
+    "tags": [
+      "capacity",
+      "availability"
+    ],
+    "context": "A read is guaranteed to see the latest write only when every read set overlaps every write set.",
+    "task": "In capacity.py, write quorum_is_strict: R + W > N.",
+    "predict": "N=3, R=1, W=2. Can a read miss the latest write?",
+    "example": "return r + w > n"
+  },
+  {
+    "id": 7,
+    "file": "capacity.py",
+    "title": "How many nodes can fail",
+    "target": "tolerable_failures",
+    "optional": false,
+    "tags": [
+      "capacity",
+      "availability"
+    ],
+    "context": "The number to put in an availability review: how many replicas can be down before reads or writes stop.",
+    "task": "In capacity.py, write tolerable_failures: {\"reads\": n - r, \"writes\": n - w, \"either\": the smaller}, each at least 0.",
+    "predict": "N=3, R=2, W=2. One failure or two?",
+    "example": "\"either\": max(0, min(n - r, n - w))"
+  },
+  {
+    "id": 8,
+    "file": "capacity.py",
+    "title": "Disk per node",
+    "target": "storage_per_node",
+    "optional": false,
+    "tags": [
+      "capacity",
+      "availability"
+    ],
+    "context": "Replication multiplies the data by N, and compaction needs spare room to write its output before deleting its input.",
+    "task": "In capacity.py, write storage_per_node: keys x bytes x N x compaction_overhead / num_nodes, in GiB.",
+    "predict": "500M keys of 1 KiB, N=3, on 6 nodes: more or less than 300 GiB each?",
+    "example": "return (replicated * compaction_overhead) / num_nodes / BYTES_PER_GIB"
+  },
+  {
+    "id": 9,
+    "file": "capacity.py",
+    "title": "What adding a node moves",
+    "target": "rebalance_cost",
+    "optional": false,
+    "tags": [
+      "capacity",
+      "availability"
+    ],
+    "context": "With consistent hashing a new node takes only its share of the keys. That share is the cost of scaling out.",
+    "task": "In capacity.py, write rebalance_cost: fraction_moved = adding / (num_nodes + adding), keys_moved, keys_per_node_before and keys_per_node_after.",
+    "predict": "Adding a 5th node to a 4-node ring moves what fraction of the keys?",
+    "example": "fraction = adding / (num_nodes + adding)"
+  },
+  {
+    "id": 10,
+    "file": "metrics.py",
+    "title": "Percentiles",
+    "target": "percentile",
+    "optional": false,
+    "tags": [
+      "observability"
+    ],
+    "context": "A percentile is a rank in the sorted samples. It is the number that describes what your slowest users get.",
+    "task": "In metrics.py, write percentile(values, q): sort a copy, take the element at round(q x (n - 1)), clamped to the last one. 0.0 for an empty input.",
+    "predict": "The median and the p99 of [1, 2, 3, 4, 100].",
+    "example": "index = min(int(q * (len(ordered) - 1) + 0.5), len(ordered) - 1)"
+  },
+  {
+    "id": 11,
+    "file": "metrics.py",
+    "title": "The summary for a dashboard",
+    "target": "summarize",
+    "optional": false,
+    "tags": [
+      "observability"
+    ],
+    "context": "One dict with the numbers worth plotting together: count, mean and the tail.",
+    "task": "In metrics.py, write summarize(values): count, mean, p50, p90, p99, p999 and max. For an empty input, the same keys with zeros.",
+    "predict": "For the values 1..100, which is larger: the mean or the p50?",
+    "example": "\"p99\": percentile(values, 0.99)"
+  },
+  {
+    "id": 12,
+    "file": "metrics.py",
+    "title": "What the mean hides",
+    "target": "why_not_the_mean",
+    "optional": false,
+    "tags": [
+      "observability"
+    ],
+    "context": "On a heavy-tailed distribution the average is not typical of anything: nearly every sample is below it and a few are far above.",
+    "task": "In metrics.py, write why_not_the_mean(values): mean, p99, p99_over_mean, and fraction_above_mean (samples strictly above the mean, over all samples).",
+    "predict": "99 requests take 10 ms and one takes 1000 ms. What fraction is above the mean?",
+    "example": "sum(1 for v in values if v > stats[\"mean\"]) / len(values)"
+  },
+  {
+    "id": 13,
+    "file": "metrics.py",
+    "title": "Waiting time against utilisation",
+    "target": "queueing_delay",
+    "optional": false,
+    "tags": [
+      "queueing"
+    ],
+    "context": "Latency does not degrade gracefully as a fleet fills. The wait is the service time times u / (1 - u).",
+    "task": "In metrics.py, write queueing_delay(utilization, service_time_ms): service_time x u / (1 - u), and infinity at u >= 1.",
+    "predict": "A 100 ms service at 50% utilisation, and at 90%: how long is the wait?",
+    "example": "return service_time_ms * utilization / (1 - utilization)"
+  },
+  {
+    "id": 14,
+    "file": "metrics.py",
+    "title": "Fan-out makes the tail worse",
+    "target": "fanout_tail",
+    "optional": false,
+    "tags": [
+      "queueing"
+    ],
+    "context": "A request that waits on N parallel calls is as slow as the slowest. If each has a 1% chance of being slow, none being slow has a chance of 0.99^N.",
+    "task": "In metrics.py, write fanout_tail(single_p99, single_p50, fanout): p50 + (p99 - p50) x (1 - 0.99 ** fanout).",
+    "predict": "With a fan-out of 100, what share of requests hit at least one p99 backend?",
+    "example": "probability_all_fast = 0.99 ** fanout"
+  },
+  {
+    "id": 15,
+    "file": "metrics.py",
+    "title": "An SLO",
+    "target": "SLO.__init__",
+    "optional": false,
+    "tags": [
+      "slo"
+    ],
+    "context": "An objective is a threshold, a target fraction and a window. A target of 0 or 1 is not an objective.",
+    "task": "In metrics.py, write SLO.__init__: store name, threshold_ms, target and window_days. ValueError unless 0 < target < 1.",
+    "predict": "Why is a target of exactly 1.0 refused?",
+    "example": "if not 0 < target < 1:\n    raise ValueError(...)"
+  },
+  {
+    "id": 16,
+    "file": "metrics.py",
+    "title": "The allowed failure fraction",
+    "target": "SLO.allowed_failure_fraction",
+    "optional": false,
+    "tags": [
+      "slo"
+    ],
+    "context": "The error budget starts here: what the target leaves over.",
+    "task": "In metrics.py, write the allowed_failure_fraction property: 1 - target.",
+    "predict": "A 99.9% target allows what fraction of requests to be bad?",
+    "example": "return 1 - self.target"
+  },
+  {
+    "id": 17,
+    "file": "metrics.py",
+    "title": "The budget in minutes",
+    "target": "SLO.budget_minutes",
+    "optional": false,
+    "tags": [
+      "slo"
+    ],
+    "context": "Turned into time, a target becomes something you can argue about: minutes of badness per window.",
+    "task": "In metrics.py, write the budget_minutes property: window_days x 24 x 60 x allowed_failure_fraction.",
+    "predict": "99.9% over 30 days is how many minutes? And 99.99%?",
+    "example": "return self.window_days * 24 * 60 * self.allowed_failure_fraction"
+  },
+  {
+    "id": 18,
+    "file": "metrics.py",
+    "title": "Evaluate an incident against the SLO",
+    "target": "SLO.evaluate",
+    "optional": false,
+    "tags": [
+      "slo"
+    ],
+    "context": "Count the bad events, then express them as a share of the budget. Errors are bad events and they are requests too.",
+    "task": "In metrics.py, write SLO.evaluate(latencies_ms, errors): bad = latencies over the threshold plus errors; total = latencies plus errors. Return compliance, bad_events, budget_used and met. With no traffic: compliance 1.0, budget_used 0.0, met True.",
+    "predict": "1 bad request in 1000 at a 99.9% target uses how much of the budget?",
+    "example": "budget_used = (bad / total) / self.allowed_failure_fraction"
+  },
+  {
+    "id": 19,
+    "file": "metrics.py",
+    "title": "Burn rate",
+    "target": "burn_rate",
+    "optional": false,
+    "tags": [
+      "slo"
+    ],
+    "context": "How fast the budget is being spent, relative to a rate that would last the whole window. This is what decides whether to page.",
+    "task": "In metrics.py, write burn_rate(budget_used_fraction, window_hours, slo_window_days=30): budget used divided by the fraction of the window that has passed.",
+    "predict": "5% of a 30-day budget gone in one hour: what burn rate?",
+    "example": "window_fraction = window_hours / (slo_window_days * 24)"
+  },
+  {
+    "id": 20,
+    "file": "diagnose.py",
+    "title": "Serving: one slow replica",
+    "target": "diagnose_serving",
+    "optional": false,
+    "tags": [
+      "diagnosis"
+    ],
+    "context": "You get a MetricSnapshot and no label. Start with what is uneven: one bad host drags every fleet average, so every later rule would misfire if this one came later.",
+    "task": "In diagnose.py, start diagnose_serving: when snapshot.spread(\"itl_p99_ms\") is above about 1.8, return a Diagnosis with cause SLOW_REPLICA, the index of the slowest replica in the evidence, and an action. Leave the raise NotImplementedError at the end for the cases you have not written.",
+    "predict": "Three replicas at 12 ms per token and one at 70 ms. What does the fleet average say?",
+    "example": "if snapshot.spread(\"itl_p99_ms\") > 1.8:\n    return Diagnosis(SLOW_REPLICA, [...], \"drain replica ...\")"
+  },
+  {
+    "id": 21,
+    "file": "diagnose.py",
+    "title": "Serving: the KV budget is too small",
+    "target": "diagnose_serving",
+    "optional": false,
+    "tags": [
+      "diagnosis"
+    ],
+    "context": "Preemption means the KV cache cannot hold the working set. When only a few sequences fit at all, the budget is wrong and the traffic is not the problem.",
+    "task": "In diagnose_serving, after the slow-replica rule: when preempt_per_s > 1 and max_concurrent_seqs <= 4, return UNDERSIZED_KV with evidence and an action.",
+    "predict": "Preemption at 8 per second with normal traffic. Which metric tells you the budget is wrong?",
+    "example": "if preempt > 1.0:\n    if concurrent <= 4:\n        return Diagnosis(UNDERSIZED_KV, ...)"
+  },
+  {
+    "id": 22,
+    "file": "diagnose.py",
+    "title": "Serving: too much traffic",
+    "target": "diagnose_serving",
+    "optional": false,
+    "tags": [
+      "diagnosis"
+    ],
+    "context": "The same preemption with a normal number of sequences per replica means the budget is fine and the load is too high. Mixing these two up costs a pointless scale-up or a config change that does nothing.",
+    "task": "In diagnose_serving, inside the preemption rule: when max_concurrent_seqs is normal, return OVERLOADED with evidence and an action.",
+    "predict": "Two fleets show preemption and timeouts. One fits 1 sequence per replica, the other 10. What is the fix for each?",
+    "example": "return Diagnosis(OVERLOADED, [...], \"add replicas, or shed load at the gateway\")"
+  },
+  {
+    "id": 23,
+    "file": "diagnose.py",
+    "title": "Serving: prefix caching is off",
+    "target": "diagnose_serving",
+    "optional": false,
+    "tags": [
+      "diagnosis"
+    ],
+    "context": "Latency is up but nothing is starved. A hit rate of zero is configuration: caching is disabled, or a per-request field defeats the hash.",
+    "task": "In diagnose_serving, after the preemption rule: when prefix_cache_hit_rate is below about 0.05, return PREFIX_CACHE_OFF.",
+    "predict": "No preemption, normal load, hit rate 0. Capacity problem or configuration?",
+    "example": "if hit_rate < 0.05:\n    return Diagnosis(PREFIX_CACHE_OFF, ...)"
+  },
+  {
+    "id": 24,
+    "file": "diagnose.py",
+    "title": "Serving: routing wastes the cache",
+    "target": "diagnose_serving",
+    "optional": false,
+    "tags": [
+      "diagnosis"
+    ],
+    "context": "Caching is on but a shared prefix lands on every replica, so each one keeps evicting it. The hit rate is poor without being zero.",
+    "task": "In diagnose_serving, after the cache-off rule: when the hit rate is below about 0.70, return BAD_ROUTING.",
+    "predict": "Hit rate 50%, load even across replicas. What should the load balancer do differently?",
+    "example": "if hit_rate < 0.70:\n    return Diagnosis(BAD_ROUTING, ...)"
+  },
+  {
+    "id": 25,
+    "file": "diagnose.py",
+    "title": "Serving: queueing with nothing else wrong",
+    "target": "diagnose_serving",
+    "optional": false,
+    "tags": [
+      "diagnosis"
+    ],
+    "context": "Slow first tokens with a healthy cache and no preemption point at queueing. Nothing proves it, so the diagnosis says so.",
+    "task": "In diagnose_serving, after the cache rules: when ttft_p99_ms is above about 2000, return OVERLOADED with confidence=\"medium\".",
+    "predict": "Why is this call less certain than the one with preemption?",
+    "example": "return Diagnosis(OVERLOADED, [...], \"add replicas or shed load\", confidence=\"medium\")"
+  },
+  {
+    "id": 26,
+    "file": "diagnose.py",
+    "title": "Serving: healthy",
+    "target": "diagnose_serving",
+    "optional": false,
+    "tags": [
+      "diagnosis"
+    ],
+    "context": "A diagnosis tool that always finds a fault is useless. When no rule fires the answer is healthy, with the numbers that show it.",
+    "task": "Finish diagnose_serving: replace the final raise with a Diagnosis of cause HEALTHY, evidence and the action \"none\". All six serving faults must now be identified.",
+    "predict": "Replicas at 11, 12, 13 and 14 ms per token. Slow replica?",
+    "example": "return Diagnosis(HEALTHY, [f\"ttft_p99 {ttft:.0f}ms, ...\"], \"none\")"
+  },
+  {
+    "id": 27,
+    "file": "diagnose.py",
+    "title": "Store: the ring is split",
+    "target": "diagnose_store",
+    "optional": false,
+    "tags": [
+      "diagnosis"
+    ],
+    "context": "In a partition both halves keep serving and neither knows about the other. Writes on both sides produce siblings. Check it first: its quorum errors are a consequence.",
+    "task": "In diagnose.py, start diagnose_store: when gossip_disagreement > 0 or sibling_rate is above about 0.15, return NETWORK_PARTITION. Leave the raise at the end.",
+    "predict": "Every node is up and the sibling rate jumped to 22%. Nodes or network?",
+    "example": "if snapshot[\"gossip_disagreement\"] > 0 or snapshot[\"sibling_rate\"] > 0.15:"
+  },
+  {
+    "id": 28,
+    "file": "diagnose.py",
+    "title": "Store: a quorum with no tolerance",
+    "target": "diagnose_store",
+    "optional": false,
+    "tags": [
+      "diagnosis"
+    ],
+    "context": "Requests fail with one node down. If R + W > N + 1, the configuration never tolerated a failure, and the fix is a config value.",
+    "task": "In diagnose_store, after the partition rule: when the read or write error rate is above about 0.05, and r + w > n + 1, and at most n - 1 nodes are down, return QUORUM_TOO_STRICT.",
+    "predict": "N=3, R=3, W=3 and one node down. What fails?",
+    "example": "if r + w > n + 1 and down <= n - 1:\n    return Diagnosis(QUORUM_TOO_STRICT, ...)"
+  },
+  {
+    "id": 29,
+    "file": "diagnose.py",
+    "title": "Store: too many nodes down",
+    "target": "diagnose_store",
+    "optional": false,
+    "tags": [
+      "diagnosis"
+    ],
+    "context": "The same errors with a sane quorum mean the hardware is gone. Same symptom, opposite fix.",
+    "task": "In diagnose_store, inside the quorum-error rule: every other case returns NODE_DOWN.",
+    "predict": "R=2, W=2, N=3 and half the ring is down. Config or hardware?",
+    "example": "return Diagnosis(NODE_DOWN, [f\"{down:.0f} of {total:.0f} nodes down\", ...], ...)"
+  },
+  {
+    "id": 30,
+    "file": "diagnose.py",
+    "title": "Store: a hot partition",
+    "target": "diagnose_store",
+    "optional": false,
+    "tags": [
+      "diagnosis"
+    ],
+    "context": "All nodes are up and one takes most of the traffic. More nodes will not help, because the hot key still lands on one of them.",
+    "task": "In diagnose_store, after the quorum rule: when snapshot.spread(\"rps\") is above about 2.0, return HOT_PARTITION, name the node in the evidence and say in the action that adding nodes will not help.",
+    "predict": "One node at 675 rps, five at 45. Would a seventh node fix it?",
+    "example": "if snapshot.spread(\"rps\") > 2.0:"
+  },
+  {
+    "id": 31,
+    "file": "diagnose.py",
+    "title": "Store: a node down, still serving",
+    "target": "diagnose_store",
+    "optional": false,
+    "tags": [
+      "diagnosis"
+    ],
+    "context": "The quorum is still met, so nothing fails. The sign is the hinted-handoff queue growing while a node is missing.",
+    "task": "In diagnose_store, after the hot-partition rule: when hint_queue_total is above about 100 and nodes_up < nodes_total, return NODE_DOWN.",
+    "predict": "No errors, 5 of 6 nodes up, 420 hints queued. Is anything wrong yet?",
+    "example": "if hints > 100 and up < total:\n    return Diagnosis(NODE_DOWN, ...)"
+  },
+  {
+    "id": 32,
+    "file": "diagnose.py",
+    "title": "Store: healthy",
+    "target": "diagnose_store",
+    "optional": false,
+    "tags": [
+      "diagnosis"
+    ],
+    "context": "When no rule fires, the store is healthy and the diagnosis shows the numbers.",
+    "task": "Finish diagnose_store: replace the final raise with a Diagnosis of cause HEALTHY, evidence and the action \"none\". All five store faults must now be identified.",
+    "predict": "Hints are queued but every node is up. Is a node down?",
+    "example": "return Diagnosis(HEALTHY, [f\"{up:.0f}/{total:.0f} nodes up, no quorum errors\"], \"none\")"
+  },
+  {
+    "id": 33,
+    "file": "diagnose.py",
+    "title": "Dispatch on the kind of deployment",
+    "target": "diagnose",
+    "optional": false,
+    "tags": [
+      "diagnosis"
+    ],
+    "context": "One entry point for whoever is on call: it looks at what kind of system the snapshot came from.",
+    "task": "In diagnose.py, write diagnose(snapshot): diagnose_serving for kind \"serving\", diagnose_store for \"store\", ValueError for anything else.",
+    "predict": "What should happen for a snapshot of a kind you have no rules for?",
+    "example": "if snapshot.kind == \"serving\":\n    return diagnose_serving(snapshot)"
+  },
+  {
+    "id": 34,
+    "file": "rollout.py",
+    "title": "A health probe",
+    "target": "HealthCheck.__init__",
+    "optional": false,
+    "tags": [
+      "rollout"
+    ],
+    "context": "Liveness, readiness and startup are different questions asked the same way. A probe starts with no failures counted.",
+    "task": "In rollout.py, write HealthCheck.__init__: store name, kind, timeout_s and failure_threshold, set consecutive_failures to 0, and raise ValueError unless kind is liveness, readiness or startup.",
+    "predict": "A model server loading weights for two minutes: alive? ready?",
+    "example": "if kind not in (\"liveness\", \"readiness\", \"startup\"):\n    raise ValueError(...)"
+  },
+  {
+    "id": 35,
+    "file": "rollout.py",
+    "title": "Liveness restarts, readiness drains",
+    "target": "HealthCheck.record",
+    "optional": false,
+    "tags": [
+      "rollout"
+    ],
+    "context": "Failures must be consecutive, or a flaky network restarts the fleet. At the threshold liveness restarts the container and every other probe only removes it from the load balancer.",
+    "task": "In rollout.py, write HealthCheck.record(healthy): a healthy result resets the counter and returns \"none\". A failure adds one; below the threshold return \"none\", otherwise \"restart\" for liveness and \"remove_from_lb\" for the rest.",
+    "predict": "A replica with a full KV cache fails its readiness probe. Should it be restarted?",
+    "example": "return \"restart\" if self.kind == \"liveness\" else \"remove_from_lb\""
+  },
+  {
+    "id": 36,
+    "file": "rollout.py",
+    "title": "Probe timings for a slow model load",
+    "target": "probe_plan",
+    "optional": false,
+    "tags": [
+      "rollout"
+    ],
+    "context": "The startup probe buys the load time. If its budget is shorter than the load, the container is killed mid-load forever and it looks like a bad image.",
+    "task": "In rollout.py, write probe_plan(model_load_seconds): a dict with startup, readiness and liveness, each with period_s, failure_threshold and timeout_s. Startup's period x threshold must exceed the load time; readiness must drain in under 30 s.",
+    "predict": "The model takes 100 s to load and the startup probe allows 60 s. What do you see?",
+    "example": "\"failure_threshold\": math.ceil(model_load_seconds / 10) + 6"
+  },
+  {
+    "id": 37,
+    "file": "rollout.py",
+    "title": "Compare a canary with the baseline",
+    "target": "compare_versions",
+    "optional": false,
+    "tags": [
+      "rollout"
+    ],
+    "context": "A canary is judged against the version running beside it, on the tail and on the error rate, with the sample count kept next to them.",
+    "task": "In rollout.py, write compare_versions: baseline_p99, canary_p99, p99_ratio, baseline_error_rate, canary_error_rate, error_rate_delta and canary_samples. Error rates are errors over latencies plus errors. No traffic must not divide by zero.",
+    "predict": "980 successes and 20 errors: is the error rate 20/980 or 20/1000?",
+    "example": "canary_rate = canary_errors / max(len(canary_latencies) + canary_errors, 1)"
+  },
+  {
+    "id": 38,
+    "file": "rollout.py",
+    "title": "Has the canary seen enough?",
+    "target": "enough_samples",
+    "optional": false,
+    "tags": [
+      "rollout"
+    ],
+    "context": "To see a change in a rare event you need many samples. A canary with clean metrics and 90 requests has proved nothing.",
+    "task": "In rollout.py, write enough_samples(canary_samples, baseline_rate, detectable_increase=2.0): samples >= 10 / baseline_rate / detectable_increase. Treat a baseline rate of 0 or less as 0.001.",
+    "predict": "At a 0.1% error rate, how many requests before a doubling is visible?",
+    "example": "return canary_samples >= 10 / baseline_rate / detectable_increase"
+  },
+  {
+    "id": 39,
+    "file": "rollout.py",
+    "title": "Promote, roll back or hold",
+    "target": "canary_verdict",
+    "optional": false,
+    "tags": [
+      "rollout"
+    ],
+    "context": "Hold is a real answer, and the one most often missing. Without enough traffic neither promoting nor rolling back is justified.",
+    "task": "In rollout.py, write canary_verdict(comparison, p99_tolerance, error_tolerance): (verdict, reason). In order: not enough samples is \"hold\"; error_rate_delta above its tolerance is \"rollback\"; p99_ratio above its tolerance is \"rollback\"; otherwise \"promote\".",
+    "predict": "A canary is 3x slower after 90 requests. Roll back?",
+    "example": "if not enough_samples(comparison[\"canary_samples\"], comparison[\"baseline_error_rate\"]):\n    return \"hold\", ..."
+  },
+  {
+    "id": 40,
+    "file": "rollout.py",
+    "title": "A staged rollout",
+    "target": "Rollout.run",
+    "optional": false,
+    "tags": [
+      "rollout"
+    ],
+    "context": "Stages exist so that the blast radius grows only after evidence. A regression that shows up at 25% of traffic never reaches 100%.",
+    "task": "In rollout.py, write Rollout.run(observe): for each stage call observe(fraction), take a verdict with the rollout's tolerances and append {fraction, verdict, reason, comparison} to self.history. On rollback return outcome \"rolled_back\" with failed_at; on hold return \"held\" with at; after every stage return \"promoted\". Each result carries reason (not for promoted) and history.",
+    "predict": "The build is fine at 1% and 5% and breaks at 25%. How many stages are in the history?",
+    "example": "if verdict == \"rollback\":\n    return {\"outcome\": \"rolled_back\", \"failed_at\": fraction, ...}"
+  },
+  {
+    "id": 41,
+    "file": "rollout.py",
+    "title": "When to revert automatically",
+    "target": "rollback_triggers",
+    "optional": false,
+    "tags": [
+      "rollout"
+    ],
+    "context": "Tie the trigger to the error budget. A short spike is noise; a slow leak eats the month. Between the two thresholds a human is paged and the system does not fight them.",
+    "task": "In rollout.py, write rollback_triggers(slo, budget_used, window_hours): (should_revert, reason). Compute the burn rate with the SLO's window. Above 14.4 return True; above 6 return False with a reason that says to page; otherwise False.",
+    "predict": "A burn rate of 10.8x: revert automatically, page someone, or ignore?",
+    "example": "rate = burn_rate(budget_used, window_hours, slo.window_days)"
+  }
+]

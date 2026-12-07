@@ -2,35 +2,27 @@
 
 Capacity math, percentiles, SLOs and error budgets, root-causing injected faults from metrics, and safe rollout.
 
-**12 stages.** Code in your editor. Run tests locally. No toy IDE.
+**41 short stages.** Build one behavior at a time in your editor.
 
-## Stage 0 — smoke (under 30 seconds)
-
-Confirm the course is runnable before you write anything:
+## Check the setup
 
 ```bash
 forja smoke deploy-and-debug
 ```
 
-You should see `smoke OK`. That is your first green — the same dopamine CodeCrafters buys with 'uncomment and push', without pretending uncommenting taught you IAM.
+## Your first stage
 
-## Stage 1 — first real work
+Every token a model is holding costs memory in every layer: one K and one V tensor. With grouped-query attention the KV heads are fewer than the query heads.
 
-**File:** `capacity.py` — KV cache and batch-size math
+In capacity.py, write kv_bytes_per_token: 2 x layers x KV heads x head_dim x dtype_bytes.
 
-KV cache bytes/token = 2 * layers * KV_HEADS * head_dim * bytes. Using query heads sizes the fleet 4x too large.
-
-```bash
-forja guide deploy-and-debug 1     # the full stage page
-forja test deploy-and-debug --stage 1
+```python
+return 2 * num_layers * num_kv_heads * head_dim * dtype_bytes
 ```
 
-## The loop
+Predict: Bytes per token for Llama-3-8B: 32 layers, 8 KV heads, head_dim 128, fp16.
 
-1. Read the stage guide
-2. Edit the file in your IDE
-3. `forja test` (alias of `cz run`)
-4. Read the cause / mentor nudge
-5. Predict, then re-run
-
-Stuck: `forja hint deploy-and-debug` · `forja explain deploy-and-debug`
+```bash
+forja guide deploy-and-debug 1
+forja test deploy-and-debug --stage 1
+```
