@@ -117,7 +117,7 @@ const CATEGORY = {
   "infrastructure-from-scratch": "Distributed", "aws-from-scratch": "Distributed",
   "queue-and-workers-from-scratch": "Distributed", "dynamo-paper": "Distributed",
   "deploy-and-debug": "Distributed", "kubernetes-from-scratch": "Distributed",
-  "cicd-from-scratch": "Distributed", "terraform-from-scratch": "Distributed", "durable-execution-from-scratch": "Distributed",
+  "cicd-from-scratch": "Distributed", "terraform-from-scratch": "Distributed", "docker-from-scratch": "Distributed", "durable-execution-from-scratch": "Distributed",
   "consensus-from-scratch": "Distributed", "orchestration-from-scratch": "Distributed",
   "failover-from-scratch": "Distributed", "distributed-training-from-scratch": "Distributed",
   "sandbox-capabilities-from-scratch": "Distributed", "agent-metrics-from-scratch": "Distributed",

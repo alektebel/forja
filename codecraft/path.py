@@ -1087,20 +1087,22 @@ PHASES = [
                 "the queue whose delivery semantics this course makes the "
                 "broker's own decision. Source: the 25-stage CodeCrafters "
                 "corpus in `codecrafters-reference/kafka/`."},
-        {"id": "L7", "title": "Docker From Scratch", "course": None,
-         "kind": "author", "prereq": ["G4", "J4"],
-         "why": "A container is isolation you can name: a chroot whose root "
-                "is an overlay of layers, a PID and network and mount namespace "
-                "the process is born into, cgroups that charge CPU and memory "
-                "all or nothing, and capabilities that decide what the process "
-                "may still do — the image as a stack of layers addressed by "
-                "digest, `pull` resolving a manifest, `run` building the mount "
-                "table before the exec, and a health check the container "
-                "answers about itself. The namespaces are G4's process table "
-                "made real and the capability gate is J4's, applied to a "
-                "process that actually runs. Source: the 6-stage CodeCrafters "
-                "corpus in `codecrafters-reference/docker/`, mocker and bocker "
-                "in `tutorials-reference/`."},
+        {"id": "L7", "title": "Docker From Scratch",
+         "course": "docker-from-scratch", "kind": "ready", "prereq": ["G4", "J4"],
+         "why": "Built: 31 one-behaviour stages over a provided host and "
+                "registry. Whiteouts and applying a layer, flattening, chain "
+                "IDs, diffing a layer; the overlay mount with copy on write; "
+                "Dockerfile parsing, the build cache key and why one miss "
+                "rebuilds everything after it; the manifest and a pull that "
+                "verifies every blob and downloads none twice; what ps shows "
+                "in a PID namespace, orphans and PID 1, the mount table, "
+                "publishing ports, uid maps; CPU quota and throttling, "
+                "hierarchical memory charging and the OOM killer; "
+                "capabilities; health checks, restart policies, why stop "
+                "takes ten seconds, and one create_container() that ties "
+                "them together. Everything is data: nothing calls the "
+                "kernel, so it runs in the browser. Not yet: networking "
+                "between containers, seccomp, multi-platform manifests."},
         {"id": "L8", "title": "Emulator From Scratch", "course": None,
          "kind": "author", "prereq": ["G3"],
          "why": "A machine implemented by being another machine: the CHIP-8's "

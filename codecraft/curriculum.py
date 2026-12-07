@@ -574,6 +574,15 @@ COURSE_INFO = {
         "level": "intermediate",
         "order": 34,
     },
+    "docker-from-scratch": {
+        "title": "Docker From Scratch",
+        "blurb": "A container taken apart: layers and whiteouts, the overlay "
+                 "mount, the build cache and why Dockerfile order matters, "
+                 "pull by digest, PID 1 and namespaces, CPU throttling and the "
+                 "OOM killer, capabilities, health checks and docker run.",
+        "level": "intermediate",
+        "order": 36,
+    },
     "terraform-from-scratch": {
         "title": "Terraform From Scratch",
         "blurb": "Infrastructure as code from the inside: references and the "
