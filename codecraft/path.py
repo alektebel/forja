@@ -113,6 +113,19 @@ PHASES = [
                 "and a program-tree module net extend the same engine: "
                 "permutation equivariance and bit-identical composition, "
                 "pinned. The four-family comparison table is the course."},
+        {"id": "A11", "title": "Kubernetes From Scratch",
+         "course": "kubernetes-from-scratch", "kind": "ready", "prereq": ["A7"],
+         "why": "Built: 45 one-behaviour stages on a provided cluster with an "
+                "integer clock. Quantities (Mi against M, and the m that means "
+                "milli), label selectors, the scheduler's filter and score, "
+                "probe thresholds and CrashLoopBackOff, Service endpoints, the "
+                "ReplicaSet reconcile loop with owner references, rolling "
+                "updates inside maxSurge and maxUnavailable, rollback and "
+                "history, the autoscaler formula with its tolerance and "
+                "stabilization window, disruption budgets and drain, and one "
+                "level-triggered pass that survives a dead node and a bad "
+                "image. Not yet: StatefulSets, Jobs, networking, RBAC, and "
+                "GPU scheduling (I10 builds on this)."},
     ]),
     ("B", "RAG", [
         {"id": "B1", "title": "RAG From Scratch", "course": "rag-from-scratch",

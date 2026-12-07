@@ -565,6 +565,15 @@ COURSE_INFO = {
         "level": "intermediate",
         "order": 31,
     },
+    "kubernetes-from-scratch": {
+        "title": "Kubernetes From Scratch",
+        "blurb": "The control plane as code: quantities, selectors, the "
+                 "scheduler, probes, the ReplicaSet loop, rolling updates with "
+                 "maxSurge and maxUnavailable, the autoscaler, disruption "
+                 "budgets, and one reconcile pass that ties them together.",
+        "level": "intermediate",
+        "order": 33,
+    },
     "deploy-and-debug": {
         "title": "Deploy & Debug",
         "blurb": "Capacity math, percentiles, SLOs and error budgets, root-causing "
