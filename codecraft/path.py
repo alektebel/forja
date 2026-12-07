@@ -139,6 +139,19 @@ PHASES = [
                 "windows, migrations the running version survives, and one "
                 "release() that leaves production alone when any link says "
                 "no. Not yet: secrets, runners and isolation, GitOps sync."},
+        {"id": "A13", "title": "Terraform From Scratch",
+         "course": "terraform-from-scratch", "kind": "ready", "prereq": ["A1"],
+         "why": "Built: 29 one-behaviour stages against a provided cloud that "
+                "refuses to delete what is still in use. References and the "
+                "dependency graph, variables, known-after-apply, what changed, "
+                "update against replace, the ripple of a replacement through "
+                "everything downstream, deletes in reverse, prevent_destroy "
+                "and how deleting the block removes it, create_before_destroy, "
+                "apply that records each step and stops at the first failure, "
+                "the state lock and serial, drift and refresh, import, move, "
+                "and one run() that locks, refreshes, plans, applies, saves "
+                "and unlocks. Not yet: modules, count and for_each, "
+                "provisioners, workspaces."},
     ]),
     ("B", "RAG", [
         {"id": "B1", "title": "RAG From Scratch", "course": "rag-from-scratch",

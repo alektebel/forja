@@ -574,6 +574,15 @@ COURSE_INFO = {
         "level": "intermediate",
         "order": 34,
     },
+    "terraform-from-scratch": {
+        "title": "Terraform From Scratch",
+        "blurb": "Infrastructure as code from the inside: references and the "
+                 "dependency graph, known-after-apply, plan with update against "
+                 "replace, apply that records every step, the state file with "
+                 "its lock and serial, drift, import and move.",
+        "level": "intermediate",
+        "order": 35,
+    },
     "kubernetes-from-scratch": {
         "title": "Kubernetes From Scratch",
         "blurb": "The control plane as code: quantities, selectors, the "
