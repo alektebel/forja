@@ -25,6 +25,8 @@ from . import path as pathmod
 ADVICE = {
     "A1": [("A5", "A5's thesis: 'Makes sqs/dynamodb in A1 click' \u2014 and A5 is "
                   "'optional but cheap'")],
+    "B3": [("B2", "B3's thesis: HNSW layers stay in B2 — DYLAN consumes the "
+                  "graph walk vocabulary and grades the label×index composite")],
     "C2": [("A5", "A5's thesis: 'underpins the agent half' \u2014 the caching, "
                   "idempotency and rate-limit vocabulary C2's loops and budgets "
                   "reuse")],

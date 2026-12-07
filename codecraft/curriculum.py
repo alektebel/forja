@@ -465,6 +465,53 @@ CURRICULUM = {
                        "the vGPU — the results must agree.",
              "predict": "whether CPU and GPU outputs match."},
     },
+
+    "dylan-from-scratch": {
+        1: {"tags": ["data-structure"],
+            "action": "Containment is subset (f_q ⊆ f_o); overlap is nonempty "
+                      "intersection — never implement one as the other.",
+            "predict": "cont({1,2,5}) on labels {1,2,4}."},
+        2: {"tags": ["data-structure"],
+            "action": "Compose AND/OR over atoms; filter_ids returns the sorted "
+                      "fixture objects that satisfy Φ.",
+            "predict": "cont{1,2} on the fixture corpus."},
+        3: {"tags": ["exactness", "cost-model"],
+            "action": "Exact filtered top-k: filter first, then rank; work equals "
+                      "|O_Φ|, not n.",
+            "predict": "work for cont{1,2} (five distance evals)."},
+        4: {"tags": ["routing", "invariants"],
+            "action": "On FOIL_GRAPH, in-filter from o1 cannot cross o11 under "
+                      "cont{1,2}; pre-filter is correct; post-filter scores all n.",
+            "predict": "in-filter recall from o1 (< 1.0)."},
+        5: {"tags": ["tree-structure", "ordering"],
+            "action": "Frequency-ordered trie: sort labels by (-freq, id), append #; "
+                      "region(u) is the subtree.",
+            "predict": "ordered_labels for o4 → [1,4,3,#]."},
+        6: {"tags": ["tree-structure", "cost-model"],
+            "action": "Materialize when root or log_size drops vs parent; else share. "
+                      "Every region gets a 2-approximate index.",
+            "predict": "whether every node gets its own graph (it must not)."},
+        7: {"tags": ["tree-structure", "partitioning"],
+            "action": "Disjoint cover via cont/over/complex search; strip nested "
+                      "nodes so regions partition O_Φ.",
+            "predict": "strip_nested([root, child]) → [root] only."},
+        8: {"tags": ["routing", "tree-structure"],
+            "action": "A key ancestor has cover hits under ≥2 children; the bridge "
+                      "fixture needs the ancestor edge to reach region B.",
+            "predict": "whether a walk from a1 reaches b1 without the bridge."},
+        9: {"tags": ["exactness"],
+            "action": "dylan_query: cover → graph_set (with key ancestors) → "
+                      "multi-graph search; recall 1.0 on QUERIES.",
+            "predict": "recall for q_cont_12."},
+        10: {"tags": ["cost-model", "lifecycle"],
+             "action": "Rebuild iff |O_G|/|O_u| > τ; threshold ledger cheaper than "
+                       "eager rebuild-every-insert.",
+             "predict": "needs_rebuild(16, 4, tau=4) — False; (16, 3) — True."},
+        11: {"tags": ["plumbing"],
+             "action": "Capstone: build_trie → materialize → dylan_query; every "
+                       "fixture query hits recall 1.0 vs exact gold.",
+             "predict": "all_recall_one on prove()."},
+    },
 }
 
 
@@ -531,6 +578,13 @@ COURSE_INFO = {
                  "front end, register allocation with spilling, and SIMT divergence.",
         "level": "advanced",
         "order": 7,
+    },
+    "dylan-from-scratch": {
+        "title": "DYLAN From Scratch",
+        "blurb": "Label-filtered ANNS (arXiv:2611.12539): frequency trie, selective "
+                 "graphs, key-ancestor bridges, threshold rebuilds — after B2's HNSW.",
+        "level": "intermediate",
+        "order": 12,
     },
 }
 

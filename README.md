@@ -17,6 +17,8 @@ DreamCoder, Coconut, causal invariance? [HIERARCHICAL-MODELS.md](HIERARCHICAL-MO
 audits what this repo covers against the full list, and proposes the five from-scratch
 courses (and their checkable invariants) that close the gaps.
 
+**Distributed systems (practitioner path)? Read [DISTSYS.md](DISTSYS.md)** — Kyle Kingsbury’s outline (`tutorials-reference/distsys-class/`) mapped onto forja modules and the CRDT/clocks/gossip gaps.
+
 ## codecraft — the adaptive course runner
 
 **[codecraft/](codecraft/)** turns this repo into your own CodeCrafters. It runs any
@@ -73,7 +75,7 @@ grep, tail and the shell get their patterns from somewhere.
 | H7 | `compression-from-scratch` | Huffman, LZ77, LZ4, DEFLATE, FSE/ANS; the provided decoder and the ratio are the judge | — |
 | H8 | `failover-from-scratch` | Two regions, promotion, RTO/RPO measured by a drill | A6, H6 |
 | I2 | `inference-physics-from-scratch` | A cost model predicting TTFT/ITL from config alone, checked against traces | A2, I1 |
-| I3 | `serving-scheduler-from-scratch` | Continuous batching, chunked prefill, the starvation curve | I2, A3 |
+| I3 | **ready** — `serving-scheduler-from-scratch` | Continuous batching, chunked prefill, the starvation curve | I2, A3 |
 | I6 | `kernels-from-scratch` | Tiling, online softmax, a Triton-shaped IR, fusion proven bit-identical | G1, I2 |
 | I7 | `distributed-inference-from-scratch` | Sharding one model across N simulated ranks; the comms volume measured | I3, I9 |
 | I8 | `speculative-decoding-from-scratch` | Draft-target acceptance-rate math, the 2x claim made checkable | I2 |
@@ -182,8 +184,10 @@ of the above, check the branch table in [codecraft/ROADMAP.md](codecraft/ROADMAP
   <sub>✎ **to author** — README-only, nothing built · slots I3/I6</sub>
 - **[tensorrt-inference/](tensorrt-inference/)** - TensorRT-style inference engine - graph optimization, quantization, kernel auto-tuning
   <sub>✎ **to author** — README-only · slot I5 (port from branch first)</sub>
+- **[serving-scheduler-from-scratch/](serving-scheduler-from-scratch/)** - Static → dynamic → continuous batching, chunked prefill, and the starvation curve (prefill-first vs decode-first) on an integer token-budget simulator (10 graded checks via `python3 check.py`)
+  <sub>✅ **ready** — graded course · slot I3</sub>
 - **[vllm-engine/](vllm-engine/)** - vLLM serving engine - PagedAttention, continuous batching, high-throughput LLM serving
-  <sub>✎ **to author** — README-only · slot I3</sub>
+  <sub>✎ **to author** — README-only · PagedAttention / engine guts (I3 scheduler is the course above)</sub>
 - **[context-caching/](context-caching/)** - LLM context caching from scratch on a tiny pure-Python transformer: KV cache, block-hash and radix-tree prefix caching, paged KV blocks with copy-on-write, semantic response caching, and cache-aware request routing (16 graded checks via `python3 check.py`)
   <sub>✅ **ready** — graded course</sub>
 - **[contextcite/](contextcite/)** - ContextCite (NeurIPS 2024) replicated from scratch: context attribution by ablating sources and fitting a sparse LASSO surrogate - source partitioning, logit-probability scoring, coordinate-descent LASSO, held-out LDS evaluation, and the paper's three applications (14 graded checks via `python3 check.py`)
@@ -211,6 +215,8 @@ of the above, check the branch table in [codecraft/ROADMAP.md](codecraft/ROADMAP
 - **[blockchain-from-scratch/](blockchain-from-scratch/)** - A blockchain from first principles (`ledger.py`, `keys.py`, `net.py`; hashlib sha256 only, no float, no random, no socket, no threads): block headers and digests, Merkle trees with inclusion proofs, addresses and Schnorr signatures, the UTXO set and spend, the mempool and double-spend, proof-of-work target and difficulty, proof-of-stake slots and attestations, fork choice, a simulated peer network — accepted when every node converges on one head equal to the world's answer key (10 checks, 37/37 mutations)
   <sub>✅ **ready** — graded course · N1</sub>
 - **[vector-index-from-scratch/](vector-index-from-scratch/)** - Approximate nearest-neighbour search, measured against the exact answer: brute force with a work counter, the metric and its norm cache, k-means, IVF with `nprobe`, HNSW built and walked, deletions by tombstone, int8 quantization, and the recall/latency frontier with the tuning held out (10 graded checks via `python3 codecraft/cli.py run vector-index-from-scratch`)
+  <sub>✅ **ready** — graded course</sub>
+- **[dylan-from-scratch/](dylan-from-scratch/)** - DYLAN label-filtered ANNS (arXiv:2611.12539): containment/overlap predicates, exact gold, pre/post/in-filter foils, frequency-ordered label trie, selective `log_size` graph materialization, disjoint cover, key-ancestor bridges, threshold rebuilds (11 graded checks via `python3 check.py`)
   <sub>✅ **ready** — graded course</sub>
 - **[evals-from-scratch/](evals-from-scratch/)** - The harness that decides whether a text system got better: group-wise splits, operational rates and percentiles, deterministic assertions with three states, EM and token F1, recall@k/MRR/nDCG, an LLM judge judged in both orders, Cohen's kappa and the F1-optimal threshold, McNemar and the paired bootstrap, Holm's correction, a regression gate with per-slice floors, structured field metrics, confidence ECE, and format sensitivity with criteria identity (13 graded checks via `python3 codecraft/cli.py run evals-from-scratch`)
   <sub>✅ **ready** — graded course</sub>
@@ -264,6 +270,7 @@ of the above, check the branch table in [codecraft/ROADMAP.md](codecraft/ROADMAP
   <sub>✅ **ready** — graded course</sub>
 - **[distributed-training-from-scratch/](distributed-training-from-scratch/)** - The plans on top of I9's collectives, on a fabric copied verbatim and a model handed to you (standard library only, no network, no GPU, no floats): a step as a plan with its bytes per rank and its memory ledger, DDP's bucketed gradient all-reduce hidden behind the compute, ZeRO's ladder (`4 + 12/N` for ZeRO-1, `2 + 2/N + 12/N` for ZeRO-2), FSDP's per-unit gather and scatter with its `4P(N−1)/N` peak, tensor parallel's column and row blocks with the two all-reduces per block, GPipe versus 1F1B and the bubble replayed from the slots, interleaving's `(p−1)/(m·v+p−1)`, the expert all-to-all with its routing table, capacity cap and balance loss, ring attention's exact running pivot a…
   <sub>✅ **ready** — graded course</sub>
+- **[clocks-from-scratch/](clocks-from-scratch/)** - Wall clocks lie under skew; Lamport and vector clocks restore a checkable order (happens-before vs total-order caveat) on a provided integer-tick fabric (10 graded checks via `python3 check.py`)
 - **[dynamo-paper/](dynamo-paper/)** - Amazon's Dynamo paper (SOSP 2007) implemented directly: consistent hashing with preference lists, vector clocks, N/R/W quorums, sloppy quorum with hinted handoff, Merkle-tree anti-entropy, and gossip membership (17 graded checks via `python3 check.py`)
   <sub>✅ **ready** — graded course</sub>
 - **[aws-from-scratch/](aws-from-scratch/)** - Learn AWS by implementing toy versions of its core services: IAM policy evaluation, S3 with versioning and delete markers, SQS visibility timeouts, DynamoDB hot partitions, Lambda concurrency and cold starts, SNS filter policies and EventBridge patterns, KMS envelope encryption, VPC stateful-vs-stateless networking, plus a capstone pipeline wiring them together - and a map of which remaining AWS services are variations of which mechanism (36 graded checks, one behavior each, via `python3 check.py`)

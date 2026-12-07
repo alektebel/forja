@@ -125,6 +125,15 @@ PHASES = [
                 "against the exact index you built in B1. 10 checks, pure "
                 "Python, and the stage that makes 'approximate' mean "
                 "something."},
+        {"id": "B3", "title": "DYLAN From Scratch", "course": "dylan-from-scratch",
+         "kind": "ready", "prereq": ["B2"],
+         "why": "Label-filtered ANNS (arXiv:2611.12539): containment/overlap "
+                "predicates, exact gold, pre/post/in-filter foils on a planted "
+                "sparse graph, a frequency-ordered label trie, selective "
+                "log_size graph materialization (2-approx), disjoint cover, "
+                "key-ancestor bridges, threshold rebuilds, and an end-to-end "
+                "query that matches exact recall. 11 checks; HNSW layers stay "
+                "in B2 — this course owns the filter×graph composite."},
     ]),
     ("C", "Evals and agents", [
         {"id": "C1", "title": "Evals From Scratch",
@@ -562,13 +571,14 @@ PHASES = [
                 "the device cannot serve refusing before the arithmetic starts. "
                 "Nsight Systems is the runbook; the provided trace is the judge. "
                 "Integers the whole way: no float, no math, no clock."},
-        {"id": "I3", "title": "Modern Serving Engines & Batching", "course": None,
-         "kind": "author", "prereq": ["I2", "A3"],
-         "why": "vLLM, SGLang, PagedAttention, continuous batching, chunked prefill. "
-                "vllm-engine/ and sgl-lang/ are README-only on main; A3 already builds "
-                "paged KV with copy-on-write, so this course authors the scheduler: "
-                "admission, prefill/decode mixing, chunk sizing, and the starvation "
-                "curve a throughput number hides."},
+        {"id": "I3", "title": "Modern Serving Engines & Batching",
+         "course": "serving-scheduler-from-scratch",
+         "kind": "ready", "prereq": ["I2", "A3"],
+         "why": "The scheduler under vLLM and SGLang on an integer token-budget "
+                "simulator: static, dynamic and continuous batching, chunked "
+                "prefill, and the starvation curve a throughput number hides "
+                "(prefill-first against decode-first). 10 checks. PagedAttention "
+                "stays in A3; vllm-engine/ and sgl-lang/ are still README-only."},
         {"id": "I4", "title": "KV-Cache & Memory Optimization", "course": "context-caching",
          "kind": "ready", "prereq": ["A3"],
          "why": "Prefix and radix reuse, semantic routing and eviction are A3's 16 "
