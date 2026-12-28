@@ -626,7 +626,7 @@
   "predict": "A new model knows nothing and has 320 tokens to choose from. What is its loss, roughly?",
   "hints": [
    "log_softmax is in engine.py. It stays exact where log(softmax) gives -inf.",
-   "A loop works. Without one, index with three arrays that line up: texts, positions, tokens. A plain ':' takes all of them."
+   "A loop works, but makes the training in stage 43 several times slower. Without one, index with three arrays that line up: texts, positions, tokens. A plain ':' takes all of them."
   ]
  },
  {

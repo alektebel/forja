@@ -755,6 +755,8 @@ def s40():
         f"The loss comes first, as a float: {want:.4f}; got {loss!r}")
     assert isinstance(grads, (list, tuple)) and len(grads) == len(before), (
         f"Then one gradient per weight, {len(before)} in all, in the order of leaves(params)")
+    assert all(g is not None for g in grads), (
+        "Some gradients are None. Call loss.backward() first, then read each .grad.")
     grads = [np.array(g) for g in grads]
     for (name, t), grad in zip(leaves(params), grads):
         i = int(np.abs(grad).argmax())
@@ -776,12 +778,11 @@ def s41():
     x, y = np.array(_X), np.array(_Y)
     before = {n: t.data.copy() for n, t in leaves(params)}
     want = _reference_loss(params, cfg, x, y)
-    try:
-        with np.errstate(divide="raise", invalid="raise"):
-            first = train_step(params, cfg, state, x, y, 0.01)
-    except FloatingPointError:
-        raise AssertionError("Division by zero in adam: its step number starts at 1, so add 1 "
-                             "to state['t'] before you call it.") from None
+    with np.errstate(divide="ignore", invalid="ignore"):
+        first = train_step(params, cfg, state, x, y, 0.01)
+    assert all(np.isfinite(t.data).all() for _, t in leaves(params)), (
+        "Division by zero in adam: its step number starts at 1, so add 1 to state['t'] before "
+        "you call it.")
     assert state["t"] == 1, f"One step done, so state['t'] must be 1; it is {state['t']}"
     assert isinstance(first, float) and abs(first - want) < 1e-9, (
         f"Return the loss from before the update: {want:.4f}; got {first!r}")

@@ -191,6 +191,7 @@ MUTATIONS = [
     ("largest number of each array", N, "float((g * g).sum())", "float(np.abs(g).max()) ** 2", 37),
     ("clips at lr", N, "clip(grads, 1.0)", "clip(grads, lr)", 41),
     ("last start never drawn", N, "rng.randrange(len(ids) - cfg.context)", "rng.randrange(len(ids) - cfg.context - 1)", 43),
+    ("forgets backward", N, "    loss.backward()\n", "", 40),
 ]
 
 # Correct code that is not ours: (description, file, old text, new text, stage that must accept it).
@@ -202,6 +203,8 @@ ACCEPTED = [
     ("tiny number in the divisor", N, "g * (limit / length)", "g * (limit / (length + 1e-6))", 37),
     ("averages changed in place", N, "    m = b1 * m + (1 - b1) * grad\n", "    m *= b1\n    m += (1 - b1) * grad\n", 38),
     ("averages changed in place", N, "    m = b1 * m + (1 - b1) * grad\n", "    m *= b1\n    m += (1 - b1) * grad\n", 41),
+    ("mask through a logarithm", M, 'softmax(fill(scores, mask, float("-inf")))', "softmax(scores + __import__(\"numpy\").log(~mask))", 29),
+    ("mask through a logarithm", M, 'softmax(fill(scores, mask, float("-inf")))', "softmax(scores + __import__(\"numpy\").log(~mask))", 41),
     ("reads the last token too", G, "    new = ids\n    for _ in range(n):\n        new = [pick(cached_logits(params, cfg, new, caches))]\n        ids = ids + new\n", "    logits = cached_logits(params, cfg, ids, caches)\n    for _ in range(n):\n        ids.append(pick(logits))\n        logits = cached_logits(params, cfg, ids[-1:], caches)\n", 48),
     ("prompt one token at a time", G, "    new = ids\n", "    for one in ids[:-1]:\n        cached_logits(params, cfg, [one], caches)\n    new = ids[-1:]\n", 48),
 ]
