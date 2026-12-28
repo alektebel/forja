@@ -1,6 +1,6 @@
 # Autograd From Scratch
 
-
+Your own engine for slopes: numbers that remember how they were made, one walk back for all of them, the same for whole arrays, and at the end a small GPT that learns to sort.
 
 **32 short stages.** Build one behavior at a time in your editor.
 

@@ -23,6 +23,21 @@ def _count(n, thing):
     return f"{n} {thing}" + ("" if n == 1 else "s")
 
 
+def _chain(count, first, following, work):
+    """work(start, end) for a chain of `count` steps, and take it apart afterwards.
+
+    Without that, Python forgets one step inside the other, and in the browser this goes too deep.
+    """
+    nodes = [first]
+    for _ in range(count):
+        nodes.append(following(nodes[-1]))
+    try:
+        work(first, nodes[-1])
+    finally:
+        for node in nodes:
+            node.inputs = ()
+
+
 def _near(name, got, want, gap=1e-6, why=""):
     assert isinstance(got, (int, float)) and not isinstance(got, bool), f"{name} should be a plain number; got {_short(got)}"
     assert abs(got - want) <= gap * max(1, abs(want)), f"{name} should be {want:.7g}; got {got:.7g}" + (f". {why}" if why else "")
@@ -161,10 +176,7 @@ def s07():
             used[id(node)] = node
             stack += [other for other, _ in node.inputs]
     _check_order("60 Values made at random", nodes[-1], len(used))
-    node = _node(0)
-    for i in range(30000):
-        node = _node(i, (node, 1))
-    _check_order("a chain of 30000 steps", node, 30001)
+    _chain(30000, _node(0), lambda node: _node(1, (node, 1)), lambda start, end: _check_order("a chain of 30000 steps", end, 30001))
     node = _node(1)
     for i in range(60):
         node = _node(i, (node, 1), (node, 1))
@@ -202,10 +214,7 @@ def s08():
     for i in range(30):
         node = _node(2.0 ** i, (node, 1), (node, 1))
     _grads("30 steps where each uses the one before twice. There are 2 ** 30 ways, so do not walk each of them. It", node, [start], [2 ** 30])
-    start = node = _node(1)
-    for i in range(20000):
-        node = _node(1, (node, 1))
-    _grads("a chain of 20000 steps", node, [start], [1])
+    _chain(20000, _node(1), lambda node: _node(1, (node, 1)), lambda start, end: _grads("a chain of 20000 steps", end, [start], [1]))
     a, other = _node(1), _node(1)
     other.grad = 5.0
     _grads("a Value that has nothing to do with the end", _node(1, (a, 0)), [a, other], [0, 5])
@@ -450,10 +459,7 @@ def s16():
     for _ in range(30):
         node = Tensor(1, [node, node], lambda grad: (grad, grad))
     ask("30 steps where each uses the one before twice. There are 2 ** 30 ways, so do not walk each of them. The first one", node, [start], [2.0 ** 30])
-    start = node = Tensor(1)
-    for _ in range(20000):
-        node = Tensor(1, [node], lambda grad: (grad,))
-    ask("a chain of 20000 steps", node, [start], [1])
+    _chain(20000, Tensor(1), lambda node: Tensor(1, [node], lambda grad: (grad,)), lambda start, end: ask("a chain of 20000 steps", end, [start], [1]))
     one = Tensor(5)
     ask("a single Tensor without inputs", one, [one], [1])
     assert np.array_equal(a.data, [1, 2]), "backward must not change the data."
@@ -651,11 +657,11 @@ def s31():
                             ("d * d, where d = x * 2 was used twice,", double * double, 12), ("((x @ y) + 1).sum()", ((x @ y) + Tensor(1)).sum(), 21)):
         got = _ask("memory", memory, end)
         assert got == want, f"The memory of {name} should be {want}; got {got}"
-    node = x
-    for _ in range(3000):
-        node = Tensor(0.0, [node], lambda grad: (grad,))
-    got = _ask("memory for a chain of 3000 steps", memory, node)
-    assert got == 3000, f"The memory of a chain of 3000 single numbers should be 3000; got {got}"
+
+    def long(start, end):
+        got = _ask("memory for a chain of 3000 steps", memory, end)
+        assert got == 3000, f"The memory of a chain of 3000 single numbers should be 3000; got {got}"
+    _chain(3000, Tensor(0), lambda node: Tensor(0, [node], lambda grad: (grad,)), long)
 
 
 def s32():
