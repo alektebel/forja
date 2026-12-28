@@ -634,9 +634,10 @@ def s24():
     assert busy == {"a": 5, "b": 2}, f"You were only asked: leave busy as it is; now it is {busy!r}"
     got = least_busy({"a": 10, "b": 9}, {"a", "b"})
     assert got == "b", f"9 is fewer than 10: compare numbers, not texts; got {got!r}"
-    names = {f"s{i}" for i in range(1, 9)}
-    got = least_busy({name: 3 for name in names}, names)
-    assert got == "s1", f"All equal: the first by name, 's1'; got {got!r}"
+    for start in range(1, 41):          # a set has no fixed order, so once could be luck
+        names = {f"s{i:02d}" for i in range(start, start + 8)}
+        got = least_busy({name: 3 for name in names}, names)
+        assert got == f"s{start:02d}", f"All of {sorted(names)} are equally busy: the first by name, 's{start:02d}'; got {got!r}"
     got = least_busy({"a": 5}, set())
     assert got is None, f"None is up: None; got {got!r}"
 
