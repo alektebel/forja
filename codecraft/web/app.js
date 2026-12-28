@@ -423,7 +423,7 @@ const HOME_TRACK = [
     blurb: "Learn about tool loops, retries, sandboxes, budgets and more", logo: "logos/agents.svg", cat: "AI" },
 ];
 const HOME_MORE = [
-  ["autograd", "autograd-from-scratch", "Autograd", "AI", "Reverse-mode differentiation, one op at a time", "autograd"],
+  ["autograd", "autograd-from-scratch", "Autograd", "AI", "One walk back finds every slope, and a small GPT learns", "autograd"],
   ["rag", "rag-from-scratch", "RAG", "AI", "Chunking, retrieval, reranking, grounding", "rag"],
   ["vector-index", "vector-index-from-scratch", "Vector index", "AI", "HNSW graphs and nearest-neighbour search", "hnsw"],
   ["mcp", "mcp-from-scratch", "MCP server", "AI", "Tools, resources and the protocol wire", "mcp"],

@@ -1,0 +1,599 @@
+[
+  {
+    "id": 1,
+    "file": "slope.py",
+    "title": "How steep?",
+    "target": "slope",
+    "optional": false,
+    "tags": [
+      "slope"
+    ],
+    "context": "A network has many weights, and learning means: move each one a little in the right direction. Which direction is right? The slope tells you. The simplest way to find it is to try.",
+    "task": "Return how steep `f` is at `x`: the difference between f(x + step) and f(x - step), divided by the distance between the two places.",
+    "example": ">>> round(slope(lambda x: x * x, 3), 4)\n6.0",
+    "predict": "The slope of the error for one weight is 6. Should the weight grow or shrink?",
+    "hints": [
+      "You look on both sides of x. How far apart are the two places?",
+      "You could also look only to the right. For x * x at 3 that gives 6.00001, so it is less exact."
+    ]
+  },
+  {
+    "id": 2,
+    "file": "slope.py",
+    "title": "One after the other",
+    "target": "slopes",
+    "optional": false,
+    "tags": [
+      "slope"
+    ],
+    "context": "Most functions have many inputs. You move one of them and hold the others. Then the next.",
+    "task": "`f` takes a list of numbers. Return a list with one slope for each number in `xs`, while the others keep their value. Do not change `xs`.",
+    "example": ">>> [round(s, 4) for s in slopes(lambda p: p[0] * p[1], [2.0, 5.0])]\n[5.0, 2.0]",
+    "predict": "A model has a million weights. How often do you have to run it to get all slopes like this?",
+    "hints": [
+      "For place i, you need a function of one number. You can make it from f.",
+      "xs[:i] + [x] + xs[i + 1:] is a new list with another number at place i."
+    ]
+  },
+  {
+    "id": 3,
+    "file": "value.py",
+    "title": "A sum that remembers",
+    "target": "Value.__add__",
+    "optional": false,
+    "tags": [
+      "value"
+    ],
+    "context": "Trying takes two runs for each weight. There is a way that needs one run and one walk back. For that, each number has to remember what it was made of.",
+    "task": "Return a Value with the sum. Its inputs are two pairs: (self, slope) and (other, slope). If one of them grows by a little, how much does the sum grow? `other` may be a plain number, so use value(other).",
+    "example": ">>> a, b = Value(2), Value(5)\n>>> a + b\nValue(7)\n>>> (a + b).inputs\n((Value(2), 1.0), (Value(5), 1.0))",
+    "predict": "What is the slope of a + a for a?",
+    "hints": [
+      "Value(number, inputs) makes a new one. The number is in .data.",
+      "The slope of a sum is the same everywhere. It does not depend on a or b."
+    ]
+  },
+  {
+    "id": 4,
+    "file": "value.py",
+    "title": "A product",
+    "target": "Value.__mul__",
+    "optional": false,
+    "tags": [
+      "value"
+    ],
+    "context": "In 2 * 5, let the 2 grow by a little. The product grows by 5 times as much.",
+    "task": "Return a Value with the product, and with the pairs for self and other. Each slope is a plain number, not a Value.",
+    "example": ">>> (Value(2) * Value(5)).inputs\n((Value(2), 5.0), (Value(5), 2.0))",
+    "predict": "If one factor is 0, what does the other one learn from this product?",
+    "hints": [
+      "Look at the context again: the slope for the 2 is the 5.",
+      "other may be a plain number here as well."
+    ]
+  },
+  {
+    "id": 5,
+    "file": "value.py",
+    "title": "A power",
+    "target": "Value.__pow__",
+    "optional": false,
+    "tags": [
+      "value"
+    ],
+    "context": "With a power you get squares, and also division: 1 / x is x ** -1. The slope is a rule that you may know from school.",
+    "task": "Return self ** n as a Value. n is a plain number, so there is only one input. The slope is n * x ** (n - 1), where x is the number in self.",
+    "example": ">>> (Value(3) ** 2).inputs\n((Value(3), 6.0),)\n>>> Value(1) / Value(4)          # uses your power and product\nValue(0.25)",
+    "predict": "What is the slope of 1 / x at x = 2?",
+    "hints": [
+      "The inputs are a list with one pair.",
+      "Check it with slope(lambda x: x ** 2, 3)."
+    ],
+    "out_of_scope": [
+      "0 ** 0 is 1 in Python, but its slope asks for 0 ** -1, and that stops. Nobody needs it here."
+    ]
+  },
+  {
+    "id": 6,
+    "file": "value.py",
+    "title": "A bend",
+    "target": "Value.tanh",
+    "optional": false,
+    "tags": [
+      "value"
+    ],
+    "context": "If a network had only sums and products with weights, ten layers could do no more than one. It needs something between them that is not a straight line.",
+    "task": "Return tanh of the number as a Value. The slope is 1 - result * result. The function tanh from math is imported.",
+    "example": ">>> Value(0).tanh().inputs\n((Value(0), 1.0),)\n>>> round(Value(2).tanh().data, 4)\n0.964",
+    "predict": "What is the slope at 10? What does it mean for a weight that comes before it?",
+    "hints": [
+      "Calculate the result once, and use it twice.",
+      "Inside this method, tanh(...) is still the one from math."
+    ]
+  },
+  {
+    "id": 7,
+    "file": "value.py",
+    "title": "Who comes first?",
+    "target": "order",
+    "optional": false,
+    "tags": [
+      "value"
+    ],
+    "context": "You will walk back from the result to the beginning. A number that was used twice must wait until both parts have arrived. So you need the right order.",
+    "task": "Return a list of all Values that `end` was made of, with `end` itself as the last. Each one comes once, and after all its inputs. A chain can have 30000 steps, too deep for a function that calls itself.",
+    "example": ">>> a = Value(2); b = a * a; c = b + a\n>>> order(c)\n[Value(2), Value(4), Value(6)]",
+    "predict": "In c = b + a, what would go wrong if the walk came to `a` before `b`?",
+    "hints": [
+      "Two Values with the same number are not the same Value. So remember id(node), not the number.",
+      "Use a list as a stack, and put each node on it twice: first to look at its inputs, and again behind them, to add it when they are done."
+    ]
+  },
+  {
+    "id": 8,
+    "file": "value.py",
+    "title": "Walk back",
+    "target": "backward",
+    "optional": false,
+    "tags": [
+      "value"
+    ],
+    "context": "Now everything comes together. If x moves y by 2, and y moves the end by 5, then x moves the end by 10. Slopes along a way are multiplied, and different ways are added.",
+    "task": "Set grad to 0 for all nodes in order(end), and to 1 for `end`. Then go from the end to the beginning. Each node adds slope * its own grad to the grad of each input.",
+    "example": ">>> a = Value(3); b = a * a + a\n>>> backward(b)\n>>> a.grad\n7.0",
+    "predict": "How many walks do you need for a million weights?",
+    "hints": [
+      "reversed(...) goes through a list from its end.",
+      "If you write = in place of +=, a number that was used twice loses one part."
+    ],
+    "out_of_scope": [
+      "In PyTorch the grads of two walks add up until you clear them. Here each walk begins with 0."
+    ]
+  },
+  {
+    "id": 9,
+    "file": "value.py",
+    "title": "Trust, but check",
+    "target": "largest_gap",
+    "optional": false,
+    "tags": [
+      "value"
+    ],
+    "context": "A wrong slope does not crash. The network just learns badly, and you look for weeks. But you have a second way to get slopes, and it is hard to get wrong.",
+    "task": "`f` takes a list of Values and returns a Value. Get its slopes at `xs` with backward and with slopes(). Return the largest difference between two that belong together, without its sign.",
+    "example": ">>> largest_gap(lambda v: v[0] * v[1].tanh(), [2.0, 0.5]) < 1e-8\nTrue",
+    "predict": "If trying is so safe, why do we not always use it?",
+    "hints": [
+      "slopes needs a function that takes plain numbers and returns one. Wrap f.",
+      "abs(...) removes the sign."
+    ]
+  },
+  {
+    "id": 10,
+    "file": "net.py",
+    "title": "One neuron",
+    "target": "neuron",
+    "optional": false,
+    "tags": [
+      "net"
+    ],
+    "context": "A neuron is a small calculation. It weighs its inputs, adds them, and bends the sum. The weights are what it learns.",
+    "task": "Multiply each x by its weight and add everything. There is one weight more than there are inputs: add the last one as it is. Return tanh of the sum.",
+    "example": ">>> neuron([Value(2), Value(-1), Value(0.5)], [1.0, 2.0])      # tanh(2 - 2 + 0.5)\nValue(0.462117)",
+    "predict": "All inputs are 0. What does the neuron answer, with and without the last weight?",
+    "hints": [
+      "zip stops when the shorter list ends.",
+      "Begin the sum with the last weight."
+    ]
+  },
+  {
+    "id": 11,
+    "file": "net.py",
+    "title": "Layer after layer",
+    "target": "network",
+    "optional": false,
+    "tags": [
+      "net"
+    ],
+    "context": "One neuron can only draw a straight border. A few side by side, and one behind them that mixes their answers, can draw a circle.",
+    "task": "`layers` is a list of layers, a layer is a list of neurons, and a neuron is its list of weights. All neurons of the first layer get `xs`. Their answers are the inputs of the next layer. Return the answers of the last one, as a list.",
+    "example": ">>> up, down = [Value(1), Value(0)], [Value(-1), Value(0)]\n>>> network([[up, down]], [0.5])\n[Value(0.462117), Value(-0.462117)]",
+    "predict": "A layer has 6 neurons and gets 2 inputs. How many weights does it have?",
+    "hints": [
+      "The answers of one layer have the same role as xs.",
+      "Each layer is one new list, made with neuron."
+    ]
+  },
+  {
+    "id": 12,
+    "file": "net.py",
+    "title": "How wrong?",
+    "target": "error",
+    "optional": false,
+    "tags": [
+      "net"
+    ],
+    "context": "To learn, the network needs one number that says how bad it is. Then every weight can ask: does it get better if I grow?",
+    "task": "`points` is a list of (xs, wanted). The network gives one answer for each xs. Return the average of (answer - wanted) ** 2, as a Value.",
+    "example": ">>> net = [[[Value(1), Value(0)]]]\n>>> error(net, [([0.0], 1.0), ([0.0], 3.0)])       # it answers 0 to both\nValue(5)",
+    "predict": "Why square the difference, and not just add the differences up?",
+    "hints": [
+      "network returns a list, also if there is only one answer.",
+      "sum(...) works with Values, because 0 + Value does."
+    ]
+  },
+  {
+    "id": 13,
+    "file": "net.py",
+    "title": "Learn once",
+    "target": "step",
+    "optional": false,
+    "tags": [
+      "net"
+    ],
+    "context": "Every weight now knows its slope: if I grow, the error grows by so much. So it moves the other way. That is all learning is here.",
+    "task": "Get the error, and walk back from it. Then change the data of each weight: subtract rate * its grad. Return the error from before, as a plain number. After this stage, `python3 run.py` draws what the network has learned.",
+    "example": ">>> net = [[[Value(1), Value(0)]]]\n>>> step(net, [([1.0], 1.0)], 0.1) > step(net, [([1.0], 1.0)], 0.1)\nTrue",
+    "predict": "What happens if the rate is very large?",
+    "hints": [
+      "Three loops: layers, neurons, weights.",
+      "Change weight.data. A new Value in its place would be unknown to the list."
+    ]
+  },
+  {
+    "id": 14,
+    "file": "tensor.py",
+    "title": "The way back from stretching",
+    "target": "shrink",
+    "optional": false,
+    "tags": [
+      "tensor"
+    ],
+    "context": "One Python object for each number is slow. From now on one object holds a whole array. NumPy can add a row to a matrix: it uses the row again and again. On the way back, all these uses must be added up.",
+    "task": "`grad` has the shape of the result, and `shape` is that of an input that NumPy stretched. First sum over axis 0 while grad has too many axes. Then, where `shape` has a 1, sum over that axis and keep it.",
+    "example": ">>> shrink(np.ones((3, 2)), (2,))\narray([3., 3.])\n>>> shrink(np.ones((3, 2)), (3, 1))\narray([[2.],\n       [2.],\n       [2.]])",
+    "predict": "You add one number to a matrix of 3 x 2. How much does the total of the result grow if this one number grows by 1?",
+    "hints": [
+      "grad.ndim is the number of axes.",
+      "grad.sum(axis, keepdims=True) keeps the axis with size 1."
+    ]
+  },
+  {
+    "id": 15,
+    "file": "tensor.py",
+    "title": "Add arrays",
+    "target": "Tensor.__add__",
+    "optional": false,
+    "tags": [
+      "tensor"
+    ],
+    "context": "Between two arrays there are too many slopes to write down. So a result remembers a function: give it the grad of the result, and it returns the grads of the inputs.",
+    "task": "Return Tensor(sum, inputs, back). `back` takes the grad of the result and returns a tuple with one grad for self and one for other. Each must have the shape of its input, so use shrink. `other` may be an array or a number.",
+    "example": ">>> a, b = Tensor(np.ones((3, 2))), Tensor([1, 2])\n>>> c = a + b\n>>> c.back(np.ones((3, 2)))[1]\narray([3., 3.])",
+    "predict": "If nothing was stretched, what does back return for an addition?",
+    "hints": [
+      "The slope of a sum is 1, so the grad goes on as it is.",
+      "`back` can be a lambda. It still knows self and other later."
+    ]
+  },
+  {
+    "id": 16,
+    "file": "tensor.py",
+    "title": "The same walk",
+    "target": "Tensor.backward",
+    "optional": false,
+    "tags": [
+      "tensor"
+    ],
+    "context": "The walk is the one that you know. Only the last part is different: in place of slope times grad, you ask the node.",
+    "task": "Set grad to an array of zeros for all nodes in order(self), and to ones for self. Then go backwards. If a node has a `back`, call it with the grad of the node, and add each part to the grad of the input it belongs to.",
+    "example": ">>> a = Tensor([1, 2])\n>>> b = Tensor([5]) + a + a\n>>> b.backward()\n>>> a.grad\narray([2., 2.])",
+    "predict": "`back` may return one array for two inputs. You store it as the grad of both, and later use += on one of them. What happens to the other?",
+    "hints": [
+      "zip puts the inputs and the parts together.",
+      "other.grad = other.grad + part makes a new array. += changes the old one, and somebody else may be using it."
+    ],
+    "out_of_scope": [
+      "Usually you start from one number, the loss. If self has more, this gives the slopes of their sum."
+    ]
+  },
+  {
+    "id": 17,
+    "file": "tensor.py",
+    "title": "Multiply arrays",
+    "target": "Tensor.__mul__",
+    "optional": false,
+    "tags": [
+      "tensor"
+    ],
+    "context": "Number by number, not yet the matrix product. The rule is the one from Value: the slope for one is the other one.",
+    "task": "Return the product as a Tensor. `back` returns grad * other for self, and grad * self for other, each with the right shape.",
+    "example": ">>> a, b = Tensor([[1, 2], [3, 4]]), Tensor([10, 20])\n>>> (a * b).back(np.ones((2, 2)))[1]\narray([4., 6.])",
+    "predict": "Why must you shrink after the multiplication and not before?",
+    "hints": [
+      "other may be a number or an array again.",
+      "Use .data inside back. Otherwise the way back would be recorded too."
+    ]
+  },
+  {
+    "id": 18,
+    "file": "tensor.py",
+    "title": "A power, for each number",
+    "target": "Tensor.__pow__",
+    "optional": false,
+    "tags": [
+      "tensor"
+    ],
+    "context": "Division, roots and squares of whole arrays: one rule for all.",
+    "task": "Return self ** n, where n is a plain number. `back` returns a tuple with one part: grad times the slope n * x ** (n - 1).",
+    "example": ">>> x = Tensor([1, 2, 3])\n>>> (x ** 2).back(np.ones(3))\n(array([2., 4., 6.]),)",
+    "predict": "The square root is x ** 0.5. What is its slope at 0?",
+    "hints": [
+      "A tuple with one part needs a comma.",
+      "The shape stays the same here, so there is nothing to shrink."
+    ]
+  },
+  {
+    "id": 19,
+    "file": "tensor.py",
+    "title": "e to the power",
+    "target": "Tensor.exp",
+    "optional": false,
+    "tags": [
+      "tensor"
+    ],
+    "context": "A GPT turns scores into chances with e ** x. This function is its own slope.",
+    "task": "Return e ** x for each number. The slope is the result itself. np.exp calculates it.",
+    "example": ">>> x = Tensor([0.0])\n>>> x.exp().back(np.array([5.0]))\n(array([5.]),)",
+    "predict": "Where else did a slope use the result instead of the input?",
+    "hints": [
+      "Calculate the result once and use it twice.",
+      "back multiplies grad by the result."
+    ]
+  },
+  {
+    "id": 20,
+    "file": "tensor.py",
+    "title": "The simplest bend",
+    "target": "Tensor.relu",
+    "optional": false,
+    "tags": [
+      "tensor"
+    ],
+    "context": "tanh is flat for large numbers, and then nothing comes back. So many networks use something simpler: negative numbers become 0.",
+    "task": "Return the array with 0 in place of each negative number. grad goes on where the number was above 0. Elsewhere, and also at exactly 0, it is 0.",
+    "example": ">>> x = Tensor([-2, 0, 3])\n>>> x.relu().data\narray([0., 0., 3.])\n>>> x.relu().back(np.array([7., 7., 7.]))\n(array([0., 0., 7.]),)",
+    "predict": "A neuron gives 0 for all your data. How much does it learn?",
+    "hints": [
+      "np.maximum compares each number with 0.",
+      "grad * (self.data > 0): True counts as 1."
+    ],
+    "out_of_scope": [
+      "At 0 there are two slopes, one for each side. 0 is a choice, and PyTorch makes the same one."
+    ]
+  },
+  {
+    "id": 21,
+    "file": "tensor.py",
+    "title": "Add up",
+    "target": "Tensor.sum",
+    "optional": false,
+    "tags": [
+      "tensor"
+    ],
+    "context": "The loss is one number, but a model gives thousands. A sum brings them together. On the way back, each of them gets the same grad.",
+    "task": "Return the sum of all numbers, or with `axis` the sums along this axis. In that case keep the axis, with size 1. `back` stretches the grad to the shape of self.",
+    "example": ">>> x = Tensor([[1, 2], [3, 4]])\n>>> x.sum(1).data\narray([[3.],\n       [7.]])\n>>> x.sum().back(np.array(1.0))[0].shape\n(2, 2)",
+    "predict": "Stretching and summing: which earlier stage did the same in the other direction?",
+    "hints": [
+      "NumPy has keepdims for keeping the axis. Without `axis`, the result has the shape ().",
+      "np.broadcast_to(array, shape) stretches."
+    ]
+  },
+  {
+    "id": 22,
+    "file": "tensor.py",
+    "title": "The matrix product",
+    "target": "Tensor.__matmul__",
+    "optional": false,
+    "tags": [
+      "tensor"
+    ],
+    "context": "This is where a GPT spends almost all its time. The rule for the way back looks like a trick, but the shapes help you to find it.",
+    "task": "Return self @ other. The grad for self is grad @ (other, turned), and the grad for other is (self, turned) @ grad. Turned means: the last two axes are exchanged. Both have at least 2 axes. There can be more in front, and NumPy may stretch them, so shrink both. `other` may be an array.",
+    "example": ">>> a, b = Tensor(np.ones((2, 3))), Tensor(np.ones((3, 4)))\n>>> [g.shape for g in (a @ b).back(np.ones((2, 4)))]\n[(2, 3), (3, 4)]",
+    "predict": "self is 2 x 3, other is 3 x 4. What shape has grad, and which products give 2 x 3?",
+    "hints": [
+      "np.swapaxes(array, -1, -2) exchanges the last two axes. .T would turn all of them.",
+      "The order matters: grad comes first for self, and last for other."
+    ]
+  },
+  {
+    "id": 23,
+    "file": "tensor.py",
+    "title": "Another shape",
+    "target": "Tensor.reshape",
+    "optional": false,
+    "tags": [
+      "tensor"
+    ],
+    "context": "The numbers stay in their order, only the borders move. A GPT does it to compare all places of all rows at once.",
+    "task": "Return the same numbers in the new shape. `back` gives grad the old shape again.",
+    "example": ">>> x = Tensor(np.arange(6)).reshape(2, 3)\n>>> x.back(np.ones((2, 3)))[0].shape\n(6,)",
+    "predict": "Why is there nothing to multiply?",
+    "hints": [
+      "The new shape arrives as a tuple.",
+      "self.shape is still the old one."
+    ]
+  },
+  {
+    "id": 24,
+    "file": "tensor.py",
+    "title": "Turn the axes",
+    "target": "Tensor.transpose",
+    "optional": false,
+    "tags": [
+      "tensor"
+    ],
+    "context": "Attention compares every place with every other one. For that, one matrix has to be turned. Going back means turning it back.",
+    "task": "Return the array with its axes in the order `axes`. `back` puts them into the old order. np.argsort(axes) gives the order that undoes `axes`, if they are counted from 0.",
+    "example": ">>> x = Tensor(np.ones((2, 3, 4)))\n>>> y = x.transpose(1, 2, 0)\n>>> y.shape, y.back(np.ones((3, 4, 2)))[0].shape\n((3, 4, 2), (2, 3, 4))",
+    "predict": "For which orders would `axes` itself also undo it?",
+    "hints": [
+      "NumPy arrays have transpose as well.",
+      "Try it: turn an array with (1, 2, 0), and again with (1, 2, 0). Is it the old one?"
+    ]
+  },
+  {
+    "id": 25,
+    "file": "tensor.py",
+    "title": "Look something up",
+    "target": "Tensor.__getitem__",
+    "optional": false,
+    "tags": [
+      "tensor"
+    ],
+    "context": "A GPT has a table with one row for each character, and takes the rows of those in the text. If a character is there twice, its row was used twice.",
+    "task": "Return self.data[index] as a Tensor. `back` makes zeros with the shape of self and adds each part of grad where it came from. np.add.at(array, index, grad) does this, also if a place appears twice.",
+    "example": ">>> table = Tensor([[1, 2], [3, 4], [5, 6]])\n>>> table[[0, 0, 2]].back(np.ones((3, 2)))[0]\narray([[2., 2.],\n       [0., 0.],\n       [1., 1.]])",
+    "predict": "zeros[index] += grad looks the same. What would it give in the example?",
+    "hints": [
+      "index can be a number, a slice, a list or a tuple. NumPy knows them all.",
+      "back has several lines, so write it with def inside the method."
+    ]
+  },
+  {
+    "id": 26,
+    "file": "tensor.py",
+    "title": "Check again",
+    "target": "worst_gap",
+    "optional": false,
+    "tags": [
+      "tensor"
+    ],
+    "context": "You have written ten ways back. One minus too few, and the GPT learns badly without telling you. So check them like before.",
+    "task": "`f` takes a list of Tensors and returns one with a single number. Get the grads for `arrays` with backward. Then find each slope by moving one number by `step` to both sides. Return the largest difference, or nan if there is a nan. Do not change `arrays`.",
+    "example": ">>> bool(worst_gap(lambda t: (t[0] * t[0]).sum(), [np.array([1.0, 2.0])]) < 1e-8)\nTrue",
+    "predict": "You write abs in place of relu, with the correct way back for abs. Does worst_gap find the mistake?",
+    "hints": [
+      "np.ndindex(shape) gives all places of an array, as tuples.",
+      "Tensor(array) may share its numbers with `array`. np.array(array, dtype=float) makes a copy."
+    ],
+    "out_of_scope": [
+      "max(1.0, nan) is 1.0, so a nan would go unnoticed. np.maximum(1.0, nan) is nan."
+    ]
+  },
+  {
+    "id": 27,
+    "file": "layers.py",
+    "title": "Scores become chances",
+    "target": "log_softmax",
+    "optional": false,
+    "tags": [
+      "layers"
+    ],
+    "context": "A GPT gives each character a score. e ** score, divided by the sum of all of them, is its chance. The loss needs the logarithm of that. e ** 1000 is too large for a normal number, so do both in one operation.",
+    "task": "For each row along the last axis, return the logarithm of the chances: x - log(sum of e ** x). First subtract the largest x of the row: the result is the same. The grad is grad - chances * (sum of grad along the last axis).",
+    "example": ">>> log_softmax(Tensor([[0.0, 0.0]])).data.round(4)\narray([[-0.6931, -0.6931]])\n>>> log_softmax(Tensor([[1000.0, 0.0]])).data\narray([[    0., -1000.]])",
+    "predict": "Why does the result stay the same if you subtract the same number from all scores?",
+    "hints": [
+      "keepdims=True keeps the shapes together, for max and for sum.",
+      "The chances are np.exp(result)."
+    ]
+  },
+  {
+    "id": 28,
+    "file": "layers.py",
+    "title": "Nobody looks ahead",
+    "target": "fill",
+    "optional": false,
+    "tags": [
+      "layers"
+    ],
+    "context": "A GPT learns to guess the next character. It must not see it while it learns. So the scores of later places are replaced by a number far below 0, and their chances become 0.",
+    "task": "Return x with `number` wherever `mask` is True. The mask may have fewer axes than x, and then NumPy stretches it. What was replaced has no influence on the result, so its grad is 0.",
+    "example": ">>> y = fill(Tensor([1, 2, 3]), np.array([False, True, False]), -9)\n>>> y.data\narray([ 1., -9.,  3.])\n>>> y.back(np.ones(3))\n(array([1., 0., 1.]),)",
+    "predict": "What would the loss look like if the GPT could see the next character?",
+    "hints": [
+      "np.where(mask, a, b) takes a where mask is True, else b.",
+      "You can use the same function for the way back."
+    ]
+  },
+  {
+    "id": 29,
+    "file": "layers.py",
+    "title": "The loss of a GPT",
+    "target": "surprise",
+    "optional": false,
+    "tags": [
+      "layers"
+    ],
+    "context": "The model said: the next character is a 3, with chance 0.9. It was a 3, so there is little surprise. With chance 0.01 there would be a lot.",
+    "task": "`scores` has one row for each guess, and targets[i] is the right choice in row i. Return the average of -log(chance of the right choice), as a Tensor with the shape ().",
+    "example": ">>> surprise(Tensor([[0.0, 0.0], [0.0, 0.0]]), [0, 1]).data.round(4)      # log(2)\nnp.float64(0.6931)",
+    "predict": "A model knows nothing and has 11 characters to choose from. What is its loss?",
+    "hints": [
+      "You need one number from each row. np.arange(n) counts the rows.",
+      "x[rows, columns] takes pairs: (0, columns[0]), (1, columns[1]) and so on."
+    ]
+  },
+  {
+    "id": 30,
+    "file": "layers.py",
+    "title": "Cut the thread",
+    "target": "detach",
+    "optional": false,
+    "tags": [
+      "layers"
+    ],
+    "context": "Sometimes you want a number without its history: for example, an answer that you only want to show. While somebody remembers how it was made, all arrays before it stay in memory.",
+    "task": "Return a new Tensor with the same data, without inputs and without `back`.",
+    "example": ">>> x = Tensor([1, 2])\n>>> y = detach(x * 2)\n>>> y.data, y.inputs\n(array([2., 4.]), ())",
+    "predict": "You detach a Tensor in the middle of a network. Which weights stop learning?",
+    "hints": [
+      "What does Tensor(...) do if you give it only data?",
+      "The data does not have to be copied."
+    ]
+  },
+  {
+    "id": 31,
+    "file": "layers.py",
+    "title": "What is waiting?",
+    "target": "memory",
+    "optional": false,
+    "tags": [
+      "layers"
+    ],
+    "context": "Until the walk back, every result has to stay in memory. For a large model this is often more than the weights, and it decides what fits on a GPU.",
+    "task": "Return how many numbers all results in order(end) hold together. A result is a node with inputs. Data and weights have none, and do not count.",
+    "example": ">>> x = Tensor(np.ones((2, 3)))\n>>> memory((x * 2).sum())           # 6 numbers and 1\n7",
+    "predict": "Your model gets twice as many rows at once. What happens to this number, and what to the weights?",
+    "hints": [
+      "An array has .size.",
+      "sum(... for ... in ... if ...) is enough."
+    ],
+    "out_of_scope": [
+      "Some results are not really needed for the way back, those of a sum for example. A real engine throws them away."
+    ]
+  },
+  {
+    "id": 32,
+    "file": "layers.py",
+    "title": "Forget, and do it again",
+    "target": "checkpoint",
+    "optional": false,
+    "tags": [
+      "layers"
+    ],
+    "context": "You can save this memory. Keep only what goes into a layer, and forget what happened inside. When the walk comes back to it, calculate the layer again. It costs time, and large models are trained like this.",
+    "task": "Calculate f(*inputs) with detached inputs, and return a Tensor with its data, `inputs` and a `back`. There, make new detached copies, calculate f again, and start backward from the sum of its result * grad. Return the grads of the copies.",
+    "example": ">>> x = Tensor([1.0, 2.0])\n>>> y = checkpoint(lambda t: (t * t).exp() * t, x)\n>>> y.inputs == (x,), memory(y)\n(True, 2)",
+    "predict": "The model has 10 layers, and each becomes a checkpoint. How often is each layer calculated in one step?",
+    "hints": [
+      "back(grad) has to return a list, in the order of the inputs.",
+      "Why result * grad? The sum of it has exactly the slopes that you need: those of f, times grad."
+    ],
+    "out_of_scope": [
+      "f may use only its inputs. The grads of any other Tensor would be wrong, and nobody tells you."
+    ]
+  }
+]

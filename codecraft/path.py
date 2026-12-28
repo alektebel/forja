@@ -54,20 +54,16 @@ PHASES = [
                 "one-behaviour stages; the diagnosis rules are one stage each."},
         {"id": "A8", "title": "Autograd From Scratch",
          "course": "autograd-from-scratch", "kind": "ready", "prereq": ["A2"],
-         "why": "Built: the engine every training course in this repository "
-                "assumes — reverse-mode automatic differentiation over exact "
-                "rationals, on a provided forward algebra (`exact.py`) so the "
-                "gradients are yours: the graph and its topological order, the "
-                "local derivatives, broadcasting and the reduction of a broadcast "
-                "gradient, accumulation, the seed of a non-scalar output, detach, "
-                "the kink at a tie, the exact finite-difference oracle, and one "
-                "training step. Ten checks and 504 planted mutations, no float "
-                "anywhere — every gradient is an equal pair and the last stage "
-                "reproduces a reference gradient exactly."},
+         "why": "The engine that every training course assumes, in 32 "
+                "one-function stages: slopes by trying, then numbers that "
+                "remember how they were made, one walk back for all slopes, "
+                "a network that learns a circle, the same for NumPy arrays, "
+                "and a small GPT that sorts digits it never saw. Trying "
+                "checks every slope, so a wrong one cannot hide."},
         {"id": "A9", "title": "Deep Learning From Scratch",
          "course": None, "kind": "author", "prereq": ["A8"],
          "why": "The two architecture families CS231n and CS224d teach, as "
-                "arithmetic a check can catch over A8's exact engine: the "
+                "arithmetic a check can catch over A8's engine: the "
                 "convolution and its transpose (the backward pass of a conv "
                 "is the same op with the roles of input and filter swapped "
                 "\u2014 the identity the mutation battery tests), pooling and "
@@ -850,7 +846,7 @@ PHASES = [
                 "version of exactly this."},
         {"id": "K4", "title": "Fine-Tuning", "course": None,
          "kind": "author", "prereq": ["A8", "C1"],
-         "why": "LoRA and preference tuning over A8's exact engine: the "
+         "why": "LoRA and preference tuning over A8's engine: the "
                 "low-rank update and why it trains, a 5K-example budget that "
                 "refuses a plan it cannot pay for, DPO preference pairs built "
                 "from recorded failures, and the decision itself — fine-tune, "
@@ -1121,7 +1117,7 @@ PHASES = [
                 "answer key is checkable, then Monte-Carlo returns and their "
                 "first-visit variance, TD(0) and the bootstrapping that makes "
                 "it biased, SARSA against Q-learning and what off-policy "
-                "costs, a function approximator over A8's exact autograd "
+                "costs, a function approximator over A8's autograd "
                 "engine for the state the table cannot hold, and a report "
                 "whose every number (returns, regret, the policy's own "
                 "actions) the world can recompute. Source: RL-from-zero and "

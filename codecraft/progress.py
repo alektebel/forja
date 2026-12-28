@@ -36,6 +36,7 @@ BASELINE = {
     "deploy-and-debug": 34,
     "compiler-and-vgpu": 56,
     "blockchain-from-scratch": 52,
+    "autograd-from-scratch": 32,
 }
 
 # Suffix -> (primary marker that cannot lie, fallback comment marker). The

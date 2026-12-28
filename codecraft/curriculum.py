@@ -349,6 +349,14 @@ COURSE_INFO = {
         "level": "advanced",
         "order": 7,
     },
+    "autograd-from-scratch": {
+        "title": "Autograd From Scratch",
+        "blurb": "Your own engine for slopes: numbers that remember how they were "
+                 "made, one walk back for all of them, the same for whole arrays, "
+                 "and at the end a small GPT that learns to sort.",
+        "level": "intermediate",
+        "order": 9,
+    },
     "blockchain-from-scratch": {
         "title": "Blockchain From Scratch",
         "blurb": "A small Bitcoin that grows until five computers agree on who has "
