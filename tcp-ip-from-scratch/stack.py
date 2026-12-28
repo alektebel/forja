@@ -37,20 +37,20 @@ class Stack(Host):
 
     def refuse(self, packet, segment):
         """Nobody waits for this segment. Tell the sender, in a way that they will believe."""
-        # TODO: stage 48: Nobody is here
+        # TODO: stage 49: Nobody is here
         raise NotImplementedError("Stack.refuse")
 
     def on_tcp(self, packet):
         """Find the connection for this segment. A SYN for a server makes a new one. For all others: refuse."""
-        # TODO: stage 49: For which connection?
+        # TODO: stage 50: For which connection?
         raise NotImplementedError("Stack.on_tcp")
 
     def connect(self, ip, port, app=None):
         """Open a connection from a port that is free for this, and return it."""
-        # TODO: stage 50: Call somebody
+        # TODO: stage 51: Call somebody
         raise NotImplementedError("Stack.connect")
 
     def tick(self):
         """Called often: look at the alarm of each connection, and forget those that are over."""
-        # TODO: stage 51: Time passes
+        # TODO: stage 52: Time passes
         raise NotImplementedError("Stack.tick")

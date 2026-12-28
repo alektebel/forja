@@ -12,7 +12,7 @@ If to_ip is not card.ip, do nothing. Otherwise remember the sender in self.macs.
 
 ## Not in this stage
 
-- Real computers forget a mac after some minutes, because cards get replaced. Here the next message of a new card corrects it.
+- Real computers forget a mac after some minutes, because cards get replaced. Here a message from the new card to us corrects it.
 
 ## Example
 

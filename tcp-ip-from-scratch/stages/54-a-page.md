@@ -1,4 +1,4 @@
-# Stage 53: A page
+# Stage 54: A page
 
 **Edit:** `web.py` → `answer`
 
@@ -24,7 +24,7 @@ b'HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nHello\n'
 ## Check
 
 ```bash
-forja test tcp-ip-from-scratch --stage 53
+forja test tcp-ip-from-scratch --stage 54
 ```
 
 You finished the course.

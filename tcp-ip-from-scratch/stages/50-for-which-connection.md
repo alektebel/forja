@@ -1,10 +1,10 @@
-# Stage 49: For which connection?
+# Stage 50: For which connection?
 
 **Edit:** `stack.py` → `Stack.on_tcp`
 
 ## Context
 
-A server has one port and a thousand visitors. What tells their segments apart? Our port, their ip and their port, all three together. That is the key in self.connections.
+A server has one port and a thousand visitors. What tells their segments apart? Our port, their ip and their port, all three together. (With several ips of our own, ours would count too.) That is the key in self.connections.
 
 ## Your task
 
@@ -34,7 +34,7 @@ SYN-RECEIVED
 ## Check
 
 ```bash
-forja test tcp-ip-from-scratch --stage 49
+forja test tcp-ip-from-scratch --stage 50
 ```
 
-Next: `forja stage tcp-ip-from-scratch 50`
+Next: `forja stage tcp-ip-from-scratch 51`

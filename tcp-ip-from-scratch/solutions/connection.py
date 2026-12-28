@@ -62,8 +62,9 @@ class Connection:
 
     # Given: what a program uses. Also read(), below.
     def write(self, data):
-        self.todo += data
-        self.push()
+        if not self.closing and not self.dead:
+            self.todo += data
+            self.push()
 
     def close(self):
         self.closing = True
@@ -73,11 +74,19 @@ class Connection:
         """Given: a segment has arrived. This calls everything that you write."""
         if segment.flags & RST:
             return later(self.on_reset, segment)
-        self.tries, self.heard, before = 0, self.clock(), self.next
+        if self.wanted is None and segment.flags & ACK and segment.ack != self.next:
+            # It answers something that we never said. It belongs to an old connection, so tell them.
+            return self.transmit(Segment(self.from_port, self.to_port, segment.ack, 0, RST, 0))
+        # Data, SYN and FIN need an answer. An old number too: that is how others ask if we are still here.
+        answer = size(segment) or self.wanted is not None and ahead(segment.seq, self.wanted) < 0
         if segment.flags & SYN:
             self.on_syn(segment)
-        if self.wanted is None:
+            segment = segment._replace(seq=(segment.seq + 1) % 2 ** 32)     # the data comes after the SYN
+        elif self.wanted is None or not segment.flags & ACK:
             return
+        self.tries, self.heard, before = 0, self.clock(), self.next
+        if segment.flags & ACK and ahead(segment.ack, self.next) > 0:
+            return self.emit()                          # they confirm what we never sent
         first = self.flight[0] if self.flight else None
         confirmed = self.on_ack(segment) if segment.flags & ACK else 0
         if confirmed:
@@ -91,7 +100,7 @@ class Connection:
         later(self.on_fin, segment)
         later(self.push)
         later(self.finish)
-        if size(segment) and self.next == before:       # nothing went out that has the ACK with it
+        if answer and self.next == before:       # nothing went out that has the ACK with it
             self.emit()
 
     @property
@@ -225,8 +234,12 @@ class Connection:
         flags = first.segment.flags | (ACK if self.wanted is not None else 0)
         self.transmit(first.segment._replace(ack=self.wanted or 0, flags=flags, window=self.free()))
 
+    def wait_longer(self):
+        """No answer came, so the next one may take longer too: twice as long, but not more than a minute."""
+        self.timeout = min(60.0, self.timeout * 2)
+
     def on_time(self):
-        """Called often. If the alarm is over, repeat, and wait twice as long next time, but not more than a minute."""
+        """Called often. If the alarm is over, repeat the oldest segment, or ask for room. After too many tries, give up."""
         if self.dead or self.clock() < self.alarm:
             return
         if self.flight:
@@ -236,9 +249,10 @@ class Connection:
                 return
             later(self.slower, True)
             self.resend()
+            self.wait_longer()
         else:
             later(self.probe)
-        self.alarm = self.clock() + min(60.0, self.timeout * 2 ** self.tries)
+        self.alarm = self.clock() + self.timeout
 
     def measure(self, seconds):
         """One answer took so long. Set the timeout to the usual time, and four times how much it varies."""
@@ -266,6 +280,7 @@ class Connection:
 
     def slower(self, silence):
         """Something was lost. Half of what was on its way is enough. After silence, begin again with one MSS."""
+        self.hole = self.next
         self.enough = max(ahead(self.next, self.oldest) / 2, 2 * MSS)
         self.speed = MSS if silence else self.enough
 
@@ -275,7 +290,6 @@ class Connection:
             return
         self.repeats += 1
         if self.repeats == 3 and self.hole is None:
-            self.hole = self.next
             self.slower(False)
             self.resend()
 

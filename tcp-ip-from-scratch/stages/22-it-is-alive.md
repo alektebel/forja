@@ -4,7 +4,7 @@
 
 ## Context
 
-The last piece of this file: bytes arrive at a card. Now all the others get something to do, and `python3 run.py` lets computers ping each other through two routers.
+The last function that you write in this file: bytes arrive at a card. Now all the others get something to do, and `python3 run.py` lets computers ping each other through two routers.
 
 ## Your task
 
@@ -16,7 +16,9 @@ Read the frame. Ignore it if it is not for card.mac or EVERYBODY. If its kind is
 >>> world = World(); wire = Wire(world)
 >>> one = Host(world, [Card(wire, "02:00:00:00:00:01", "10.0.1.1", "10.0.1.0/24")])
 >>> two = Host(world, [Card(wire, "02:00:00:00:00:02", "10.0.1.2", "10.0.1.0/24")])
->>> one.send("10.0.1.2", 1, write_ping(Ping(8, 7, 1, b"hi"))) and world.run(1) or one.pings
+>>> sent = one.send("10.0.1.2", 1, write_ping(Ping(8, 7, 1, b"hi")))
+>>> done = world.run(1)
+>>> one.pings
 [('10.0.1.2', Ping(kind=0, id=7, number=1, data=b'hi'))]
 ```
 

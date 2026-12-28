@@ -8,7 +8,7 @@ A program says: this data, to this address. It does not care which wire it is, o
 
 ## Your task
 
-Find the best route in self.routes. If there is none, return False. Otherwise make a Packet with the ip of the card of this route as sender. Hand it over to route.via, or to `to` itself if via is None. Return True.
+Find the best route in self.routes. If there is none, return False. Otherwise make a Packet with the ip of the card of this route as sender, and with this ttl. Hand it over to route.via, or to `to` itself if via is None. Return True.
 
 ## Example
 

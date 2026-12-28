@@ -1,4 +1,4 @@
-# Stage 46: Three times the same
+# Stage 47: Three times the same
 
 **Edit:** `connection.py` → `Connection.on_repeat`
 
@@ -8,7 +8,7 @@ Waiting for the alarm is slow. But there is a sign: each later segment that arri
 
 ## Your task
 
-Count only if segment.ack is self.oldest, its size is 0, and something is in flight. Add 1 to self.repeats. When it is exactly 3 and self.hole is None: set self.hole to self.next, call self.slower(False), and resend.
+Count only if segment.ack is self.oldest, its size is 0, and something is in flight. Add 1 to self.repeats. When it is exactly 3 and self.hole is None, call self.slower(False) and resend. (hole is not None during a repair.)
 
 ## Example
 
@@ -28,7 +28,7 @@ Count only if segment.ack is self.oldest, its size is 0, and something is in fli
 ## Check
 
 ```bash
-forja test tcp-ip-from-scratch --stage 46
+forja test tcp-ip-from-scratch --stage 47
 ```
 
-Next: `forja stage tcp-ip-from-scratch 47`
+Next: `forja stage tcp-ip-from-scratch 48`

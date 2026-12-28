@@ -23,8 +23,12 @@ def site(pages):
     """Given: a function for Stack.servers. It answers one request for each connection."""
     def app(connection):
         path = read_request(connection.received)
-        if path is not None and not connection.closing:
+        if connection.closing:
+            connection.read()                   # whatever else they send
+        elif path is not None:
             connection.read()
             connection.write(answer(pages, path))
             connection.close()
+        elif connection.ended or not connection.free():
+            connection.close()                  # they left, or this will never become a request
     return app

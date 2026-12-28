@@ -62,8 +62,9 @@ class Connection:
 
     # Given: what a program uses. Also read(), below.
     def write(self, data):
-        self.todo += data
-        self.push()
+        if not self.closing and not self.dead:
+            self.todo += data
+            self.push()
 
     def close(self):
         self.closing = True
@@ -73,11 +74,19 @@ class Connection:
         """Given: a segment has arrived. This calls everything that you write."""
         if segment.flags & RST:
             return later(self.on_reset, segment)
-        self.tries, self.heard, before = 0, self.clock(), self.next
+        if self.wanted is None and segment.flags & ACK and segment.ack != self.next:
+            # It answers something that we never said. It belongs to an old connection, so tell them.
+            return self.transmit(Segment(self.from_port, self.to_port, segment.ack, 0, RST, 0))
+        # Data, SYN and FIN need an answer. An old number too: that is how others ask if we are still here.
+        answer = size(segment) or self.wanted is not None and ahead(segment.seq, self.wanted) < 0
         if segment.flags & SYN:
             self.on_syn(segment)
-        if self.wanted is None:
+            segment = segment._replace(seq=(segment.seq + 1) % 2 ** 32)     # the data comes after the SYN
+        elif self.wanted is None or not segment.flags & ACK:
             return
+        self.tries, self.heard, before = 0, self.clock(), self.next
+        if segment.flags & ACK and ahead(segment.ack, self.next) > 0:
+            return self.emit()                          # they confirm what we never sent
         first = self.flight[0] if self.flight else None
         confirmed = self.on_ack(segment) if segment.flags & ACK else 0
         if confirmed:
@@ -91,7 +100,7 @@ class Connection:
         later(self.on_fin, segment)
         later(self.push)
         later(self.finish)
-        if size(segment) and self.next == before:       # nothing went out that has the ACK with it
+        if answer and self.next == before:       # nothing went out that has the ACK with it
             self.emit()
 
     @property
@@ -187,39 +196,44 @@ class Connection:
         # TODO: stage 40: Again
         raise NotImplementedError("Connection.resend")
 
-    def on_time(self):
-        """Called often. If the alarm is over, repeat, and wait twice as long next time, but not more than a minute."""
+    def wait_longer(self):
+        """No answer came, so the next one may take longer too: twice as long, but not more than a minute."""
         # TODO: stage 41: How long do you wait?
+        raise NotImplementedError("Connection.wait_longer")
+
+    def on_time(self):
+        """Called often. If the alarm is over, repeat the oldest segment, or ask for room. After too many tries, give up."""
+        # TODO: stage 42: The alarm rings
         raise NotImplementedError("Connection.on_time")
 
     def measure(self, seconds):
         """One answer took so long. Set the timeout to the usual time, and four times how much it varies."""
-        # TODO: stage 42: How long is usual?
+        # TODO: stage 43: How long is usual?
         raise NotImplementedError("Connection.measure")
 
     def probe(self):
         """They have no room, and their message that there is some may be lost. Send one byte to get an answer."""
-        # TODO: stage 43: Hello? Is there room now?
+        # TODO: stage 44: Hello? Is there room now?
         raise NotImplementedError("Connection.probe")
 
     # --- how fast ---
 
     def faster(self, confirmed):
         """All is well, so more may be on its way: twice as much each time, or carefully one MSS more."""
-        # TODO: stage 44: How fast is the network?
+        # TODO: stage 45: How fast is the network?
         raise NotImplementedError("Connection.faster")
 
     def slower(self, silence):
         """Something was lost. Half of what was on its way is enough. After silence, begin again with one MSS."""
-        # TODO: stage 45: Too fast
+        # TODO: stage 46: Too fast
         raise NotImplementedError("Connection.slower")
 
     def on_repeat(self, segment):
         """They confirm the same number again: a later segment came, and one is missing. After 3, do not wait."""
-        # TODO: stage 46: Three times the same
+        # TODO: stage 47: Three times the same
         raise NotImplementedError("Connection.on_repeat")
 
     def fill_hole(self):
         """After a repair: is everything confirmed that was on its way then? If not, repeat the next one, return True."""
-        # TODO: stage 47: And the next one?
+        # TODO: stage 48: And the next one?
         raise NotImplementedError("Connection.fill_hole")

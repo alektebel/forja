@@ -1,4 +1,4 @@
-# Stage 44: How fast is the network?
+# Stage 45: How fast is the network?
 
 **Edit:** `connection.py` → `Connection.faster`
 
@@ -8,7 +8,7 @@ They have room for a lot, but a slow line between you may not. Nobody tells you.
 
 ## Your task
 
-If self.speed is below self.enough, add `confirmed` to it, but at most MSS. Otherwise add MSS * MSS / self.speed: a small part, which makes about one MSS for each round.
+self.enough is the speed from which on we are careful. If self.speed is below it, add `confirmed` or MSS to speed, whichever is smaller. Otherwise add MSS * MSS / self.speed: a small part, which makes about one MSS for each round.
 
 ## Example
 
@@ -28,7 +28,7 @@ If self.speed is below self.enough, add `confirmed` to it, but at most MSS. Othe
 ## Check
 
 ```bash
-forja test tcp-ip-from-scratch --stage 44
+forja test tcp-ip-from-scratch --stage 45
 ```
 
-Next: `forja stage tcp-ip-from-scratch 45`
+Next: `forja stage tcp-ip-from-scratch 46`

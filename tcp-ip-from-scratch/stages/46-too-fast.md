@@ -1,4 +1,4 @@
-# Stage 45: Too fast
+# Stage 46: Too fast
 
 **Edit:** `connection.py` → `Connection.slower`
 
@@ -8,7 +8,7 @@ When a line is full, it throws segments away. So a loss means: too fast. In 1986
 
 ## Your task
 
-Set self.enough to half of what is on its way (from self.oldest to self.next), but at least 2 * MSS. If `silence` is true, no answer came at all: set self.speed to MSS. Otherwise set it to self.enough.
+All that is on its way may be lost, so set self.hole to self.next. Set self.enough to half of what is on its way (from self.oldest to self.next), but at least 2 * MSS. If `silence` is true, no answer came at all: set self.speed to MSS. Otherwise set it to self.enough.
 
 ## Example
 
@@ -28,7 +28,7 @@ Set self.enough to half of what is on its way (from self.oldest to self.next), b
 ## Check
 
 ```bash
-forja test tcp-ip-from-scratch --stage 45
+forja test tcp-ip-from-scratch --stage 46
 ```
 
-Next: `forja stage tcp-ip-from-scratch 46`
+Next: `forja stage tcp-ip-from-scratch 47`

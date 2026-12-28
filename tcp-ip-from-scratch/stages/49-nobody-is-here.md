@@ -1,4 +1,4 @@
-# Stage 48: Nobody is here
+# Stage 49: Nobody is here
 
 **Edit:** `stack.py` → `Stack.refuse`
 
@@ -28,7 +28,7 @@ If the segment is a RST itself, do nothing. If it has an ACK, answer with RST an
 ## Check
 
 ```bash
-forja test tcp-ip-from-scratch --stage 48
+forja test tcp-ip-from-scratch --stage 49
 ```
 
-Next: `forja stage tcp-ip-from-scratch 49`
+Next: `forja stage tcp-ip-from-scratch 50`

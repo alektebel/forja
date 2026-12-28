@@ -1,4 +1,4 @@
-# Stage 43: Hello? Is there room now?
+# Stage 44: Hello? Is there room now?
 
 **Edit:** `connection.py` → `Connection.probe`
 
@@ -28,7 +28,7 @@ b'ello'
 ## Check
 
 ```bash
-forja test tcp-ip-from-scratch --stage 43
+forja test tcp-ip-from-scratch --stage 44
 ```
 
-Next: `forja stage tcp-ip-from-scratch 44`
+Next: `forja stage tcp-ip-from-scratch 45`

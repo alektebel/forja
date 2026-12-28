@@ -1,4 +1,4 @@
-# Stage 42: How long is usual?
+# Stage 43: How long is usual?
 
 **Edit:** `connection.py` → `Connection.measure`
 
@@ -8,7 +8,7 @@ One second is too long for the next room, and too short for a bad line to the ot
 
 ## Your task
 
-The first time, self.usual is None: set it to `seconds`, and self.spread to half of it. Later, move spread a quarter of the way to the difference between seconds and usual. After that, move usual an eighth of the way to seconds. Set self.timeout to usual + 4 * spread, but at least 0.2.
+The first time, self.usual is None: set it to `seconds`, and self.spread to half of it. Later, move spread a quarter of the way to the difference between seconds and usual (never negative). After that, move usual an eighth of the way to seconds. Set self.timeout to usual + 4 * spread, but at least 0.2.
 
 ## Not in this stage
 
@@ -33,7 +33,7 @@ The first time, self.usual is None: set it to `seconds`, and self.spread to half
 ## Check
 
 ```bash
-forja test tcp-ip-from-scratch --stage 42
+forja test tcp-ip-from-scratch --stage 43
 ```
 
-Next: `forja stage tcp-ip-from-scratch 43`
+Next: `forja stage tcp-ip-from-scratch 44`

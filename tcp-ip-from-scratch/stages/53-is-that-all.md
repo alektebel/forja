@@ -1,4 +1,4 @@
-# Stage 52: Is that all?
+# Stage 53: Is that all?
 
 **Edit:** `web.py` → `read_request`
 
@@ -8,7 +8,7 @@ TCP carries bytes, not messages. A request can arrive in three pieces, or two at
 
 ## Your task
 
-If b"\r\n\r\n" is not in data yet, return None. Otherwise look at the first line. If it has three words with single spaces between them and the first is GET, return the second as text. If not, return "".
+If b"\r\n\r\n" is not in data yet, return None. Otherwise look at the first line. If it has three words with single spaces between them and the first is GET, return the second as text. If not, return "". Strange bytes must not stop the server: .decode("latin-1") works for all.
 
 ## Example
 
@@ -26,7 +26,7 @@ True
 ## Check
 
 ```bash
-forja test tcp-ip-from-scratch --stage 52
+forja test tcp-ip-from-scratch --stage 53
 ```
 
-Next: `forja stage tcp-ip-from-scratch 53`
+Next: `forja stage tcp-ip-from-scratch 54`

@@ -1,4 +1,4 @@
-# Stage 51: Time passes
+# Stage 52: Time passes
 
 **Edit:** `stack.py` → `Stack.tick`
 
@@ -29,7 +29,7 @@ Call on_time of each connection. After that, keep only those in self.connections
 ## Check
 
 ```bash
-forja test tcp-ip-from-scratch --stage 51
+forja test tcp-ip-from-scratch --stage 52
 ```
 
-Next: `forja stage tcp-ip-from-scratch 52`
+Next: `forja stage tcp-ip-from-scratch 53`

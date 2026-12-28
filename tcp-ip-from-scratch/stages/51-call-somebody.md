@@ -1,4 +1,4 @@
-# Stage 50: Call somebody
+# Stage 51: Call somebody
 
 **Edit:** `stack.py` → `Stack.connect`
 
@@ -27,7 +27,7 @@ Find the first port from 50000 to 65535 for which (port, ip, to_port) is not in 
 ## Check
 
 ```bash
-forja test tcp-ip-from-scratch --stage 50
+forja test tcp-ip-from-scratch --stage 51
 ```
 
-Next: `forja stage tcp-ip-from-scratch 51`
+Next: `forja stage tcp-ip-from-scratch 52`

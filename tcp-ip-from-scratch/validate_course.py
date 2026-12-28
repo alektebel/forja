@@ -5,7 +5,7 @@ must uploads to a program that reads slowly. The examples on the pages must be t
 must name the right next stage, and the stage pages must match lessons.json.
 
     python3 validate_course.py [networks]
-    sudo unshare -n python3 validate_course.py linux      your stack against the real Linux
+    sudo unshare -n python3 validate_course.py linux      the official stack against the real Linux
 
 The critic (.claude/skills/stage-critic) does the rest.
 """
@@ -54,9 +54,14 @@ def network(seed):
     for port, text in ((80, b"GET / HTTP/1.1\r\n\r\n"), (81, gift)):
         call = ann.connect("10.0.1.3", port, reader)
         call.todo, call.closing = text, port == 81
-    done = world.run(3000, until=lambda: not ann.connections and not web.connections)
+    world.run(3000, until=lambda: not ann.connections)
+    first, got[:] = bytes(got), b""
+    call = ann.connect("10.0.1.3", 80, reader)          # from the same port, and web may still know the old one
+    call.todo = b"GET / HTTP/1.1\r\n\r\n"
+    done = world.run(6000, until=lambda: not ann.connections and not web.connections)
     assert done, f"network {seed}: some connections never end: {[c.state for s in (ann, web) for c in s.connections.values()]}"
-    assert bytes(got).partition(b"\r\n\r\n")[2] == page, f"network {seed}: the page is not complete"
+    for name, text in (("page", first), ("second page", bytes(got))):
+        assert text.partition(b"\r\n\r\n")[2] == page, f"network {seed}: the {name} is not complete"
     assert held == gift, f"network {seed}: the upload is not complete"
     return sum(len(w.log) for w in wires), sum(w.lost for w in wires)
 
@@ -145,11 +150,12 @@ def real_linux(loss):
     import linux
     from messages import write_datagram, write_ping
     from web import site
-    from world import UDP, Ping
+    from world import SYN, UDP, Ping
+    print_nothing = lambda connection: None
     random.seed(1)
-    book, found = random.randbytes(200_000), {}
+    book, found, held = random.randbytes(200_000), {}, bytearray()
     cable, stack = linux.start(loss)
-    stack.servers[80] = site({"/": b"hi\n", "/book": book})
+    stack.servers = {80: site({"/": b"hi\n", "/book": book}), 81: None}
     stack.ports[7] = lambda who, d: stack.send(who, UDP, write_datagram("10.9.0.2", who, d._replace(from_port=7, to_port=d.from_port, data=d.data.upper())))
 
     def ask(kind, protocol, send, read):
@@ -178,6 +184,25 @@ def real_linux(loss):
         found["a ping comes back"] = ask(socket.SOCK_RAW, 1, lambda s: s.sendto(write_ping(Ping(8, 7, 1, b"abc")), ("10.9.0.2", 0)), lambda s: s.recv(99)[28:]) == b"abc"
         found["ready"] = True
 
+    def uploader():
+        with socket.create_connection(("10.9.0.2", 81), timeout=80) as s:
+            s.sendall(book[:60_000])
+
+    def sleeper():
+        with socket.create_connection(("10.9.0.2", 80), timeout=80) as s:
+            for option, value in ((socket.SO_KEEPALIVE, 1),):
+                s.setsockopt(socket.SOL_SOCKET, option, value)
+            for option, value in ((socket.TCP_KEEPIDLE, 1), (socket.TCP_KEEPINTVL, 1), (socket.TCP_KEEPCNT, 6)):
+                s.setsockopt(socket.IPPROTO_TCP, option, value)
+            time.sleep(10)
+            s.sendall(b"GET / HTTP/1.1\r\n\r\n")
+            found["a silent connection stays open"] = s.recv(999).endswith(b"hi\n")
+
+    def guest():
+        with socket.create_connection(("10.9.0.2", 80), timeout=80) as s:
+            s.shutdown(socket.SHUT_WR)
+            found["who asks nothing gets a goodbye"] = s.recv(99) == b""
+
     def server():
         with socket.create_server(("10.9.0.1", 8080)) as s:
             c, _ = s.accept()
@@ -186,17 +211,36 @@ def real_linux(loss):
                 digest.update(piece)
             c.sendall(digest.hexdigest().encode())
             c.close()
-    for work in (server, visitor):
+            old, _ = s.accept()                     # we forget this one, and call again from the same port
+            c, _ = s.accept()
+            c.sendall(b"hello again")
+            c.close()
+    for work in (server, visitor, uploader, sleeper, guest):
         threading.Thread(target=work, daemon=True).start()
-    call, end = None, time.monotonic() + 100
-    while time.monotonic() < end and not (call and call.ended):
+    call, again, turns, end = None, None, 0, time.monotonic() + 100
+    while time.monotonic() < end and not (again and again.ended and len(found) == 10 and len(held) == 60_000):
         cable.wait(0.01)
         stack.tick()
+        turns += 1
+        for (port, *_), connection in stack.connections.items():
+            if port == 81:
+                held.extend(connection.read(8000 if turns % 20 == 0 else 0))
+                if connection.ended and not connection.received:
+                    connection.close()
+        if call and call.ended and again is None:
+            again = stack.connect("10.9.0.1", 8080)
+        if again and again.state == "ESTABLISHED" and not again.received and again.app is None:
+            key = next(key for key, c in stack.connections.items() if c is again)
+            del stack.connections[key]              # as if our computer had been switched off
+            again = stack.make(*key, print_nothing)
+            again.emit(SYN)
         if found.get("ready") and call is None:
             call = stack.connect("10.9.0.1", 8080)
             call.todo, call.closing = book, True
     found["we send 200000 bytes to Linux"] = bool(call) and call.received.decode() == hashlib.md5(book).hexdigest()
-    assert len(found) == 8 and all(found.values()), f"with loss {loss}: {found}"
+    found["Linux sends 60000 bytes to a slow reader"] = held == book[:60_000]
+    found["we call again after we forgot a connection"] = bool(again) and again.received == b"hello again"
+    assert len(found) == 12 and all(found.values()), f"with loss {loss}: {found}, {len(held)} bytes held"
     return found
 
 

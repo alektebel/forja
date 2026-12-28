@@ -1,25 +1,28 @@
 # Stage 41: How long do you wait?
 
-**Edit:** `connection.py` → `Connection.on_time`
+**Edit:** `connection.py` → `Connection.wait_longer`
 
 ## Context
 
-No answer comes. Is it lost, or only slow? You cannot know. So you wait for a while, then repeat, and then wait twice as long. If the network is too full, this helps it.
+No answer comes. Is it lost, or only slow? You cannot know. So you wait for a while, repeat, and then wait twice as long. If the network is too full, this helps it. And a slow answer has time to come.
 
 ## Your task
 
-If self.dead, or before self.alarm, do nothing. If something is in flight: add 1 to self.tries. If that is more than TRIES, set self.dead to "no answer" and stop. Otherwise later(self.slower, True) and self.resend(). With nothing in flight, later(self.probe). At the end, the next alarm is in self.timeout * 2 ** self.tries seconds, 60 at most.
+Double self.timeout, but never make it longer than 60 seconds.
+
+## Not in this stage
+
+- Before timeout can become short again, something must be answered that was sent only once. The function measure does that.
 
 ## Example
 
 ```python
->>> times = [0.0]
->>> c = Connection(50000, 80, 1000, print, lambda: times[-1])
->>> c.emit(SYN)
-<50000->80 SYN seq=1000 ack=0 window=8000 b''>
->>> times.append(1.0); c.on_time(); c.alarm
-<50000->80 SYN seq=1000 ack=0 window=8000 b''>
-3.0
+>>> c = Connection(50000, 80, 1000, print, lambda: 0.0)
+>>> c.wait_longer(); c.timeout
+2.0
+>>> for _ in range(9): c.wait_longer()
+>>> c.timeout
+60.0
 ```
 
 ## Predict

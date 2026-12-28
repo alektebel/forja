@@ -8,7 +8,7 @@ This data may come from anywhere in the world. The length in it can be a lie, an
 
 ## Your task
 
-Return the Packet. The low half of the first byte says how long the head is, in steps of 4 bytes. The data goes from there to the length. Return None if the high half is not 4, the checksum of the head is not 0, or the lengths do not fit.
+Return the Packet. The low half of the first byte says how long the head is, in steps of 4 bytes. The data goes from there to the length. Return None if the high half is not 4, the head has less than 20 bytes, its checksum is not 0, or the head or the length is too long.
 
 ## Not in this stage
 

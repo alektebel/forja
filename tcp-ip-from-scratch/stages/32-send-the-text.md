@@ -4,7 +4,7 @@
 
 ## Context
 
-The program has put its bytes into `todo`. A frame holds 1500 bytes, so they go out in pieces.
+The program has put its bytes into `todo`. A frame holds 1500 bytes, so they go out in pieces. The flag PSH tells the other end: give this to your program now.
 
 ## Your task
 

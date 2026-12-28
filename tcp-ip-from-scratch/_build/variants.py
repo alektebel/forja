@@ -430,21 +430,29 @@ a("W", "old window", (", window=self.free()", ""))
 a("W", "without the ACK", ("first.segment.flags | (ACK if self.wanted is not None else 0)", "first.segment.flags"))
 a("W", "always an ACK", ("(ACK if self.wanted is not None else 0)", "ACK"))
 a("C", "a new segment", "f = self.flight[0]\ns = f.segment\nflags = s.flags\nif self.wanted is not None:\n    flags |= ACK\nself.transmit(Segment(s.from_port, s.to_port, s.seq, self.wanted or 0, flags, self.free(), s.data))\nf.again = True")
-a = _for("connection.py", "Connection.on_time", 41)
+a = _for("connection.py", "Connection.wait_longer", 41)
+a("W", "without a limit", "self.timeout = self.timeout * 2")
+a("W", "at least a minute", ("min(", "max("))
+a("W", "limit before", "self.timeout = min(60.0, self.timeout) * 2")
+a("W", "one second more", ("self.timeout * 2", "self.timeout + 1"))
+a("W", "only returns it", ("self.timeout = min", "return min"))
+a("W", "by the tries", ("self.timeout * 2", "self.timeout * 2 ** self.tries"))
+a("C", "with if", "self.timeout *= 2\nif self.timeout > 60:\n    self.timeout = 60")
+a = _for("connection.py", "Connection.on_time", 42)
 a("W", "never looks at the alarm", (" or self.clock() < self.alarm", ""))
 a("W", "dead ones go on", ("self.dead or ", ""))
-a("W", "always the same time", (" * 2 ** self.tries", ""))
-a("W", "without a limit", ("min(60.0, self.timeout * 2 ** self.tries)", "self.timeout * 2 ** self.tries"))
 a("W", "never gives up", ("if self.tries > TRIES:", "if False:"))
 a("W", "gives up too early", ("self.tries > TRIES", "self.tries >= TRIES"))
 a("W", "tries are not counted", ("            self.tries += 1\n", ""))
-a("W", "alarm stays", ("        self.alarm = self.clock() + min(60.0, self.timeout * 2 ** self.tries)\n", ""))
-a("W", "from the old alarm", ("self.alarm = self.clock() + min", "self.alarm = self.alarm + min"))
+a("W", "alarm stays", ("        self.alarm = self.clock() + self.timeout\n", ""))
+a("W", "from the old alarm", ("self.alarm = self.clock() + self", "self.alarm = self.alarm + self"))
 a("W", "stops if nothing flies", ("if self.flight:", "if True:"))
 a("W", "the last word is sent too", ("                return\n            later", "            later"))
 a("W", "counts without flight", ("            later(self.probe)", "            self.tries += 1\n            later(self.probe)"))
-a("C", "other order", "now = self.clock()\nif self.dead or now < self.alarm:\n    return\nif not self.flight:\n    later(self.probe)\nelif self.tries == TRIES:\n    self.dead = 'no answer'\n    return\nelse:\n    self.tries += 1\n    later(self.slower, True)\n    self.resend()\nself.alarm = now + min(60, 2 ** self.tries * self.timeout)")
-a = _for("connection.py", "Connection.measure", 42)
+a("W", "always the same time", ("            self.wait_longer()\n", ""))
+a("W", "waits longer without flight too", ("            later(self.probe)", "            later(self.probe)\n            self.wait_longer()"))
+a("C", "other order", "now = self.clock()\nif self.dead or now < self.alarm:\n    return\nif not self.flight:\n    later(self.probe)\nelif self.tries == TRIES:\n    self.dead = 'no answer'\n    return\nelse:\n    self.tries += 1\n    self.wait_longer()\n    later(self.slower, True)\n    self.resend()\nself.alarm = now + self.timeout")
+a = _for("connection.py", "Connection.measure", 43)
 a("W", "usual first", "if self.usual is None:\n    self.usual, self.spread = seconds, seconds / 2\nelse:\n    self.usual += (seconds - self.usual) / 8\n    self.spread += (abs(seconds - self.usual) - self.spread) / 4\nself.timeout = max(0.2, self.usual + 4 * self.spread)")
 a("W", "without a sign", ("abs(seconds - self.usual)", "(seconds - self.usual)"))
 a("W", "never the first time", "self.usual = self.usual or 0.0\nself.spread += (abs(seconds - self.usual) - self.spread) / 4\nself.usual += (seconds - self.usual) / 8\nself.timeout = max(0.2, self.usual + 4 * self.spread)")
@@ -454,7 +462,7 @@ a("W", "only the last one", "self.usual, self.spread = seconds, seconds / 2\nsel
 a("W", "steps exchanged", "if self.usual is None:\n    self.usual, self.spread = seconds, seconds / 2\nelse:\n    self.spread += (abs(seconds - self.usual) - self.spread) / 8\n    self.usual += (seconds - self.usual) / 4\nself.timeout = max(0.2, self.usual + 4 * self.spread)")
 a("W", "timeout the first time only", "if self.usual is None:\n    self.usual, self.spread = seconds, seconds / 2\n    self.timeout = max(0.2, self.usual + 4 * self.spread)\nelse:\n    self.spread += (abs(seconds - self.usual) - self.spread) / 4\n    self.usual += (seconds - self.usual) / 8")
 a("C", "with weights", "if self.usual is None:\n    self.usual = seconds\n    self.spread = seconds / 2\nelse:\n    self.spread = 0.75 * self.spread + 0.25 * abs(self.usual - seconds)\n    self.usual = 0.875 * self.usual + 0.125 * seconds\nself.timeout = max(self.usual + 4 * self.spread, 0.2)")
-a = _for("connection.py", "Connection.probe", 43)
+a = _for("connection.py", "Connection.probe", 44)
 a("W", "also with room", ("self.window == 0 and ", ""))
 a("W", "all", ("self.todo[:1], self.todo[1:]", "self.todo, b''"))
 a("W", "the byte stays in todo", ("data, self.todo = self.todo[:1], self.todo[1:]", "data = self.todo[:1]"))
@@ -463,7 +471,7 @@ a("W", "an ACK alone", ("self.emit(PSH, data)", "self.emit()"))
 a("W", "before it is open", (" and self.wanted is not None", ""))
 a("W", "a number", ("self.todo[:1], self.todo[1:]", "bytes([self.todo[-1]]), self.todo[:-1]"))
 a("C", "with returns", "if not self.todo or self.window or self.wanted is None:\n    return\nfirst = self.todo[:1]\nself.todo = self.todo[1:]\nself.emit(PSH, first)")
-a = _for("connection.py", "Connection.faster", 44)
+a = _for("connection.py", "Connection.faster", 45)
 a("W", "always fast", ("if self.speed < self.enough:", "if True:"))
 a("W", "always careful", ("if self.speed < self.enough:", "if False:"))
 a("W", "all that was confirmed", ("min(confirmed, MSS)", "confirmed"))
@@ -473,7 +481,7 @@ a("W", "MSS each time", ("MSS * MSS / self.speed", "MSS"))
 a("W", "by what was confirmed", ("MSS * MSS / self.speed", "MSS * confirmed / self.speed"))
 a("W", "stops at enough", ("self.speed += min(confirmed, MSS)", "self.speed = min(self.enough, self.speed + min(confirmed, MSS))"))
 a("C", "one line", "self.speed += min(confirmed, MSS) if self.speed < self.enough else MSS ** 2 / self.speed")
-a = _for("connection.py", "Connection.slower", 45)
+a = _for("connection.py", "Connection.slower", 46)
 a("W", "half of speed", ("ahead(self.next, self.oldest) / 2", "self.speed / 2"))
 a("W", "no lowest value", ("max(ahead(self.next, self.oldest) / 2, 2 * MSS)", "ahead(self.next, self.oldest) / 2"))
 a("W", "always from the beginning", ("MSS if silence else self.enough", "MSS"))
@@ -482,8 +490,10 @@ a("W", "turned around", ("MSS if silence else self.enough", "self.enough if sile
 a("W", "all that flies", (" / 2, 2", ", 2"))
 a("W", "only minus", ("ahead(self.next, self.oldest)", "(self.next - self.oldest)"))
 a("W", "at least one MSS", ("2 * MSS", "MSS"))
-a("C", "with if", "self.enough = max(2 * MSS, ahead(self.next, self.oldest) // 2)\nself.speed = self.enough\nif silence:\n    self.speed = MSS")
-a = _for("connection.py", "Connection.on_repeat", 46)
+a("W", "hole is forgotten", ("self.hole = self.next", "pass"))
+a("W", "hole at the oldest", ("self.hole = self.next", "self.hole = self.oldest"))
+a("C", "with if", "self.hole = self.next\nself.enough = max(2 * MSS, ahead(self.next, self.oldest) // 2)\nself.speed = self.enough\nif silence:\n    self.speed = MSS")
+a = _for("connection.py", "Connection.on_repeat", 47)
 a("W", "after 2", ("== 3", "== 2"))
 a("W", "after 4", ("== 3", "== 4"))
 a("W", "from 3 on", ("self.repeats == 3 and self.hole is None", "self.repeats >= 3"))
@@ -492,16 +502,15 @@ a("W", "each ack counts", ("segment.ack != self.oldest or ", ""))
 a("W", "without flight", (" or not self.flight", ""))
 a("W", "not slower", ("            self.slower(False)\n", ""))
 a("W", "slower as after silence", ("self.slower(False)", "self.slower(True)"))
-a("W", "hole is forgotten", ("self.hole = self.next", "pass"))
-a("W", "hole at the oldest", ("self.hole = self.next", "self.hole = self.oldest"))
 a("W", "during a repair", (" and self.hole is None", ""))
 a("W", "nothing is sent", ("            self.resend()\n", ""))
-a("C", "with returns", "if not self.flight or size(segment) > 0:\n    return\nif segment.ack != self.oldest:\n    return\nself.repeats += 1\nif self.repeats != 3 or self.hole is not None:\n    return\nself.slower(False)\nself.hole = self.next\nself.resend()")
-a = _for("connection.py", "Connection.fill_hole", 47)
+a("C", "with returns", "if not self.flight or size(segment) > 0:\n    return\nif segment.ack != self.oldest:\n    return\nself.repeats += 1\nif self.repeats != 3 or self.hole is not None:\n    return\nself.slower(False)\nself.resend()")
+a = _for("connection.py", "Connection.fill_hole", 48)
 a("W", "repeats stay", ("self.repeats = 0", "pass"))
 a("W", "repeats only at the end", ("        self.repeats = 0\n        if self.hole is None or ahead(self.oldest, self.hole) >= 0:\n", "        if self.hole is None or ahead(self.oldest, self.hole) >= 0:\n            self.repeats = 0\n"))
 a("W", "never done", (" or ahead(self.oldest, self.hole) >= 0", ""))
 a("W", "one too far", (">= 0", "> 0"))
+a("W", "exactly there", ("ahead(self.oldest, self.hole) >= 0", "self.oldest == self.hole"))
 a("W", "hole stays", ("            self.hole = None\n", ""))
 a("W", "only minus", ("ahead(self.oldest, self.hole) >= 0", "self.oldest >= self.hole"))
 a("W", "nothing is sent", ("        self.resend()\n", ""))
@@ -509,7 +518,7 @@ a("W", "returns nothing", ("return True", "return"))
 a("W", "hole ends with the first", ("        self.resend()\n", "        self.resend()\n        self.hole = None\n"))
 a("C", "with if", "self.repeats = 0\nif self.hole is not None and ahead(self.hole, self.oldest) > 0:\n    self.resend()\n    return True\nself.hole = None\nreturn False")
 
-a = _for("stack.py", "Stack.refuse", 48)
+a = _for("stack.py", "Stack.refuse", 49)
 a("W", "answers a RST", ("if segment.flags & RST:", "if False:"))
 a("W", "always with seq 0", ("segment.ack, 0, RST, 0)", "0, 0, RST, 0)"))
 a("W", "always the same", ("if segment.flags & ACK:", "if True:"))
@@ -519,7 +528,7 @@ a("W", "without ACK", ("RST | ACK", "RST"))
 a("W", "ports as they were", "if segment.flags & RST:\n    return\nif segment.flags & ACK:\n    answer = Segment(segment.from_port, segment.to_port, segment.ack, 0, RST, 0)\nelse:\n    answer = Segment(segment.from_port, segment.to_port, 0, (segment.seq + size(segment)) % 2 ** 32, RST | ACK, 0)\nself.send(packet.sender, TCP, write_segment(packet.to, packet.sender, answer))")
 a("W", "checksum the wrong way", ("write_segment(packet.to, packet.sender, answer)", "write_segment(packet.to, packet.to, answer)"))
 a("C", "with names", "if not segment.flags & RST:\n    seq, ack, flags = 0, (segment.seq + size(segment)) % 2 ** 32, RST | ACK\n    if segment.flags & ACK:\n        seq, ack, flags = segment.ack, 0, RST\n    answer = Segment(segment.to_port, segment.from_port, seq, ack, flags, 0)\n    self.send(packet.sender, TCP, write_segment(packet.to, packet.sender, answer))")
-a = _for("stack.py", "Stack.on_tcp", 49)
+a = _for("stack.py", "Stack.on_tcp", 50)
 a("W", "by our port only", ("self.connections.get((segment.to_port, packet.sender, segment.from_port))", "next((c for k, c in self.connections.items() if k[0] == segment.to_port), None)"))
 a("W", "without their ip", ("self.connections.get((segment.to_port, packet.sender, segment.from_port))", "next((c for k, c in self.connections.items() if k[0] == segment.to_port and k[2] == segment.from_port), None)"))
 a("W", "always a new one", ("connection is None and segment.flags", "segment.flags"))
@@ -534,7 +543,7 @@ a("W", "stops without an app", ("if connection.app:", "if True:"))
 a("W", "the app first", ("        connection.on_segment(segment)\n        if connection.app:\n            connection.app(connection)", "        if connection.app:\n            connection.app(connection)\n        connection.on_segment(segment)"))
 a("W", "the server of port 80", ("self.servers[segment.to_port])", "self.servers[80])"))
 a("C", "with a key", "s = read_segment(packet)\nif not s:\n    return\nkey = (s.to_port, packet.sender, s.from_port)\nif key not in self.connections:\n    new = s.flags & SYN and not s.flags & (ACK | RST)\n    if not new or s.to_port not in self.servers:\n        return self.refuse(packet, s)\n    self.make(*key, self.servers[s.to_port])\nc = self.connections[key]\nc.on_segment(s)\nif c.app is not None:\n    c.app(c)")
-a = _for("stack.py", "Stack.connect", 50)
+a = _for("stack.py", "Stack.connect", 51)
 a("W", "always 50000", ("next(p for p in range(50000, 65536) if (p, ip, port) not in self.connections)", "50000"))
 a("W", "by counting", ("next(p for p in range(50000, 65536) if (p, ip, port) not in self.connections)", "50000 + len(self.connections)"))
 a("W", "no SYN", ("connection.emit(SYN)", "pass"))
@@ -543,7 +552,7 @@ a("W", "returns nothing", ("return connection", "return"))
 a("W", "stops too early", ("65536", "60000"))
 a("W", "ports exchanged", ("self.make(mine, ip, port, app)", "self.make(port, ip, mine, app)"))
 a("C", "with a loop", "mine = 50000\nwhile (mine, ip, port) in self.connections:\n    mine += 1\nc = self.make(mine, ip, port, app)\nc.emit(SYN)\nreturn c")
-a = _for("stack.py", "Stack.tick", 51)
+a = _for("stack.py", "Stack.tick", 52)
 a("W", "nobody is forgotten", ("        self.connections = {key: c for key, c in self.connections.items() if not c.over()}\n", "") if False else ("if not c.over()", "if True"))
 a("W", "no alarms", ("connection.on_time()", "pass"))
 a("W", "forgets first", "self.connections = {k: c for k, c in self.connections.items() if not c.over()}\nfor c in self.connections.values():\n    c.on_time()")
@@ -552,7 +561,7 @@ a("W", "changes the table while walking", "for key, c in self.connections.items(
 a("W", "keeps those that are over", ("if not c.over()", "if c.over()"))
 a("C", "with a list", "for key, c in list(self.connections.items()):\n    c.on_time()\n    if c.over():\n        del self.connections[key]")
 
-a = _for("web.py", "read_request", 52)
+a = _for("web.py", "read_request", 53)
 a("W", "does not wait for the end", ('if b"\\r\\n\\r\\n" not in data:', "if not data:"))
 a("W", "waits for one line", ('if b"\\r\\n\\r\\n" not in data:', 'if b"\\r\\n" not in data:'))
 a("W", "each method", (' and words[0] == "GET"', ""))
@@ -562,7 +571,7 @@ a("W", "bytes", ("return words[1]", "return words[1].encode()"))
 a("W", "utf-8", ('decode("latin-1")', "decode()"))
 a("W", "split at any space", ('.split(" ")', ".split(' ', 1)"))
 a("C", "with partition", "head, end, _ = data.partition(b'\\r\\n\\r\\n')\nif not end:\n    return None\nwords = head.split(b'\\r\\n')[0].split(b' ')\nif len(words) != 3 or words[0] != b'GET':\n    return ''\nreturn words[1].decode('latin-1')")
-a = _for("web.py", "answer", 53)
+a = _for("web.py", "answer", 54)
 a("W", "always 200", ("'200 OK' if found else '404 Not Found'", "'200 OK'"))
 a("W", "length with the head", ("{len(body)}", "{len(body) + 60}"))
 a("W", "without the empty line", ("close\\r\\n\\r\\n", "close\\r\\n"))
@@ -573,3 +582,225 @@ a("W", "only line ends", ("return head.encode() + body", "return head.replace('\
 a("W", "404 without text", ('b"There is no such page.\\n"', 'b""'))
 a("C", "with join", "status, body = ('200 OK', pages[path]) if path in pages else ('404 Not Found', b'There is no such page.\\n')\nlines = ['HTTP/1.1 ' + status, 'Connection: close', 'Content-Length: ' + str(len(body)), '', '']\nreturn '\\r\\n'.join(lines).encode() + body")
 V = [row for row in V if row]
+
+# Found by a second reader.
+V += [('W', 'number signed', 'messages.py', 'read_ping', 11, ('">BBHHH"', '">BBHHh"')),
+ ('W',
+  'or 0xFFFF',
+  'messages.py',
+  'port_checksum',
+  12,
+  ('return checksum(ip_bytes(sender) + ip_bytes(to) + struct.pack(">HH", protocol, len(data)) + data)',
+   'return checksum(ip_bytes(sender) + ip_bytes(to) + struct.pack(">HH", protocol, len(data)) + data) or 0xFFFF')),
+ ('W',
+  'only the last two wait',
+  'host.py',
+  'Host.hand_over',
+  15,
+  ('self.waiting.setdefault(ip, []).append(packet)', 'self.waiting[ip] = self.waiting.get(ip, [])[-1:] + [packet]')),
+ ('W',
+  'the same packet waits once',
+  'host.py',
+  'Host.hand_over',
+  15,
+  ('self.waiting.setdefault(ip, []).append(packet)',
+   'self.waiting.setdefault(ip, [])\n            if packet not in self.waiting[ip]:\n                self.waiting[ip].append(packet)')),
+ ('W', 'handed over to packet.to', 'host.py', 'Host.on_arp', 16, ('self.hand_over(card, arp.ip, packet)', 'self.hand_over(card, packet.to, packet)')),
+ ('W', "only the first card's wire", 'host.py', 'Host.on_arp', 16, ('self.hand_over(card, arp.ip', 'self.hand_over(self.cards[0], arp.ip')),
+ ('W', 'False when mac unknown', 'host.py', 'Host.send', 17, ('return True', 'return (route.via or to) in self.macs')),
+ ('W', 'ttl is 64 at most', 'host.py', 'Host.send', 17, ('data, ttl)', 'bytes(data), 64 if ttl > 64 else ttl)')),
+ ('W',
+  'without a route nobody is told that it is too old',
+  'host.py',
+  'Host.pass_on',
+  18,
+  ('if packet.ttl <= 1:', 'if route is None:\n            return\n        if packet.ttl <= 1:')),
+ ('W', 'first card', 'host.py', 'Host.pass_on', 18, ('self.hand_over(route.card,', 'self.hand_over(self.cards[-1],')),
+ ('W',
+  'always through the first card',
+  'host.py',
+  'Host.on_ping',
+  19,
+  ('self.send(packet.sender, PING, write_ping(ping._replace(kind=REPLY)))',
+   'self.hand_over(self.cards[0], packet.sender, Packet(packet.to, packet.sender, PING, write_ping(ping._replace(kind=REPLY))))')),
+ ('W',
+  'program only once',
+  'host.py',
+  'Host.on_datagram',
+  20,
+  ('self.ports[datagram.to_port](packet.sender, datagram)', 'self.ports.pop(datagram.to_port)(packet.sender, datagram)')),
+ ('W', 'empty data is nothing', 'host.py', 'Host.on_datagram', 20, ('if datagram and', 'if datagram and datagram.data and')),
+ ('W', 'arp for the first card', 'host.py', 'Host.on_frame', 22, ('self.on_arp(card, arp)', 'self.on_arp(self.cards[0], arp)')),
+ ('W', 'compared with the mac of the first card', 'host.py', 'Host.on_frame', 22, ('(card.mac, EVERYBODY)', '(self.cards[0].mac, EVERYBODY)')),
+ ('W', 'low bits of byte 12 count', 'segments.py', 'read_segment', 24, ('data[12] // 16 * 4', 'data[12] >> 2')),
+ ('W', 'early uses room too', 'connection.py', 'Connection.free', 27, 'return max(0, ROOM - len(self.received) - sum(map(len, self.early.values())))'),
+ ('W', 'todo uses room', 'connection.py', 'Connection.free', 27, 'return max(0, ROOM - len(self.received) - len(self.todo))'),
+ ('W',
+  'an ACK alone sets the alarm',
+  'connection.py',
+  'Connection.emit',
+  28,
+  'if self.wanted is not None:\n'
+  '    flags |= ACK\n'
+  'segment = Segment(self.from_port, self.to_port, self.next, self.wanted or 0, flags, self.free(), data)\n'
+  'if not self.flight:\n'
+  '    self.alarm = self.clock() + self.timeout\n'
+  'if size(segment):\n'
+  '    self.flight.append(Flight(segment, self.clock()))\n'
+  '    self.next = (self.next + size(segment)) % 2 ** 32\n'
+  'self.transmit(segment)'),
+ ('W', 'counts data', 'connection.py', 'Connection.on_syn', 29, ('segment.seq + 1', 'segment.seq + 1 + len(segment.data)')),
+ ('W', 'emits a second SYN for a SYN without ACK', 'connection.py', 'Connection.on_syn', 29, ('if self.next == self.oldest:', 'if not segment.flags & ACK:')),
+ ('W',
+  'the window of each SYN',
+  'connection.py',
+  'Connection.on_syn',
+  29,
+  ('        if self.wanted is not None:', '        self.window = segment.window\n        if self.wanted is not None:')),
+ ('W',
+  'alarm only if something still flies',
+  'connection.py',
+  'Connection.on_ack',
+  30,
+  ('            self.alarm = self.clock() + self.timeout', '            if self.flight:\n                self.alarm = self.clock() + self.timeout')),
+ ('W',
+  'removes while walking',
+  'connection.py',
+  'Connection.on_ack',
+  30,
+  ('            self.flight = [f for f in self.flight if ahead(f.segment.seq + size(f.segment), segment.ack) > 0]',
+   '            for f in self.flight:\n                if ahead(f.segment.seq + size(f.segment), segment.ack) <= 0:\n                    self.flight.remove(f)')),
+ ('W',
+  'one segment leaves for each ACK',
+  'connection.py',
+  'Connection.on_ack',
+  30,
+  ('            self.flight = [f for f in self.flight if ahead(f.segment.seq + size(f.segment), segment.ack) > 0]',
+   '            if ahead(self.flight[0].segment.seq + size(self.flight[0].segment), segment.ack) <= 0:\n                self.flight.pop(0)')),
+ ('W', '0 is not known', 'connection.py', 'Connection.push', 32, ('self.wanted is not None', 'self.wanted')),
+ ('W', 'nothing after close() was called', 'connection.py', 'Connection.push', 32, ('while self.wanted', 'while not self.closing and self.wanted')),
+ ('W', 'not after their end', 'connection.py', 'Connection.push', 32, ('while self.wanted', 'while not self.ended and self.wanted')),
+ ('W', 'not while received has something', 'connection.py', 'Connection.push', 32, ('while self.wanted', 'while not self.received and self.wanted')),
+ ('W', 'False without room', 'connection.py', 'Connection.take', 33, ('        new = data', '        if not self.free():\n            return False\n        new = data')),
+ ('W', 'False if not all fits', 'connection.py', 'Connection.take', 33, ('return True', 'return len(data) - known <= len(new)')),
+ ('W', 'room counted from the beginning of data', 'connection.py', 'Connection.take', 33, ('data[known:][:self.free()]', 'data[known:self.free()]')),
+ ('W', 'old ones not kept, exact only', 'connection.py', 'Connection.on_data', 34, ('< ROOM', 'in range(0, ROOM)')),
+ ('W', 'not after our end', 'connection.py', 'Connection.on_data', 34, ('if segment.data and', 'if not self.closed and segment.data and')),
+ ('W',
+  'keeps the first of the same seq',
+  'connection.py',
+  'Connection.on_data',
+  34,
+  ('self.early[segment.seq] = segment.data', 'self.early.setdefault(segment.seq, segment.data)')),
+ ('W', 'nothing for the closed', 'connection.py', 'Connection.read', 35, ('if full and', 'if full and not self.closed and')),
+ ('W', '0 is not known', 'connection.py', 'Connection.finish', 36, ('self.wanted is not None', 'self.wanted')),
+ ('W', 'closing begins again', 'connection.py', 'Connection.finish', 36, ('            self.emit(FIN)', '            self.closing = False\n            self.emit(FIN)')),
+ ('W', 'waits as closing', 'connection.py', 'Connection.finish', 36, ('not self.ended', 'not self.ended and not self.flight')),
+ ('W', 'waits for room', 'connection.py', 'Connection.finish', 36, ('not self.todo and', 'not self.todo and self.allowed() and')),
+ ('W', 'FIN only when the program has read all', 'connection.py', 'Connection.finish', 36, ('if self.closing and', 'if self.closing and not self.received and')),
+ ('W',
+  'dead at once when both have closed',
+  'connection.py',
+  'Connection.finish',
+  36,
+  ('            self.emit(FIN)', "            self.emit(FIN)\n            if self.ended:\n                self.dead = 'closed'")),
+ ('W', 'closes us too', 'connection.py', 'Connection.on_fin', 37, ('self.ended = True', 'self.ended = self.closing = True')),
+ ('W', 'their FIN sets waits to False', 'connection.py', 'Connection.on_fin', 37, ('self.ended = True', 'self.ended, self.waits = True, False')),
+ ('W', 'only if program has read', 'connection.py', 'Connection.on_fin', 37, ('not self.ended and', 'not self.ended and not self.received and')),
+ ('W', 'flags must be exactly FIN | ACK', 'connection.py', 'Connection.on_fin', 37, ('segment.flags & FIN', 'segment.flags == FIN | ACK')),
+ ('W',
+  'answers itself',
+  'connection.py',
+  'Connection.on_fin',
+  37,
+  ('            self.wanted = (self.wanted + 1) % 2 ** 32', '            self.wanted = (self.wanted + 1) % 2 ** 32\n            self.emit()')),
+ ('C', 'their FIN clears early', 'connection.py', 'Connection.on_fin', 37, ('self.ended = True', 'self.ended, self.early = True, {}')),
+ ('W', 'not after our FIN', 'connection.py', 'Connection.on_fin', 37, ('not self.ended and', 'not self.ended and not self.closed and')),
+ ('W', 'not while ours flies', 'connection.py', 'Connection.on_fin', 37, ('not self.ended and', 'not self.ended and not self.flight and')),
+ ('W',
+  'waits without looking at flight',
+  'connection.py',
+  'Connection.over',
+  38,
+  'if self.dead:\n'
+  '    return True\n'
+  'if not (self.ended and self.closed):\n'
+  '    return False\n'
+  'if self.waits:\n'
+  '    return self.clock() - self.heard >= WAIT\n'
+  'return not self.flight'),
+ ('W', 'waits for the program to read', 'connection.py', 'Connection.over', 38, ('not self.flight', 'not self.flight and not self.received')),
+ ('W', '0 is not known', 'connection.py', 'Connection.on_reset', 39, ('if self.wanted is None:', 'if not self.wanted:')),
+ ('W', 'ack anything new', 'connection.py', 'Connection.on_reset', 39, ('segment.ack == self.next', 'segment.ack > self.oldest')),
+ ('W', 'a RST also sets ended', 'connection.py', 'Connection.on_reset', 39, ('self.dead = "reset"', 'self.dead = "reset"\n            self.ended = True')),
+ ('W', 'ack rule whenever something is in flight', 'connection.py', 'Connection.on_reset', 39, ('if self.wanted is None:', 'if self.flight:')),
+ ('W', 'not after closed', 'connection.py', 'Connection.on_reset', 39, ('        if right:', '        if right and not self.closed:')),
+ ('W', 'one in flight means SYN-SENT', 'connection.py', 'Connection.on_reset', 39, ('if self.wanted is None:', 'if len(self.flight) == 1:')),
+ ('W', '0 is not known', 'connection.py', 'Connection.resend', 40, ('ACK if self.wanted is not None else 0', 'ACK if self.wanted else 0')),
+ ('W', 'seq is oldest', 'connection.py', 'Connection.resend', 40, ('first.segment._replace(', 'first.segment._replace(seq=self.oldest, ')),
+ ('W', 'counts tries', 'connection.py', 'Connection.resend', 40, ('first.again = True', 'first.again = True\n        self.tries += 1')),
+ ('W', 'without the FIN', 'connection.py', 'Connection.resend', 40, ('first.segment.flags |', 'first.segment.flags & ~FIN |')),
+ ('W', '999 bytes at most', 'connection.py', 'Connection.resend', 40, ('window=self.free())', 'window=self.free(), data=first.segment.data[:MSS - 1])')),
+ ('W', 'never slower', 'connection.py', 'Connection.on_time', 42, ('            later(self.slower, True)\n', '')),
+ ('W', 'slower without silence', 'connection.py', 'Connection.on_time', 42, ('later(self.slower, True)', 'later(self.slower, False)')),
+ ('W', 'never probes', 'connection.py', 'Connection.on_time', 42, ('later(self.probe)', 'pass')),
+ ('W',
+  'dead when nothing flies',
+  'connection.py',
+  'Connection.on_time',
+  42,
+  ('            later(self.probe)', "            later(self.probe)\n            self.dead = self.dead or ('no answer' if self.clock() - self.heard > 600 else None)")),
+ ('W', 'only if data', 'connection.py', 'Connection.on_time', 42, ('if self.flight:', 'if self.flight and self.flight[0].segment.data:')),
+ ('W',
+  'forgets the others in flight',
+  'connection.py',
+  'Connection.on_time',
+  42,
+  ('            self.resend()', '            self.resend()\n            self.flight = self.flight[:1]')),
+ ('W', '0 is not known', 'connection.py', 'Connection.probe', 44, ('self.wanted is not None', 'self.wanted')),
+ ('W', 'not when closing', 'connection.py', 'Connection.probe', 44, ('if self.todo and', 'if not self.closing and self.todo and')),
+ ('W', 'not after their end', 'connection.py', 'Connection.probe', 44, ('if self.todo and', 'if not self.ended and self.todo and')),
+ ('W',
+  'never larger',
+  'connection.py',
+  'Connection.slower',
+  46,
+  ('self.enough = max(ahead(self.next, self.oldest) / 2, 2 * MSS)', 'self.enough = min(self.enough, max(ahead(self.next, self.oldest) / 2, 2 * MSS))')),
+ ('W', 'tries grow', 'connection.py', 'Connection.on_repeat', 47, ('            self.resend()', '            self.tries += 1\n            self.resend()')),
+ ('W', 'oldest and hole', 'connection.py', 'Connection.on_repeat', 47, ('self.repeats == 3 and self.hole is None', 'self.repeats == 3 and not self.hole')),
+ ('W', 'not after our FIN', 'connection.py', 'Connection.on_repeat', 47, ('not self.flight', 'not self.flight or self.closed')),
+ ('W', 'done only if oldest == hole', 'connection.py', 'Connection.fill_hole', 48, ('ahead(self.oldest, self.hole) >= 0', 'self.oldest == self.hole')),
+ ('W', 'done when nothing flies', 'connection.py', 'Connection.fill_hole', 48, ('ahead(self.oldest, self.hole) >= 0', 'not self.flight')),
+ ('W', 'slower each time', 'connection.py', 'Connection.fill_hole', 48, ('        self.resend()', '        self.slower(False)\n        self.resend()')),
+ ('W', 'hole moves', 'connection.py', 'Connection.fill_hole', 48, ('        self.resend()', '        self.hole = self.next\n        self.resend()')),
+ ('W', 'at least a MSS away', 'connection.py', 'Connection.fill_hole', 48, ('>= 0', '>= -MSS')),
+ ('W',
+  'speed after it',
+  'connection.py',
+  'Connection.fill_hole',
+  48,
+  ('            self.hole = None', '            if self.hole is not None:\n                self.speed = MSS\n            self.hole = None')),
+ ('W', 'without hole True', 'connection.py', 'Connection.fill_hole', 48, ('return False', 'return self.hole is None and bool(self.flight)')),
+ ('W',
+  'does not resend what was sent again before',
+  'connection.py',
+  'Connection.fill_hole',
+  48,
+  ('        self.resend()', '        if not self.flight[0].again:\n            self.resend()')),
+ ('W', 'ACK 0', 'stack.py', 'Stack.refuse', 49, ('if segment.flags & ACK:', 'if segment.ack:')),
+ ('W', 'a server with app None is no server', 'stack.py', 'Stack.on_tcp', 50, ('segment.to_port in self.servers', 'self.servers.get(segment.to_port)')),
+ ('W', 'app not for dead ones', 'stack.py', 'Stack.on_tcp', 50, ('if connection.app:', "if connection.app and not getattr(connection, 'dead', None):")),
+ ('W', 'SYN exactly', 'stack.py', 'Stack.on_tcp', 50, ('segment.flags & (SYN | ACK | RST) == SYN', 'segment.flags == SYN')),
+ ('W',
+  'on_segment twice for the new one',
+  'stack.py',
+  'Stack.on_tcp',
+  50,
+  ('self.servers[segment.to_port])\n', 'self.servers[segment.to_port])\n            connection.on_segment(segment)\n')),
+ ('W', 'app called', 'stack.py', 'Stack.connect', 51, ('return connection', 'connection.app and connection.app(connection)\n        return connection')),
+ ('W', 'one port less', 'stack.py', 'Stack.connect', 51, ('65536', '65535')),
+ ('W', 'split at any white space', 'web.py', 'read_request', 53, ('.split(" ")', '.split()')),
+ ('W', 'get in small letters', 'web.py', 'read_request', 53, ('words[0] == "GET"', 'words[0].upper() == "GET"')),
+ ('W', 'third word must be HTTP', 'web.py', 'read_request', 53, ('words[0] == "GET"', 'words[0] == "GET" and words[2].startswith("HTTP/")')),
+ ('W', 'path begins with /', 'web.py', 'read_request', 53, ('words[0] == "GET"', 'words[0] == "GET" and words[1].startswith("/")')),
+ ('W', 'GET anywhere in the first word', 'web.py', 'read_request', 53, ('words[0] == "GET"', '"GET" in words[0]'))]

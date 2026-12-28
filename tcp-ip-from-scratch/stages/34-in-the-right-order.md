@@ -8,7 +8,7 @@ Segments overtake each other, or one gets lost and the next ones arrive. Throwin
 
 ## Your task
 
-If the segment has data, their end has not come, and its seq is less than ROOM ahead of self.wanted, put the data into self.early under its seq. Then go through early, in the order of the numbers. What self.take accepts, remove.
+If the segment has data, their end has not come, and its seq is less than ROOM ahead of self.wanted, put the data into self.early under its seq. Then go through early, the nearest to self.wanted first. (0 can come after 4294967295, so use ahead.) What self.take accepts, remove.
 
 ## Example
 

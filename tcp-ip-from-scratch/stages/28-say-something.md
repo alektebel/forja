@@ -8,7 +8,7 @@ Each segment that leaves goes through this function. It says where we are (`next
 
 ## Your task
 
-Add ACK to the flags if self.wanted is not None. Transmit a Segment with seq self.next, ack self.wanted (or 0) and window self.free(). If its size is not 0: add a Flight(segment, self.clock()) to self.flight and move self.next. If flight was empty, first set self.alarm to self.clock() + self.timeout.
+Add ACK to the flags if self.wanted is not None. Transmit a Segment with seq self.next, ack self.wanted (or 0) and window self.free(). If its size is not 0: add a Flight(segment, self.clock()) to self.flight, and move self.next by the size. After 4294967295 comes 0. If flight was empty, also set self.alarm to self.clock() + self.timeout.
 
 ## Example
 

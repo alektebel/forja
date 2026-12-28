@@ -8,7 +8,7 @@ Both ends choose a first number by chance and tell it with a SYN. One says SYN. 
 
 ## Your task
 
-If self.wanted is known already, do nothing. Otherwise the next number we want is the one after their SYN. Remember their window too. If we have not sent anything yet (next is still oldest), emit our own SYN.
+If self.wanted is known already, do nothing. Otherwise the next number we want is the one after their SYN (0 comes after 4294967295). Remember their window too. If we have not sent anything yet (next is still oldest), emit our own SYN.
 
 ## Example
 

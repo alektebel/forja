@@ -1,8 +1,8 @@
-# Tcp Ip From Scratch
+# TCP/IP From Scratch
 
+The network stack of a computer, from the bytes on the cable to a page for the real curl: frames, packets, routers, and a TCP that survives losses and finds out how fast a line is.
 
-
-**53 short stages.** Build one behavior at a time in your editor.
+**54 short stages.** Build one behavior at a time in your editor.
 
 ## Check the setup
 

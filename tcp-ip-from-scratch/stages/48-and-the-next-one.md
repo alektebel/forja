@@ -1,14 +1,14 @@
-# Stage 47: And the next one?
+# Stage 48: And the next one?
 
 **Edit:** `connection.py` → `Connection.fill_hole`
 
 ## Context
 
-When a line is full, it often loses several segments. You have repeated the first one, and the answer confirms a part, but not all that was on its way. So the next one is lost too.
+When a line is full, it often loses several segments. You have repeated the first one, and the answer confirms a part, but not all up to self.hole, which was on its way then. So the next one is lost too.
 
 ## Your task
 
-on_segment calls this when something new was confirmed. Set self.repeats to 0. If self.hole is None, or self.oldest has reached it, set hole to None and return False. Otherwise resend, and return True.
+on_segment calls this when something new was confirmed. Set self.repeats to 0. If self.hole is None, or self.oldest is there or ahead of it, set hole to None and return False. Otherwise resend, and return True.
 
 ## Not in this stage
 
@@ -35,7 +35,7 @@ True
 ## Check
 
 ```bash
-forja test tcp-ip-from-scratch --stage 47
+forja test tcp-ip-from-scratch --stage 48
 ```
 
-Next: `forja stage tcp-ip-from-scratch 48`
+Next: `forja stage tcp-ip-from-scratch 49`
