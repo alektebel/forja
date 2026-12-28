@@ -349,6 +349,14 @@ COURSE_INFO = {
         "level": "advanced",
         "order": 7,
     },
+    "blockchain-from-scratch": {
+        "title": "Blockchain From Scratch",
+        "blurb": "A small Bitcoin that grows until five computers agree on who has "
+                 "how much: signatures, coins, proof of work, branches, a network, "
+                 "and a thief who tries to pay twice.",
+        "level": "intermediate",
+        "order": 8,
+    },
     "infrastructure-from-scratch": {
         "title": "Infrastructure From Scratch",
         "blurb": "One link shortener that grows until it survives a dead database and "

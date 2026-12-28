@@ -184,9 +184,6 @@ STAGES = {
     "sas-lgd-from-scratch": [
         (3, 1), (3, 1), (3, 1), (2, 1), (2, 1), (2, 1),
         (3, 1), (2, 1), (1, 1), (3, 1), (2, 1), (2, 1)],
-    "blockchain-from-scratch": [
-        (31, 5), (16, 4), (10, 2), (12, 3), (11, 3),
-        (11, 4), (8, 3), (10, 3), (11, 5), (16, 5)],
     "linux-device-driver-from-scratch": [
         (10, None), (11, None), (7, None), (6, None), (7, None), (6, None),
         (5, None), (7, None), (6, None), (6, None), (9, None), (11, None)],

@@ -35,6 +35,7 @@ BASELINE = {
     "aws-from-scratch": 69,
     "deploy-and-debug": 34,
     "compiler-and-vgpu": 56,
+    "blockchain-from-scratch": 52,
 }
 
 # Suffix -> (primary marker that cannot lie, fallback comment marker). The

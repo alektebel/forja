@@ -1,134 +1,82 @@
-"""Keys world — toy Schnorr signatures over a 61-bit Mersenne prime.
+"""
+Keys and signatures. A secret is a number. The public key is a point on a curve.
 
-This module is the **provided, read-only world** for the whole blockchain course.
-Stage code must never mutate it; it exposes accessors that serve as the answer key.
+You can go from the secret to the point in a moment. Nobody knows a way back.
 
-Cryptographic note
-------------------
-This is a **teaching scheme**, not a production-grade signature system.  The
-prime is 2^61 - 1 = 2 305 843 009 213 693 951, small enough that a reviewer
-can recompute the arithmetic by hand in a couple of lines.  It does **not**
-provide security against brute-force, discrete-log, or side-channel attacks.
-Use only for learning.
-
-What it holds
--------------
-* ``P`` — the 61-bit Mersenne prime (2^61 - 1).
-
-* ``G`` — the generator, fixed at 5.
-
-* ``keygen(seed)`` — deterministic private key from a 48-bit seed via the
-  ledger PRNG.  The private key is in ``[1, P - 2]``.
-
-* ``pubkey(priv)`` → ``pow(G, priv, P)``.
-
-* ``sign(msg_obj, priv)`` → ``(R, s)`` where
-  ``R = pow(G, k, P)``,
-  ``e = int(digest(R, pubkey, msg), 16) % (P - 1)``  (exponent mod P-1),
-  ``s = (k + priv * e) % (P - 1)``.
-  The nonce ``k`` comes from the PRNG seeded by ``priv % 2^48``.
-
-* ``verify(msg_obj, pub, sig)`` → ``True`` iff
-  ``pow(G, s, P) == R * pow(pub, e, P) % P`` with the same challenge ``e``.
-  The exponent ``s`` is mod P-1 (Fermat's little theorem).
-
-* ``address(pub)`` → ``"addr_"`` + first 40 hex chars of ``sha256(canonical(pub))``.
-
-All arithmetic is in Python's unbounded integers; no ``float``.
+DESIGN DECISION: which kind of signature?
+  Bitcoin began with ECDSA, which needs a division for each signature.
+  CHOSEN: Schnorr. It is shorter, and Bitcoin can use it since 2021.
 """
 
-from ledger import digest, canonical, prng, _hash_bytes, LedgerError
-
-import hashlib
-
-
-P = (1 << 61) - 1  # 2^61 - 1, a Mersenne prime
-G = 5              # generator
+from hashes import digest
+from world import G, N, P
 
 
-class KeysError(LedgerError):
-    """Refusal family for key operations."""
+def on_curve(point):
+    """Whether y*y = x*x*x + 7 modulo P, with x and y from 0 to P - 1."""
+    # TODO: stage 7: Points
+    raise NotImplementedError("on_curve")
 
 
-def keygen(seed):
-    """Derive a private key from a 48-bit seed.
+def slope(a, b):
+    """How steep the line through a and b is, modulo P. If a is b, the line that touches there.
 
-    Uses the ledger PRNG seeded by ``seed`` and returns an integer in
-    ``[1, P - 2]``.  Same seed always produces the same key.
+    Two points: (y2 - y1) / (x2 - x1). One point: 3 * x * x / (2 * y).
     """
-    rng = prng()
-    rng.seed(seed)
-    priv = rng.next() % (P - 2) + 1
-    return priv
+    # TODO: stage 8: How steep
+    raise NotImplementedError("slope")
 
 
-def pubkey(priv):
-    """Derive the public key: G^priv mod P."""
-    if isinstance(priv, bool) or not isinstance(priv, int):
-        raise KeysError("private key %r is not an integer" % (priv,))
-    if priv < 1 or priv >= P:
-        raise KeysError("private key %d is outside [1, P-2=%d]" % (priv, P - 2))
-    return pow(G, priv, P)
+def add(a, b):
+    """The sum of two points. None is the zero: a + None is a.
 
-
-def sign(msg_obj, priv):
-    """Sign a message object with a private key (toy Schnorr).
-
-    Returns ``(R, s)``:
-
-    * ``k`` is a nonce from the PRNG seeded by ``priv % 2^48``.
-    * ``R = pow(G, k, P)``
-    * ``e = int(digest((R, pubkey(priv), msg_obj)), 16) % (P - 1)``
-      (exponent reduced mod P-1 per Fermat's little theorem)
-    * ``s = (k + priv * e) % (P - 1)``
-
-    The challenge ``e`` commits to the public key and the message, so a
-    signature for one message cannot be reused on another.
+    The line through a and b meets the curve once more. The sum is the mirror of that point.
     """
-    if isinstance(priv, bool) or not isinstance(priv, int):
-        raise KeysError("private key %r is not an integer" % (priv,))
-    if priv < 1 or priv >= P:
-        raise KeysError("private key %d is outside [1, P-2=%d]" % (priv, P - 2))
-    pub = pubkey(priv)
-    seed = priv % (1 << 48)
-    rng = prng()
-    rng.seed(seed)
-    k = rng.next() % (P - 2) + 1
-    R = pow(G, k, P)
-    e_bytes = digest((R, pub, msg_obj))
-    e = int(e_bytes, 16) % (P - 1)
-    s = (k + priv * e) % (P - 1)
-    return (R, s)
+    # TODO: stage 9: Add two points
+    raise NotImplementedError("add")
 
 
-def verify(msg_obj, pub, sig):
-    """Verify a toy Schnorr signature.
+def times(number, point):
+    """number * point, by doubling. 13 * p is 8 * p + 4 * p + p."""
+    # TODO: stage 10: A road with no way back
+    raise NotImplementedError("times")
 
-    Returns ``True`` iff ``pow(G, s, P) == R * pow(pub, e, P) % P``
-    where ``e`` is computed the same way as in ``sign()``.
+
+def public(secret):
+    """Given: the public key for a secret."""
+    return times(secret, G)
+
+
+def challenge(point, owner, message):
+    """A number that depends on all three, and that nobody can choose: from 0 to N - 1."""
+    # TODO: stage 11: A question nobody can choose
+    raise NotImplementedError("challenge")
+
+
+def sign(secret, message):
+    """The signature (point, s).
+
+    k = a number that only you know, and another one for each message
+    point = k * G        s = k + challenge * secret, modulo N
     """
-    if isinstance(pub, bool) or not isinstance(pub, int):
-        raise KeysError("public key %r is not an integer" % (pub,))
-    if not isinstance(sig, tuple) or len(sig) != 2:
-        raise KeysError("signature %r is not a (R, s) tuple" % (sig,))
-    R, s = sig
-    if not isinstance(R, int) or not isinstance(s, int):
-        raise KeysError("signature values %r are not integers" % (sig,))
-    if R < 0 or R >= P or s < 0 or s >= P:
-        raise KeysError("signature values outside [0, P)")
-    e_bytes = digest((R, pub, msg_obj))
-    e = int(e_bytes, 16) % (P - 1)
-    lhs = pow(G, s, P)
-    rhs = (R * pow(pub, e, P)) % P
-    return lhs == rhs
+    # TODO: stage 12: Sign
+    raise NotImplementedError("sign")
 
 
-def address(pub):
-    """Derive a readable address from a public key.
+def verify(owner, message, signature):
+    """Whether the owner of this public key signed the message: s * G = point + challenge * owner.
 
-    Returns ``"addr_"`` + first 40 hex chars of ``sha256(canonical(pub))``.
+    s must be from 0 to N - 1. Otherwise there would be many signatures for one, and a negative
+    or very large s would keep you busy for ever.
     """
-    if isinstance(pub, bool) or not isinstance(pub, int):
-        raise KeysError("public key %r is not an integer" % (pub,))
-    h = hashlib.sha256(canonical(pub)).hexdigest()
-    return "addr_" + h[:40]
+    # TODO: stage 13: Check a signature
+    raise NotImplementedError("verify")
+
+
+def steal(owner, first, second):
+    """The secret of somebody who used the same k twice. first and second are (message, signature).
+
+    s1 - s2 = (challenge1 - challenge2) * secret, modulo N
+    """
+    # TODO: stage 14: Steal a key
+    raise NotImplementedError("steal")

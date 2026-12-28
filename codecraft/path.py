@@ -1474,21 +1474,12 @@ PHASES = [
     ("N", "Web3 and simulation", [
         {"id": "N1", "title": "Blockchain From Scratch",
          "course": "blockchain-from-scratch", "kind": "ready", "prereq": [],
-         "why": "A ledger is a hash chain plus a rule for who appends: the "
-                "block header and the digest that seals it, Merkle trees and "
-                "the inclusion proof that is the point of them, addresses and "
-                "signatures over a provided keypair scheme, the UTXO set and "
-                "the spend that must name what it consumes, the mempool and "
-                "the double-spend the ordering kills, proof-of-work's target "
-                "and difficulty adjustment as the two constants that make a "
-                "chain honest about time, then proof-of-stake's slots and "
-                "attestations on the same world, fork choice as a rule "
-                "recomputable from any node's own view, and a network of "
-                "simulated peers whose clocks and drops the harness drives "
-                "\u2014 accepted when every node converges on the same chain "
-                "and a planted fork with less honest weight loses. Author "
-                "blockchain-from-scratch; H6 is the agreement half taken "
-                "seriously, N1 the ledger half."},
+         "why": "A small Bitcoin in 52 one-function stages: fingerprints and "
+                "Merkle trees, signatures on secp256k1, coins, proof of work "
+                "and its target, branches and which one wins, a pool, nodes "
+                "that must agree after a cut network, and paying twice as a "
+                "chance that you calculate and then measure. H6 is the "
+                "agreement half taken seriously, N1 the ledger half."},
         {"id": "N2", "title": "Smart Contracts & dApp",
          "course": None, "kind": "author", "prereq": ["N1"],
          "why": "A contract is a program the ledger agrees to run exactly "

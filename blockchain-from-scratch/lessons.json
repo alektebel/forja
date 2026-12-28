@@ -1,0 +1,959 @@
+[
+  {
+    "id": 1,
+    "file": "hashes.py",
+    "title": "The same bytes for all",
+    "target": "encode",
+    "optional": false,
+    "tags": [
+      "hashes"
+    ],
+    "context": "You will build money that nobody is in charge of. Five computers must agree on every detail. The first problem is small: the same data must give the same bytes, and a list must not look like another list.",
+    "task": "Return `value` as bytes: a mark, the length of the body in 4 bytes (the large end first), and the body. A list or tuple has mark b\"L\", and its body is all its parts, encoded one after the other. For anything else the mark is b\"V\", and the body is its text.",
+    "example": ">>> encode(7)\nb'V\\x00\\x00\\x00\\x017'\n>>> encode([7]) == b\"L\" + b\"\\x00\\x00\\x00\\x06\" + encode(7)\nTrue",
+    "predict": "Without the lengths, what would [1, 23] and [12, 3] have in common?",
+    "hints": [
+      "number.to_bytes(4, \"big\") gives 4 bytes, and str(value).encode() gives the bytes of a text.",
+      "A list can hold a list. The function that encodes a part exists already: this one."
+    ]
+  },
+  {
+    "id": 2,
+    "file": "hashes.py",
+    "title": "A fingerprint",
+    "target": "digest",
+    "optional": false,
+    "tags": [
+      "hashes"
+    ],
+    "context": "Comparing two books word by word takes long. A fingerprint is short, and it changes completely if one letter changes. Nobody has ever found two texts with the same SHA-256 fingerprint.",
+    "task": "Return the SHA-256 fingerprint of encode(value) as text: 64 hexadecimal digits. sha256 is imported.",
+    "example": ">>> digest(\"pay 10\")[:8]\n'24853470'\n>>> digest(\"pay 11\")[:8]\n'a684f6d1'",
+    "predict": "How many different fingerprints with 64 hexadecimal digits are there?",
+    "hints": [
+      "sha256(some bytes) gives an object. It can show its result in several ways.",
+      "The one you want is called hexdigest."
+    ]
+  },
+  {
+    "id": 3,
+    "file": "hashes.py",
+    "title": "Two become one",
+    "target": "level_up",
+    "optional": false,
+    "tags": [
+      "hashes"
+    ],
+    "context": "A block will hold a thousand payments, and one fingerprint must stand for all of them. You could put all into one digest. But with a tree you can later prove that one payment is in it.",
+    "task": "Return the row above `ids`: digest([left, right]) for the first two, for the next two, and so on. If the last one has no partner, it goes up as it is.",
+    "example": ">>> row = level_up([\"a\", \"b\", \"c\"])\n>>> row == [digest([\"a\", \"b\"]), \"c\"]\nTrue",
+    "predict": "A row has 1000 fingerprints. How many are in the row above, and in the one above that?",
+    "hints": [
+      "ids[::2] are the first ones of all pairs. zip stops when one side has no more.",
+      "Look at the length to see if one is left over."
+    ]
+  },
+  {
+    "id": 4,
+    "file": "hashes.py",
+    "title": "Up to the top",
+    "target": "merkle_root",
+    "optional": false,
+    "tags": [
+      "hashes"
+    ],
+    "context": "Row after row the tree gets smaller, until one fingerprint is left. It is called the Merkle root. If anybody changes one payment, it is another root.",
+    "task": "Go up from `ids` until one fingerprint is left, and return it.",
+    "example": ">>> merkle_root([\"a\"])\n'a'\n>>> merkle_root([\"a\", \"b\", \"c\"]) == digest([digest([\"a\", \"b\"]), \"c\"])\nTrue",
+    "predict": "Does the root change if you only exchange two payments?",
+    "hints": [
+      "level_up does one row.",
+      "The list that you get should not change. A new name for each row is enough."
+    ]
+  },
+  {
+    "id": 5,
+    "file": "hashes.py",
+    "title": "A short proof",
+    "target": "proof",
+    "optional": false,
+    "tags": [
+      "hashes"
+    ],
+    "context": "Your phone cannot keep all payments. It keeps only the roots, and asks: is my payment in there? Ten fingerprints are enough to prove it for a thousand payments.",
+    "task": "Return the partners on the way from ids[index] to the root, from the bottom up. Each is (\"left\" or \"right\", fingerprint): on which side the partner stands. In a row where there is no partner, add nothing.",
+    "example": ">>> proof([\"a\", \"b\", \"c\"], 0)\n[('right', 'b'), ('right', 'c')]\n>>> proof([\"a\", \"b\", \"c\"], 2) == [(\"left\", digest([\"a\", \"b\"]))]\nTrue",
+    "predict": "How many partners do you need for a million payments?",
+    "hints": [
+      "0 and 1 are partners, 2 and 3, 4 and 5. In the next row, both have the place index // 2.",
+      "index ^ 1 is the partner of index. It may be outside the row."
+    ]
+  },
+  {
+    "id": 6,
+    "file": "hashes.py",
+    "title": "Believe nobody",
+    "target": "check_proof",
+    "optional": false,
+    "tags": [
+      "hashes"
+    ],
+    "context": "Whoever sends you the proof may lie. But you know the root, and to invent partners that lead to it, one would have to break SHA-256.",
+    "task": "Start with `id`. For each partner, make the digest of the two, in the right order. Return whether you end at `root`.",
+    "example": ">>> root = merkle_root([\"a\", \"b\", \"c\"])\n>>> check_proof(\"a\", [(\"right\", \"b\"), (\"right\", \"c\")], root)\nTrue\n>>> check_proof(\"x\", [(\"right\", \"b\"), (\"right\", \"c\")], root)\nFalse",
+    "predict": "What is a correct proof if the tree has only one payment?",
+    "hints": [
+      "side says where the partner stands, not where you stand.",
+      "Each digest is the `id` for the next round."
+    ],
+    "out_of_scope": [
+      "A fingerprint from the middle of the tree passes this check as well. Bitcoin had trouble with that. Here nobody takes it for a payment."
+    ]
+  },
+  {
+    "id": 7,
+    "file": "keys.py",
+    "title": "Points",
+    "target": "on_curve",
+    "optional": false,
+    "tags": [
+      "keys"
+    ],
+    "context": "Who may spend your money? There is no bank to ask for a password. You need a secret that you can prove without showing it. It begins with points on a curve.",
+    "task": "Return whether point (x, y) is on the curve: y*y equals x*x*x + 7, modulo P. Both x and y must be from 0 to P - 1. P is a prime number with 78 digits.",
+    "example": ">>> on_curve(G)\nTrue\n>>> on_curve((1, 1))\nFalse",
+    "predict": "\"Modulo P\" is like a clock with P hours. What is P + 5 on it?",
+    "hints": [
+      "Two numbers are the same modulo P if their difference is a multiple of P.",
+      "x + P would pass the equation too. So the limits need their own test."
+    ]
+  },
+  {
+    "id": 8,
+    "file": "keys.py",
+    "title": "How steep",
+    "target": "slope",
+    "optional": false,
+    "tags": [
+      "keys"
+    ],
+    "context": "You will add two points by drawing a line through them. So first: how steep is that line? If both are the same point, take the line that only touches the curve there.",
+    "task": "Two points: (y2 - y1) / (x2 - x1). The same point: 3 * x * x / (2 * y). All modulo P. A division by d is a multiplication by pow(d, -1, P). Return a number from 0 to P - 1.",
+    "example": ">>> slope((1, 2), (3, 8))\n3\n>>> slope((3, 8), (1, 2))\n3",
+    "predict": "Why can you not simply use / here?",
+    "hints": [
+      "pow(d, -1, P) is the number that gives 1 when you multiply it by d, modulo P.",
+      "Take % P at the very end, once."
+    ]
+  },
+  {
+    "id": 9,
+    "file": "keys.py",
+    "title": "Add two points",
+    "target": "add",
+    "optional": false,
+    "tags": [
+      "keys"
+    ],
+    "context": "The line through two points meets the curve in a third one. Its mirror image is the sum. It sounds odd, but it follows the rules of addition: the order does not matter.",
+    "task": "None is the zero: a + None is a. If a and b have the same x and another y, the sum is None. Otherwise, with s as the slope: x = s*s - x1 - x2 and y = s * (x1 - x) - y1, modulo P.",
+    "example": ">>> add(G, None) == G\nTrue\n>>> on_curve(add(G, G))\nTrue",
+    "predict": "The points (5, y) and (5, P - y) are mirror images. What is their sum?",
+    "hints": [
+      "First the special cases, then the rule.",
+      "slope already knows what to do if both points are the same."
+    ]
+  },
+  {
+    "id": 10,
+    "file": "keys.py",
+    "title": "A road with no way back",
+    "target": "times",
+    "optional": false,
+    "tags": [
+      "keys"
+    ],
+    "context": "Your secret is a number, and your public key is that number times G. To get there you need a few hundred additions. To go back, all computers on earth would need longer than the universe is old.",
+    "task": "Return number * point. Adding one by one would never end, so double: 13 * p is 8 * p + 4 * p + p. 0 * p is None.",
+    "example": ">>> times(3, G) == add(add(G, G), G)\nTrue\n>>> times(0, G) is None\nTrue",
+    "predict": "How many additions and doublings do you need for a number with 256 bits, at most?",
+    "hints": [
+      "13 is 1101 in binary. Each 1 says: this double belongs to the sum.",
+      "number % 2 is the last bit, and number // 2 takes it away."
+    ]
+  },
+  {
+    "id": 11,
+    "file": "keys.py",
+    "title": "A question nobody can choose",
+    "target": "challenge",
+    "optional": false,
+    "tags": [
+      "keys"
+    ],
+    "context": "To prove that you know a secret, somebody asks you a random question that only the secret can answer. But nobody is there to ask. So a fingerprint asks.",
+    "task": "Return the digest of [point, owner, message] as a number, modulo N. int(text, 16) reads hexadecimal digits.",
+    "example": ">>> 0 <= challenge(G, G, \"hi\") < N\nTrue\n>>> challenge(G, G, \"hi\") == challenge(G, G, \"ho\")\nFalse",
+    "predict": "What could go wrong if the message were not in the question?",
+    "hints": [
+      "All three belong into one list, in this order.",
+      "N, not P: this number will multiply points, and N times G is zero."
+    ]
+  },
+  {
+    "id": 12,
+    "file": "keys.py",
+    "title": "Sign",
+    "target": "sign",
+    "optional": false,
+    "tags": [
+      "keys"
+    ],
+    "context": "Now you can sign a payment. Everybody can check it, and nobody learns the secret. It needs a second secret, k, and another one for each message. In stage 14 you will see what happens if somebody uses k twice.",
+    "task": "k is the digest of [secret, message] as a number, modulo N. Return (point, s): point is k * G, and s is k + challenge * secret, modulo N. The challenge is for this point, your public key and the message.",
+    "example": ">>> point, s = sign(11, \"pay 10\")\n>>> on_curve(point), 0 <= s < N\n(True, True)",
+    "predict": "Why is it not enough to make k from the message alone?",
+    "hints": [
+      "public(secret) gives the public key, and also the point for k.",
+      "The challenge needs the point, so make the point first."
+    ]
+  },
+  {
+    "id": 13,
+    "file": "keys.py",
+    "title": "Check a signature",
+    "target": "verify",
+    "optional": false,
+    "tags": [
+      "keys"
+    ],
+    "context": "Everybody else knows only the public key, the message and the signature. That is enough: multiply both sides of s = k + challenge * secret by G.",
+    "task": "Return whether s * G equals point + challenge * owner. If the point is not on the curve, or s is not from 0 to N - 1, return False.",
+    "example": ">>> verify(public(11), \"pay 10\", sign(11, \"pay 10\"))\nTrue\n>>> verify(public(11), \"pay 99\", sign(11, \"pay 10\"))\nFalse",
+    "predict": "Where in this equation is the secret?",
+    "hints": [
+      "The owner is a point too, so you can multiply it.",
+      "challenge takes the point first, then the owner, then the message."
+    ]
+  },
+  {
+    "id": 14,
+    "file": "keys.py",
+    "title": "Steal a key",
+    "target": "steal",
+    "optional": false,
+    "tags": [
+      "keys"
+    ],
+    "context": "In 2010 a group showed how they had found a key with which Sony signed programs for its console. Sony had used the same k each time. You will now do the same.",
+    "task": "`first` and `second` are (message, signature), and both signatures have the same point. Return the secret: (s1 - s2) / (challenge1 - challenge2), modulo N.",
+    "example": ">>> k = 5; point = public(k)      # bob uses the same k twice\n>>> two = [(m, (point, (k + challenge(point, public(12), m) * 12) % N)) for m in (\"a\", \"b\")]\n>>> steal(public(12), *two)\n12",
+    "predict": "How can you see, from outside, that somebody used the same k twice?",
+    "hints": [
+      "Write down s = k + challenge * secret twice, and subtract. k is gone.",
+      "A division modulo N is a multiplication by pow(d, -1, N)."
+    ],
+    "out_of_scope": [
+      "Sony used another kind of signature, ECDSA. The mistake and the idea are the same."
+    ]
+  },
+  {
+    "id": 15,
+    "file": "money.py",
+    "title": "The name of a payment",
+    "target": "tx_id",
+    "optional": false,
+    "tags": [
+      "money"
+    ],
+    "context": "A transaction uses up coins and makes new ones. Look at Coin, Spend and Tx in world.py. Others must be able to point to it, so it needs a name.",
+    "task": "Return the digest of a list with three parts: a list of (spend.tx, spend.index) for each spend, the coins, and the note. The signatures are not in it.",
+    "example": ">>> tx = Tx((), (Coin(5, G),), \"a gift\")\n>>> tx_id(tx) == digest([[], tx.coins, \"a gift\"])\nTrue",
+    "predict": "You are going to sign the name of the transaction. So why can the signature not be part of it?",
+    "hints": [
+      "A Coin is a tuple, so digest can take tx.coins as it is.",
+      "Take only two of the three parts of a Spend."
+    ]
+  },
+  {
+    "id": 16,
+    "file": "money.py",
+    "title": "Which coins?",
+    "target": "choose",
+    "optional": false,
+    "tags": [
+      "money"
+    ],
+    "context": "You want to pay 70, and your wallet has coins of 50, 30 and 5. A coin can only be used as a whole. So first you choose.",
+    "task": "`coins` is a dict {place: Coin}. Return a list with places of coins of this owner, the largest first, until they are worth `amount` or more together. If all of them are not enough, raise Invalid.",
+    "example": ">>> coins = {(\"t\", 0): Coin(30, \"ann\"), (\"t\", 1): Coin(50, \"ann\"), (\"t\", 2): Coin(99, \"bob\")}\n>>> choose(coins, \"ann\", 70)\n[('t', 1), ('t', 0)]",
+    "predict": "After you pay 70 with 50 and 30, what should happen to the other 10?",
+    "hints": [
+      "First find your own coins. Then sort them.",
+      "Stop as soon as you have enough."
+    ]
+  },
+  {
+    "id": 17,
+    "file": "money.py",
+    "title": "Sign a payment",
+    "target": "sign_tx",
+    "optional": false,
+    "tags": [
+      "money"
+    ],
+    "context": "The money moves only if its owner says so. One signature covers the whole transaction: which coins, who gets them, and how much.",
+    "task": "Return the same transaction, where each spend has the signature of tx_id(tx), made with this secret.",
+    "example": ">>> tx = Tx((Spend(\"t\", 0), Spend(\"t\", 1)), (Coin(5, G),))\n>>> signed = sign_tx(tx, 11)\n>>> [s.signature == sign(11, tx_id(tx)) for s in signed.spends]\n[True, True]",
+    "predict": "Somebody changes who gets the money, after you signed. What happens?",
+    "hints": [
+      "spend._replace(signature=...) gives a new Spend with another signature. Tx has _replace as well.",
+      "All spends have the same owner here, so one signature is enough for all."
+    ]
+  },
+  {
+    "id": 18,
+    "file": "money.py",
+    "title": "Pay",
+    "target": "pay",
+    "optional": false,
+    "tags": [
+      "money"
+    ],
+    "context": "You pay 70 with coins of 50 and 30. The other 10 must come back to you, or they are lost. And whoever puts your payment into a block wants a fee.",
+    "task": "Choose coins for amount + fee. Make a coin of `amount` for `to`, and then one with the change for yourself, if there is any. Return the signed transaction. Nobody gets the fee: it is what is missing.",
+    "example": ">>> coins = {(\"t\", 0): Coin(80, public(11))}\n>>> tx = pay(coins, 11, G, amount=70, fee=1)\n>>> [coin.amount for coin in tx.coins]\n[70, 9]",
+    "predict": "In September 2023 a company paid a fee of almost 20 bitcoin by mistake, to move less than one. What could be wrong in a function like this one?",
+    "hints": [
+      "public(secret) tells you who you are.",
+      "Spend(*place) makes a Spend from a place."
+    ]
+  },
+  {
+    "id": 19,
+    "file": "money.py",
+    "title": "What is missing",
+    "target": "fee",
+    "optional": false,
+    "tags": [
+      "money"
+    ],
+    "context": "The fee is written nowhere. It is the difference between what goes in and what comes out.",
+    "task": "Return the sum of the amounts of the coins that `tx` spends, less the sum of those that it makes. spend[:2] is the place of a coin in `coins`.",
+    "example": ">>> coins = {(\"t\", 0): Coin(80, G)}\n>>> fee(Tx((Spend(\"t\", 0),), (Coin(70, G), Coin(9, G))), coins)\n1",
+    "predict": "What does a negative fee mean?",
+    "hints": [
+      "Two sums, one of them needs `coins`.",
+      "A Spend knows only the place, not the amount."
+    ]
+  },
+  {
+    "id": 20,
+    "file": "money.py",
+    "title": "Is it yours?",
+    "target": "check_spends",
+    "optional": false,
+    "tags": [
+      "money"
+    ],
+    "context": "From now on you are the one who receives payments from strangers. Until September 2018, Bitcoin had a mistake here: versions 0.15 and 0.16 could accept a transaction that used the same coin twice.",
+    "task": "Raise Invalid if the transaction spends nothing, if it uses one coin twice, if a coin is not in `coins`, or if a signature is missing or is not that of the owner of the coin.",
+    "example": ">>> coins = {(\"t\", 0): Coin(80, public(11))}\n>>> check_spends(pay(coins, 11, G, 70, 1), coins)      # correct: nothing happens",
+    "predict": "Bob signs a payment with his own key, but uses a coin of ann. Which of the four conditions finds it?",
+    "hints": [
+      "A set forgets what is there twice.",
+      "The owner is in the coin. What was signed is tx_id(tx)."
+    ]
+  },
+  {
+    "id": 21,
+    "file": "money.py",
+    "title": "Money out of nothing",
+    "target": "check_amounts",
+    "optional": false,
+    "tags": [
+      "money"
+    ],
+    "context": "In August 2010 somebody made 184 billion bitcoin in one transaction. A sum was too large for the machine and became negative, and nobody had checked. Python has no such limit, but other mistakes are left.",
+    "task": "Raise Invalid if a new coin is worth less than 1, or if the new coins are together worth more than those that are spent.",
+    "example": ">>> coins = {(\"t\", 0): Coin(80, G)}\n>>> check_amounts(Tx((Spend(\"t\", 0),), (Coin(70, G),)), coins)      # correct",
+    "predict": "You make two coins: 1000 for you, and -930 for somebody else. Is the sum right?",
+    "hints": [
+      "You have a function that compares both sums.",
+      "Test each new coin alone, too."
+    ]
+  },
+  {
+    "id": 22,
+    "file": "money.py",
+    "title": "It is done",
+    "target": "apply_tx",
+    "optional": false,
+    "tags": [
+      "money"
+    ],
+    "context": "The payment is correct. The old coins are gone, and new ones are there. This is all that money is here: a list of coins.",
+    "task": "Return a new dict: `coins` without those that `tx` spends, and with its new ones. The place of a new coin is (tx_id(tx), 0), (tx_id(tx), 1) and so on. Do not change `coins`.",
+    "example": ">>> tx = Tx((), (Coin(5, G),), \"a gift\")\n>>> apply_tx(tx, {}) == {(tx_id(tx), 0): Coin(5, G)}\nTrue",
+    "predict": "The same signed payment arrives a second time. What does check_spends say now?",
+    "hints": [
+      "Copy the dict first.",
+      "enumerate counts the new coins."
+    ]
+  },
+  {
+    "id": 23,
+    "file": "blocks.py",
+    "title": "A lottery",
+    "target": "enough_work",
+    "optional": false,
+    "tags": [
+      "blocks"
+    ],
+    "context": "Two payments use the same coin. Which was first? One computer has to decide, and a lottery says which. The fingerprint of its block is a number, and it wins if it is small enough. The limit is called the target.",
+    "task": "Return whether the fingerprint of this block, as a number, is below header.target. block_id(header) gives the fingerprint, as text with hexadecimal digits.",
+    "example": ">>> enough_work(Header(\"p\", \"r\", time=0, target=2**256))\nTrue\n>>> enough_work(Header(\"p\", \"r\", time=0, target=1))\nFalse",
+    "predict": "The target is half as large. How many more tries do you need?",
+    "hints": [
+      "int(text, 16) reads hexadecimal digits.",
+      "Below means: not equal."
+    ]
+  },
+  {
+    "id": 24,
+    "file": "blocks.py",
+    "title": "Dig",
+    "target": "mine",
+    "optional": false,
+    "tags": [
+      "blocks"
+    ],
+    "context": "You cannot choose the fingerprint of a block. You can only change something and look again. The nonce is there for that: a number that means nothing.",
+    "task": "Return the header with a nonce that gives enough work. Try header.nonce first, then the next, and so on, and take the first that is good.",
+    "example": ">>> header = mine(Header(\"p\", \"r\", time=0, target=2**252))\n>>> enough_work(header)\nTrue",
+    "predict": "How long does it take to check the work of somebody who tried for ten minutes?",
+    "hints": [
+      "header._replace(nonce=...) gives a new header.",
+      "A header cannot be changed, so keep the new one."
+    ]
+  },
+  {
+    "id": 25,
+    "file": "blocks.py",
+    "title": "How much was that?",
+    "target": "work",
+    "optional": false,
+    "tags": [
+      "blocks"
+    ],
+    "context": "From a block alone you can see how much work was in it, without knowing who did it. That will decide everything later.",
+    "task": "Return how many tries a block with this target needs on average, as a whole number. There are 2**256 numbers, and `target` of them are good.",
+    "example": ">>> work(2**252)\n16\n>>> work(2**250)\n64",
+    "predict": "Somebody was lucky and found the block at the first try. Does it count less?",
+    "hints": [
+      "If 1 of 16 numbers is good, you need 16 tries on average.",
+      "Use //, because these numbers are too large for /."
+    ]
+  },
+  {
+    "id": 26,
+    "file": "blocks.py",
+    "title": "Always the same speed",
+    "target": "next_target",
+    "optional": false,
+    "tags": [
+      "blocks"
+    ],
+    "context": "New computers join, and blocks come faster. There is nobody who could make it harder. So a rule does it, from the times in the blocks.",
+    "task": "The last WINDOW blocks should have taken WINDOW * SPACING seconds. Return the target times the real seconds, divided by the planned ones, rounded down. Count at most 4 times the planned seconds, and at least a quarter. Never return more than EASIEST.",
+    "example": ">>> next_target(2**240, 1200) == 2**241       # planned were 600\nTrue\n>>> next_target(2**240, 300) == 2**239\nTrue",
+    "predict": "Blocks come too fast. Must the target get larger or smaller?",
+    "hints": [
+      "First put the seconds between the two limits, then calculate.",
+      "Multiply first, and then divide with //."
+    ]
+  },
+  {
+    "id": 27,
+    "file": "blocks.py",
+    "title": "New money",
+    "target": "reward",
+    "optional": false,
+    "tags": [
+      "blocks"
+    ],
+    "context": "Somebody has to work for the blocks, and new money must come from somewhere. One rule does both: who finds a block gets new coins. But each time fewer.",
+    "task": "Return the reward for a block at this height (how many blocks are before it): 5000 at first, and half of it after each HALVING blocks, rounded down.",
+    "example": ">>> reward(0), reward(99), reward(100), reward(200)\n(5000, 5000, 2500, 1250)",
+    "predict": "500000 in the first 100 blocks, then 250000, and so on. Where does it end, more or less?",
+    "hints": [
+      "How often has it been halved at this height?",
+      "Half of a half is a quarter: 5000 // 2 ** times."
+    ]
+  },
+  {
+    "id": 28,
+    "file": "blocks.py",
+    "title": "The first line",
+    "target": "first_tx",
+    "optional": false,
+    "tags": [
+      "blocks"
+    ],
+    "context": "The first transaction in each block is special. It makes money out of nothing. In 2010 two blocks in Bitcoin repeated an older one: same name, same place, so the new coin replaced the old one. That is why the height is in it.",
+    "task": "Return a Tx without spends and with one coin: `amount` for `owner`. The note is \"block 7\" for height 7.",
+    "example": ">>> first_tx(7, \"ann\", 5000)\nTx(spends=(), coins=(Coin(amount=5000, owner='ann'),), note='block 7')",
+    "predict": "Without the note, what would two blocks of the same miner have in common?",
+    "hints": [
+      "spends and coins are tuples. A tuple with one part needs a comma.",
+      "The place of a coin comes from tx_id. Same content, same place."
+    ]
+  },
+  {
+    "id": 29,
+    "file": "blocks.py",
+    "title": "How much may they take?",
+    "target": "check_first",
+    "optional": false,
+    "tags": [
+      "blocks"
+    ],
+    "context": "A first transaction makes money out of nothing, so everybody has to look at it. A miner who takes one coin too many gets nothing at all.",
+    "task": "Raise Invalid if `first` has spends, if its note is not the one that first_tx gives for this height, if one of its coins is negative, or if its coins together are worth more than `most`. Less than `most` is fine.",
+    "example": ">>> check_first(first_tx(7, \"ann\", 5000), 7, most=5000)      # correct: nothing happens",
+    "predict": "A miner makes two coins: 1000000 and -995000. Together that is 5000. What would they gain?",
+    "hints": [
+      "One condition after the other. Each can raise Invalid with its own message.",
+      "any(...) looks at each coin, and sum(...) at all together."
+    ]
+  },
+  {
+    "id": 30,
+    "file": "blocks.py",
+    "title": "One after the other",
+    "target": "run_txs",
+    "optional": false,
+    "tags": [
+      "blocks"
+    ],
+    "context": "In a block, a payment can use a coin that the payment before it made. So check and apply go together, one by one.",
+    "task": "For each transaction: check its spends, check its amounts, add its fee, and apply it. Return (coins after all of them, sum of the fees).",
+    "example": ">>> coins = {(\"t\", 0): Coin(80, public(11))}\n>>> after, fees = run_txs([pay(coins, 11, G, 70, 1)], coins)\n>>> fees, sum(coin.amount for coin in after.values())\n(1, 79)",
+    "predict": "A block holds two payments that use the same coin. What happens?",
+    "hints": [
+      "Each transaction sees the coins as the one before it left them.",
+      "Take the fee before you apply. Afterwards the old coins are gone."
+    ]
+  },
+  {
+    "id": 31,
+    "file": "blocks.py",
+    "title": "Make a block",
+    "target": "make_block",
+    "optional": false,
+    "tags": [
+      "blocks"
+    ],
+    "context": "Now put it together: the payments, your reward, the root, and the work.",
+    "task": "Put a first transaction before `txs`. It pays reward(height) and all fees to `owner`. root is the Merkle root of the names of all transactions. Return the Block with the mined header.",
+    "example": ">>> block = make_block(\"p\", 3, 60, 2**255, (), {}, \"ann\")\n>>> block.txs[0].coins[0].amount, enough_work(block.header)\n(5000, True)",
+    "predict": "You change one payment after you found the nonce. What do you have to do?",
+    "hints": [
+      "run_txs gives you the fees.",
+      "Header(parent, root, time, target) begins with nonce 0. Block.txs is a tuple."
+    ]
+  },
+  {
+    "id": 32,
+    "file": "blocks.py",
+    "title": "Trust nobody",
+    "target": "check_body",
+    "optional": false,
+    "tags": [
+      "blocks"
+    ],
+    "context": "Somebody sends you a block. He did the work, but that does not make him honest. In July 2015 many Bitcoin miners did not look into the blocks of others, and built several blocks on a wrong one.",
+    "task": "Raise Invalid if there are no transactions or the root is wrong. Then run all but the first, starting with `coins`. Check the first one: it may take the reward for this height and the fees. Apply it after the others, and return the coins.",
+    "example": ">>> block = make_block(\"p\", 3, 60, 2**255, (), {}, \"ann\")\n>>> list(check_body(block, 3, {}).values())\n[Coin(amount=5000, owner='ann')]\n",
+    "predict": "Why can no payment in this block use the coin of the first transaction?",
+    "hints": [
+      "first, *others = block.txs",
+      "run_txs checks the others, and tells you their fees."
+    ]
+  },
+  {
+    "id": 33,
+    "file": "chain.py",
+    "title": "From the first to the last",
+    "target": "Chain.line",
+    "optional": false,
+    "tags": [
+      "chain"
+    ],
+    "context": "Each block names its parent. So from any block there is exactly one way back to the beginning.",
+    "task": "Return the names of all blocks from the first one to `name`, in this order. self.entries[name] has the block and its height. The first block has height 0.",
+    "example": ">>> chain.line(third) == [first, second, third]\nTrue",
+    "predict": "Two blocks have the same parent. What do their lines have in common?",
+    "hints": [
+      "Go back from parent to parent, and turn the list around at the end.",
+      "entry.block.header.parent is the name of the parent."
+    ]
+  },
+  {
+    "id": 34,
+    "file": "chain.py",
+    "title": "Harder or easier",
+    "target": "Chain.target_after",
+    "optional": false,
+    "tags": [
+      "chain"
+    ],
+    "context": "Nobody announces a new target. Each computer works it out from the blocks that it has, and all get the same.",
+    "task": "Usually, return the target of `parent`. But if the height of the parent is WINDOW, 2 * WINDOW and so on, return next_target for the seconds between the block WINDOW places before it and the parent.",
+    "example": ">>> WINDOW, chain.entries[tenth].height, chain.entries[tenth].block.header.time\n(10, 10, 300)\n>>> chain.target_after(tenth) == next_target(old, 300)\nTrue",
+    "predict": "Between the block at height 10 and the one at 20, how many times did somebody wait for a block?",
+    "hints": [
+      "self.line(parent) has all blocks in their order.",
+      "Height 0 is a multiple of 10 as well. But there is nothing before it."
+    ],
+    "out_of_scope": [
+      "Bitcoin looks at 2016 blocks, but only at the 2015 waiting times between them. It is a mistake from 2009, and changing it would break the agreement."
+    ]
+  },
+  {
+    "id": 35,
+    "file": "chain.py",
+    "title": "Look at the head first",
+    "target": "Chain.check_header",
+    "optional": false,
+    "tags": [
+      "chain"
+    ],
+    "context": "A header is small, and checking it takes no time. To get a bad block past it, somebody has to do real work first. So this check comes before all others.",
+    "task": "The parent is known. Raise Invalid if the time is not later than that of the parent, if the target is not the one from target_after, or if there is not enough work.",
+    "example": ">>> chain.check_header(mine(Header(chain.tip, \"r\", 60, target)))      # correct",
+    "predict": "Why may a miner not choose the target?",
+    "hints": [
+      "Three tests, and you have the functions for two of them.",
+      "The header of the parent is in self.entries."
+    ]
+  },
+  {
+    "id": 36,
+    "file": "chain.py",
+    "title": "The branch with more work",
+    "target": "Chain.add",
+    "optional": false,
+    "tags": [
+      "chain"
+    ],
+    "context": "Two computers find a block at the same moment, and now there are two branches. Both are correct. One rule decides, and it needs no vote: more work wins.",
+    "task": "Check the header and the body. Keep an Entry under the name of the block: height, the work of the whole line, and the coins after it. If its line has more work than that of self.tip, it is the new tip.",
+    "example": ">>> chain.add(block)\n>>> chain.tip == block_id(block.header), chain.entries[chain.tip].height\n(True, 1)",
+    "predict": "Both branches have the same work. Which one stays the tip?",
+    "hints": [
+      "check_body needs the coins after the parent, and returns those after the block.",
+      "The parent's entry already knows the work of all before it."
+    ]
+  },
+  {
+    "id": 37,
+    "file": "chain.py",
+    "title": "How deep?",
+    "target": "Chain.confirmations",
+    "optional": false,
+    "tags": [
+      "chain"
+    ],
+    "context": "A payment is in a block. Can you send the goods? If another branch wins, the payment is gone. The more blocks are on top, the harder that is.",
+    "task": "Return 1 if the transaction with this name is in the tip, 2 if it is in the block before it, and so on. If it is not on the line to the tip, return 0.",
+    "example": ">>> chain.confirmations(tx_id(payment))       # 2 blocks came after it\n3",
+    "predict": "The payment is in a block, but on the other branch. What should the shop see?",
+    "hints": [
+      "Start at the tip and count.",
+      "self.line gives the way from the first block. You want the other direction."
+    ]
+  },
+  {
+    "id": 38,
+    "file": "chain.py",
+    "title": "What was lost",
+    "target": "Chain.dropped",
+    "optional": false,
+    "tags": [
+      "chain"
+    ],
+    "context": "Another branch won. The payments of the old one were correct, and their owners think that they are done. Somebody has to pick them up.",
+    "task": "Return the transactions that are in blocks on the line to `old`, but in none on the line to `new`. Leave out the first transaction of each block. The order is the one from the old line.",
+    "example": ">>> chain.dropped(old, new) == [payment]\nTrue",
+    "predict": "Why should nobody pick up the first transactions?",
+    "hints": [
+      "First find the blocks that are only on the old line.",
+      "A payment can be in both branches, in different blocks. Compare the names from tx_id."
+    ]
+  },
+  {
+    "id": 39,
+    "file": "pool.py",
+    "title": "The same coin twice",
+    "target": "Pool.rivals",
+    "optional": false,
+    "tags": [
+      "pool"
+    ],
+    "context": "A payment needs a block, and until then it waits in the pool. What if another one arrives that wants to use the same coin? Only one of them can be right.",
+    "task": "Return the names of all transactions in self.txs that use at least one coin that `tx` uses too. self.txs is {name: transaction}, and spend[:2] is the place of a coin.",
+    "example": ">>> pool.txs = {\"a\": Tx((Spend(\"t\", 0),), ()), \"b\": Tx((Spend(\"t\", 1),), ())}\n>>> pool.rivals(Tx((Spend(\"t\", 1), Spend(\"t\", 2)), ()))\n['b']",
+    "predict": "Is this always somebody who wants to cheat?",
+    "hints": [
+      "First collect all places that `tx` uses.",
+      "any(...) is true if one of many things is true."
+    ]
+  },
+  {
+    "id": 40,
+    "file": "pool.py",
+    "title": "Who pays more?",
+    "target": "Pool.add",
+    "optional": false,
+    "tags": [
+      "pool"
+    ],
+    "context": "Your payment has been waiting for hours, because the fee was too small. You want to send it again with a higher fee. For the pool that looks like cheating. So there is a rule.",
+    "task": "Check the spends and the amounts. If there are rivals, `tx` must have a higher fee than all of them together. Otherwise raise Invalid and change nothing. If it has, the rivals go. Then keep `tx` under its name.",
+    "example": ">>> pool.add(pay(coins, 11, G, 70, fee=1), coins)\n>>> pool.add(pay(coins, 11, G, 70, fee=5), coins)\n>>> [fee(tx, coins) for tx in pool.txs.values()]\n[5]",
+    "predict": "Why does the new one have to pay more, and not the same?",
+    "hints": [
+      "The checks from money.py raise Invalid by themselves.",
+      "Do not remove anything before you are sure."
+    ],
+    "out_of_scope": [
+      "A payment that uses a coin from another waiting payment must wait outside. Real pools can deal with that."
+    ]
+  },
+  {
+    "id": 41,
+    "file": "pool.py",
+    "title": "The best first",
+    "target": "Pool.pick",
+    "optional": false,
+    "tags": [
+      "pool"
+    ],
+    "context": "A block has only so much room. The miner gets the fees, so guess who goes first.",
+    "task": "Return a list of the waiting transactions with the highest fees, the highest first, but not more than `most`.",
+    "example": ">>> [fee(tx, coins) for tx in pool.pick(coins, most=2)]      # waiting: 3, 9 and 5\n[9, 5]",
+    "predict": "Your payment is large, and the fee is small. Does the amount help?",
+    "hints": [
+      "sorted can take a function that says what to compare.",
+      "A slice may be longer than the list."
+    ],
+    "out_of_scope": [
+      "In Bitcoin a block has a limit for its size, so miners look at the fee for each byte."
+    ]
+  },
+  {
+    "id": 42,
+    "file": "pool.py",
+    "title": "Tidy up",
+    "target": "Pool.clean",
+    "optional": false,
+    "tags": [
+      "pool"
+    ],
+    "context": "A new block came. Some payments of the pool are in it, and others want coins that are gone now. Neither has to wait any more.",
+    "task": "Remove each transaction from self.txs that uses a coin that is not in `coins`.",
+    "example": ">>> pool.txs = {\"a\": Tx((Spend(\"t\", 0),), ()), \"b\": Tx((Spend(\"t\", 1),), ())}\n>>> pool.clean({(\"t\", 1): Coin(5, G)})\n>>> list(pool.txs)\n['b']",
+    "predict": "How does this also remove the payments that are in the new block?",
+    "hints": [
+      "All coins of a transaction must still be there.",
+      "You cannot remove from a dict while you go through it. Make a new one."
+    ]
+  },
+  {
+    "id": 43,
+    "file": "node.py",
+    "title": "Tell the others",
+    "target": "Node.tell",
+    "optional": false,
+    "tags": [
+      "node"
+    ],
+    "context": "There is no centre in this network. Each computer tells its neighbours what it knows, and they tell theirs.",
+    "task": "Send (kind, data) to each name in self.network.neighbours(self.name), but not to `but`. self.network.send(sender, receiver, kind, data) sends one message.",
+    "example": ">>> node.name, node.network.neighbours(\"ann\")\n('ann', ['bob', 'eve'])\n>>> node.tell(\"tx\", \"...\", but=\"bob\")\n>>> node.network.sent\n[('ann', 'eve', 'tx', '...')]",
+    "predict": "Why not tell the one who told you?",
+    "hints": [
+      "The sender is you.",
+      "`but` is None if everybody should hear it."
+    ]
+  },
+  {
+    "id": 44,
+    "file": "node.py",
+    "title": "A payment arrives",
+    "target": "Node.on_tx",
+    "optional": false,
+    "tags": [
+      "node"
+    ],
+    "context": "Every computer hears of every payment, often many times and from different sides. If each one told it again each time, the messages would never end.",
+    "task": "If the payment is already in self.pool.txs, do nothing. Otherwise try to add it to the pool with self.coins(). If that raises Invalid, forget it. If it works, tell all but the sender: the kind is \"tx\".",
+    "example": ">>> node.on_tx(\"bob\", payment)\n>>> node.on_tx(\"eve\", payment)\n>>> node.network.sent == [(\"ann\", \"eve\", \"tx\", payment)]\nTrue",
+    "predict": "A stranger sends you a million wrong payments. How many do you pass on?",
+    "hints": [
+      "self.pool.txs has the names as its keys.",
+      "try and except Invalid."
+    ]
+  },
+  {
+    "id": 45,
+    "file": "node.py",
+    "title": "After a change",
+    "target": "Node.refresh",
+    "optional": false,
+    "tags": [
+      "node"
+    ],
+    "context": "The tip has changed. Perhaps by one block, perhaps to another branch. Now the pool is out of date.",
+    "task": "First clean the pool with self.coins(). Then try to add each transaction that chain.dropped(old, new tip) returns. If one raises Invalid, go on with the next.",
+    "example": ">>> node.refresh(old)                 # the payment was only on the old branch\n>>> list(node.pool.txs.values()) == [payment]\nTrue",
+    "predict": "The payment of the thief won on the new branch, with the same coin. What happens to the one to the shop?",
+    "hints": [
+      "self.chain.tip is already the new one.",
+      "The try belongs inside the loop."
+    ]
+  },
+  {
+    "id": 46,
+    "file": "node.py",
+    "title": "A good block",
+    "target": "Node.accept",
+    "optional": false,
+    "tags": [
+      "node"
+    ],
+    "context": "A block arrives and you know its parent. Now all that you built works together.",
+    "task": "Try to add it to self.chain. If it raises Invalid, return False. If the tip changed, call self.refresh with the old tip. Then tell all but the sender: the kind is \"block\". Return True.",
+    "example": ">>> node.accept(\"bob\", block)\nTrue\n>>> node.accept(\"bob\", wrong)\nFalse",
+    "predict": "A good block does not change the tip, because its branch has less work. Why tell the others anyway?",
+    "hints": [
+      "Remember the tip before you add.",
+      "Only what you checked yourself goes to the others."
+    ]
+  },
+  {
+    "id": 47,
+    "file": "node.py",
+    "title": "A piece is missing",
+    "target": "Node.on_block",
+    "optional": false,
+    "tags": [
+      "node"
+    ],
+    "context": "Your computer was cut off for an hour. Then a block arrives, and you do not know its parent. It would be wrong to throw it away.",
+    "task": "If the block is in self.chain.entries, do nothing. If its parent is not, append it to the list self.waiting[parent], and send (\"want\", parent) to the sender. Otherwise accept it. If that worked, take the blocks from the waiting list for this one, and call self.on_block for each, with the same sender.",
+    "example": ">>> node.on_block(\"bob\", second)              # the parent `first` is missing\n>>> node.network.sent == [(\"ann\", \"bob\", \"want\", second.header.parent)]\nTrue",
+    "predict": "You missed nine blocks, and the tenth arrives. How many questions do you ask?",
+    "hints": [
+      "There are three cases, and only the last one accepts.",
+      "self.waiting.pop(name, []) gives the list and removes it."
+    ],
+    "out_of_scope": [
+      "With a thousand missing blocks, a function that calls itself goes too deep for Python. A real computer also limits how many blocks can wait, or a stranger could fill its memory."
+    ]
+  },
+  {
+    "id": 48,
+    "file": "node.py",
+    "title": "Your turn",
+    "target": "Node.found",
+    "optional": false,
+    "tags": [
+      "node"
+    ],
+    "context": "Your computer won the lottery. Nobody has to give you permission for your block. After this stage, `python3 run.py` starts the network, cuts it in two, and a thief uses the cut.",
+    "task": "Make a block after the tip: its height is one more, its time is `time`, but at least one second after the tip. Take the target from self.next_target() and up to MOST payments from the pool. The reward is for self.owner. Then give it to self.on_block, with your own name as the sender.",
+    "example": ">>> node.found(time=60)\n>>> tip = node.chain.entries[node.chain.tip]\n>>> tip.height, tip.block.header.time\n(1, 60)",
+    "predict": "Why do you check your own block like that of a stranger?",
+    "hints": [
+      "make_block(parent, height, time, target, txs, coins, owner)",
+      "self.chain.entries[self.chain.tip] tells you the height and the time of the tip."
+    ]
+  },
+  {
+    "id": 49,
+    "file": "attack.py",
+    "title": "The race",
+    "target": "catch_up",
+    "optional": false,
+    "tags": [
+      "attack"
+    ],
+    "context": "In the network the thief needed luck: a cut. But he can also build his own branch in secret. The others are some blocks ahead. Can he make up for it?",
+    "task": "`share` is his part of all computing power, so each new block is his with this chance. Return the chance that he ever makes up for `behind` blocks: 1.0 if he has half or more, or if he is not behind. Otherwise (share / rest) ** behind, where rest is 1 - share.",
+    "example": ">>> catch_up(0.25, 1)\n0.3333333333333333\n>>> catch_up(0.5, 100)\n1.0",
+    "predict": "He has a third of the power and is 3 blocks behind. Is his chance 1/8 or 1/27?",
+    "hints": [
+      "First the two easy cases.",
+      "rest is the chance that a block is not his."
+    ]
+  },
+  {
+    "id": 50,
+    "file": "attack.py",
+    "title": "Is it safe now?",
+    "target": "risk",
+    "optional": false,
+    "tags": [
+      "attack"
+    ],
+    "context": "You wait for some confirmations before you send the goods. In that time the thief works too, and he may already be ahead. The Bitcoin paper ends with a calculation like this one.",
+    "task": "While the others find z blocks, he finds k. The chance of k = 0 is rest ** z. For the next k, multiply by share * (z + k) / (k + 1). For each k up to z, multiply its chance by that of never catching up from z + 1 - k behind. Return 1 less the sum.",
+    "example": ">>> round(risk(0.1, 1), 4)\n0.0311\n>>> round(risk(0.1, 6), 4)\n0.0001",
+    "predict": "Is waiting for 6 confirmations twice as safe as waiting for 3?",
+    "hints": [
+      "For each k: the chance for this k, times the chance that he does not make it.",
+      "Keep the chance for k in a variable, and change it at the end of each round."
+    ],
+    "out_of_scope": [
+      "He must get ahead, because of two equal branches the older one stays, and he begins when he pays. The paper gives him one block before that. Then the risk is larger: 1.7% in place of 0.3% for 10% and 3 blocks."
+    ]
+  },
+  {
+    "id": 51,
+    "file": "attack.py",
+    "title": "How long should I wait?",
+    "target": "wait_for",
+    "optional": false,
+    "tags": [
+      "attack"
+    ],
+    "context": "The shop does not want formulas. It wants to know when to send the goods.",
+    "task": "Return the smallest number of confirmations, from 1 on, with a risk below `limit`. If the thief has half of the power or more, no number is enough: return None.",
+    "example": ">>> wait_for(0.1, limit=0.001)\n4\n>>> wait_for(0.3, limit=0.001)\n29",
+    "predict": "The thief has 0.45 instead of 0.3. Is it a little longer, or much longer?",
+    "hints": [
+      "Try one number after the other.",
+      "Without the case of None it would never end."
+    ]
+  },
+  {
+    "id": 52,
+    "file": "attack.py",
+    "title": "Play it",
+    "target": "race",
+    "optional": false,
+    "tags": [
+      "attack"
+    ],
+    "context": "A formula can be wrong, and you would not notice. So play the attack many times and count. `python3 run.py` puts both numbers side by side.",
+    "task": "Each new block is his if random.random() < share, else it belongs to the others. First play until the others have `confirmations` blocks, whatever happens. Go on until he has more than they have, and return True. If he is 50 behind, he gives up: return False.",
+    "example": ">>> from random import Random\n>>> dice = Random(1)\n>>> sum(race(0.3, 3, dice) for _ in range(1000)) / 1000       # risk(0.3, 3) is 0.18\n0.178",
+    "predict": "Why can you not simply play until he wins?",
+    "hints": [
+      "Two numbers are enough: his blocks, and those of the others.",
+      "As long as the others do not have enough confirmations, nobody can win."
+    ]
+  }
+]

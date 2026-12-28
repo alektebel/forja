@@ -447,7 +447,7 @@ const HOME_MORE = [
   ["websocket", "websocket-from-scratch", "WebSocket", "Networking", "Framing, masking, the upgrade", "websocket"],
   ["mqtt-broker", "mqtt-broker-from-scratch", "MQTT broker", "Networking", "Topics, QoS and retained messages", "mqtt"],
   ["concurrent-servers", "concurrent-servers-from-scratch", "Concurrent servers", "Networking", "Threads, event loops, backpressure", "servers"],
-  ["blockchain", "blockchain-from-scratch", "Blockchain", "Networking", "Keys, ledgers and a gossip net", "chain"],
+  ["blockchain", "blockchain-from-scratch", "Blockchain", "Networking", "Coins, proof of work, nodes that agree, and a thief", "chain"],
   ["credit-origination", "credit-origination-from-scratch", "Credit origination", "Finance", "Policy rules and decisioning", "credit"],
   ["irb-capital", "irb-capital-from-scratch", "IRB capital", "Finance", "PD, LGD, EAD and RWA", "capital"],
   ["sas-lgd", "sas-lgd-from-scratch", "SAS y LGD", "Finance", "Contagio, recuperaciones y LGD ponderada", "capital", "SAS y LGD", "Finanzas"],
