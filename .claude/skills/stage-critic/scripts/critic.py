@@ -17,7 +17,7 @@ Gates
               pass while that function does not exist
   accept      correct code that differs from the solution (ACCEPTED in mutations.py) passes
   page        one target, no answer given away, short enough, hints without code
-  speed       no stage takes longer than SLOW seconds
+  speed       no stage takes longer than SLOW seconds, or than "seconds" in its lesson
 """
 
 import argparse
@@ -110,7 +110,7 @@ class Critic:
             status, detail, took = rows.get(row["id"], ("MISSING", err, 0))
             if status != "PASS":
                 self.say("BLOCK", row["id"], "reference", f"solution gives {status}: {detail}")
-            elif took > SLOW:
+            elif took > row.get("seconds", SLOW):
                 self.say("BLOCK", row["id"], "speed", f"takes {took:.1f}s")
 
     def template(self):

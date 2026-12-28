@@ -757,6 +757,7 @@
  },
  {
   "id": 43,
+  "seconds": 45,
   "file": "train.py",
   "title": "Train your GPT",
   "target": "train",

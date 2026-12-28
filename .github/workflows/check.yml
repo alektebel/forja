@@ -1,0 +1,35 @@
+name: Check courses
+
+# Every course that can check itself, the tests of the site, and the TCP/IP stack against
+# the real Linux. It publishes nothing. The same on your computer: scripts/check_courses.sh
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy
+      - name: Tests of the site
+        run: node --test codecraft/web/*.test.cjs
+      - name: The site can be built
+        run: python3 scripts/forja_site.py "$RUNNER_TEMP/forja-site"
+      - name: Courses
+        run: scripts/check_courses.sh
+      - name: TCP/IP against Linux, with a tenth of the frames lost
+        if: always()
+        run: sudo unshare -n "$(which python3)" tcp-ip-from-scratch/validate_course.py linux 0.1

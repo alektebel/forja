@@ -1,6 +1,6 @@
 # Blockchain From Scratch
 
-
+A small Bitcoin that grows until five computers agree on who has how much: signatures, coins, proof of work, branches, a network, and a thief who tries to pay twice.
 
 **52 short stages.** Build one behavior at a time in your editor.
 

@@ -1,6 +1,6 @@
 # Infrastructure From Scratch
 
-
+One link shortener that grows until it survives a dead database and an abusive client: cache, connection pool, rate limits, circuit breaker, quorums.
 
 **51 short stages.** Build one behavior at a time in your editor.
 
