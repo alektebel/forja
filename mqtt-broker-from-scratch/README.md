@@ -278,9 +278,9 @@ Deliberately left out, so you know the boundary:
 ## Where this sits
 
 This is the third slot in the repository's L phase, *Programs that talk*, and it
-closes it: L1 `tcp-ip-from-scratch` builds the wire this course refuses to look
-inside — a link that loses, duplicates and reorders, and a stack whose ledger is
-cross-checked against what the wire kept — and J4
+closes it: L1 `tcp-ip-from-scratch` builds the network this course refuses to look
+inside — a stack that turns wires which lose, double and reorder into a stream of
+bytes — and J4
 `sandbox-capabilities-from-scratch` is where the policy that decides who may
 publish where is the subject rather than a provided table. It also inherits the
 discipline of J1's clock and J3's log: the transport here is the same trick as L2's

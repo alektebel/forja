@@ -37,6 +37,7 @@ BASELINE = {
     "compiler-and-vgpu": 56,
     "blockchain-from-scratch": 52,
     "autograd-from-scratch": 32,
+    "tcp-ip-from-scratch": 53,
 }
 
 # Suffix -> (primary marker that cannot lie, fallback comment marker). The

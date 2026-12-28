@@ -1,0 +1,989 @@
+[
+  {
+    "id": 1,
+    "file": "frames.py",
+    "title": "Bytes on a wire",
+    "target": "write_frame",
+    "optional": false,
+    "tags": [
+      "frames"
+    ],
+    "context": "A cable carries bytes and knows nothing else. So two computers must agree what each byte means. On Ethernet, the first 14 say who it is for, who sent it, and what is inside.",
+    "task": "Return the frame as bytes: `to`, `sender`, `kind` (2 bytes, the large end first), then the data. If the whole has less than 60 bytes, add zeros at the end.",
+    "example": ">>> frame = Frame(\"02:00:00:00:00:02\", \"02:00:00:00:00:01\", 0x0800, b\"hi\")\n>>> write_frame(frame)[:18].hex(\" \")\n'02 00 00 00 00 02 02 00 00 00 00 01 08 00 68 69 00 00'\n>>> len(write_frame(frame))\n60",
+    "predict": "The receiver gets 46 bytes of data. How could it find out that only 2 of them are real?",
+    "hints": [
+      "mac_bytes(text) gives the 6 bytes of an address.",
+      "data.ljust(60, b\"\\0\") fills up at the end."
+    ],
+    "out_of_scope": [
+      "Real frames also have 4 bytes at the end that show if something broke. The network card makes and checks them."
+    ]
+  },
+  {
+    "id": 2,
+    "file": "frames.py",
+    "title": "What did arrive?",
+    "target": "read_frame",
+    "optional": false,
+    "tags": [
+      "frames"
+    ],
+    "context": "Now the other side. Everything that arrives was made by somebody else, perhaps with mistakes. So reading always has two results: the thing, or None.",
+    "task": "Return the Frame in these bytes. The addresses are text again, and `kind` is a number. The data is everything after the first 14 bytes, zeros included. With less than 14 bytes, return None.",
+    "example": ">>> read_frame(bytes.fromhex(\"020000000002 020000000001 0800\") + b\"hi\")\nFrame(to='02:00:00:00:00:02', sender='02:00:00:00:00:01', kind=2048, data=b'hi')\n>>> read_frame(b\"hello\") is None\nTrue",
+    "predict": "Should you remove the zeros at the end of the data?",
+    "hints": [
+      "mac_text(data) makes the text.",
+      "int.from_bytes(data[12:14], \"big\") makes a number from two bytes."
+    ]
+  },
+  {
+    "id": 3,
+    "file": "frames.py",
+    "title": "Who has 10.0.1.1?",
+    "target": "write_arp",
+    "optional": false,
+    "tags": [
+      "frames"
+    ],
+    "context": "Programs use addresses such as 10.0.1.1. The wire uses the addresses of the network cards. To find one from the other, you ask everybody on the wire: who has 10.0.1.1? The question is a small message, called ARP.",
+    "task": "Return the message as bytes: ARP_HEAD, `kind` in 2 bytes, then `mac`, `ip`, `to_mac` and `to_ip`.",
+    "example": ">>> write_arp(Arp(1, \"02:00:00:00:00:01\", \"10.0.1.2\", \"00:00:00:00:00:00\", \"10.0.1.1\")).hex(\" \", 2)\n'0001 0800 0604 0001 0200 0000 0001 0a00 0102 0000 0000 0000 0a00 0101'",
+    "predict": "In a question, to_mac is all zeros. Why?",
+    "hints": [
+      "ip_bytes(\"10.0.1.1\") gives 4 bytes.",
+      "mac and ip belong to the sender. The other two belong to the receiver."
+    ]
+  },
+  {
+    "id": 4,
+    "file": "frames.py",
+    "title": "Read the question",
+    "target": "read_arp",
+    "optional": false,
+    "tags": [
+      "frames"
+    ],
+    "context": "ARP was made for many kinds of networks. The first 6 bytes say which kinds of addresses follow. We know only one.",
+    "task": "Return the Arp in these bytes, or None if they do not begin with ARP_HEAD or are fewer than 28. There may be more: those are the zeros that filled up the frame.",
+    "example": ">>> read_arp(ARP_HEAD + bytes([0, 2, 2, 0, 0, 0, 0, 2, 10, 0, 1, 1, 2, 0, 0, 0, 0, 1, 10, 0, 1, 2]))\nArp(kind=2, mac='02:00:00:00:00:02', ip='10.0.1.1', to_mac='02:00:00:00:00:01', to_ip='10.0.1.2')",
+    "predict": "Anybody can answer the question with their own mac. What could they do then?",
+    "hints": [
+      "The parts begin at 6, 8, 14, 18 and 24.",
+      "mac_text and ip_text make text from bytes."
+    ]
+  },
+  {
+    "id": 5,
+    "file": "packets.py",
+    "title": "Did it break on the way?",
+    "target": "checksum",
+    "optional": false,
+    "tags": [
+      "packets"
+    ],
+    "context": "Bytes can change on the way. So the sender adds them up and sends the sum too. The receiver adds up everything, the sum included, and gets 0 if all is well.",
+    "task": "Add up the bytes in pairs, each pair as one number, the large end first. If one byte is left, a 0 follows it. While the sum is above 0xFFFF, add what is above the lowest 16 bits to them. Return 0xFFFF - sum.",
+    "example": ">>> hex(checksum(bytes([0, 1, 0, 2])))\n'0xfffc'\n>>> checksum(bytes([0, 1, 0, 2, 0xFF, 0xFC]))\n0",
+    "predict": "Two pairs change places. Does the checksum notice?",
+    "hints": [
+      "total & 0xFFFF are the lowest 16 bits, and total >> 16 is the rest.",
+      "After one time, the sum may still be too large."
+    ]
+  },
+  {
+    "id": 6,
+    "file": "packets.py",
+    "title": "Through many wires",
+    "target": "write_packet",
+    "optional": false,
+    "tags": [
+      "packets"
+    ],
+    "context": "A frame reaches only the computers on its own wire. To go further, you put a packet into the frame. It carries the addresses of the two ends, and they stay the same on the whole way.",
+    "task": "Return the packet as bytes: the 20 bytes of HEAD, and the data. The length counts both. First make the head with 0 as checksum. Then calculate the checksum of these 20 bytes and put it into bytes 10 and 11.",
+    "example": ">>> write_packet(Packet(\"10.0.1.2\", \"10.0.2.2\", 17, b\"hi\")).hex(\" \", 2)\n'4500 0016 0000 4000 4011 23d4 0a00 0102 0a00 0202 6869'",
+    "predict": "The checksum does not cover the data. Who looks after that?",
+    "hints": [
+      "struct.pack(HEAD, 0x45, 0, length, 0, 0x4000, ttl, protocol, 0, sender, to) makes the 20 bytes.",
+      "head[:10] + the two bytes + head[12:]"
+    ],
+    "out_of_scope": [
+      "0x4000 means: do not cut this packet into pieces. So it has to fit into a frame, which holds 1500 bytes."
+    ]
+  },
+  {
+    "id": 7,
+    "file": "packets.py",
+    "title": "Is this a packet?",
+    "target": "read_packet",
+    "optional": false,
+    "tags": [
+      "packets"
+    ],
+    "context": "This data may come from anywhere in the world. The length in it can be a lie, and so can everything else. Look at it before you believe it.",
+    "task": "Return the Packet. The low half of the first byte says how long the head is, in steps of 4 bytes. The data goes from there to the length. Return None if the high half is not 4, the checksum of the head is not 0, or the lengths do not fit.",
+    "example": ">>> raw = bytes.fromhex(\"4500001600004000401123d40a0001020a0002026869\")\n>>> read_packet(raw + bytes(24))\nPacket(sender='10.0.1.2', to='10.0.2.2', protocol=17, data=b'hi', ttl=64)\n>>> read_packet(raw[:-1]) is None\nTrue",
+    "predict": "A frame has at least 46 bytes of data. How do you know now which of them are real?",
+    "hints": [
+      "data[0] >> 4 is the high half, and data[0] % 16 the low one.",
+      "20 <= size <= length <= len(data): all of this must be true."
+    ],
+    "out_of_scope": [
+      "A large packet can also be cut into pieces. We do not put them together again."
+    ]
+  },
+  {
+    "id": 8,
+    "file": "packets.py",
+    "title": "The same network?",
+    "target": "inside",
+    "optional": false,
+    "tags": [
+      "packets"
+    ],
+    "context": "Addresses are given out in blocks. 10.0.1.0/24 means: all addresses that have the same first 24 bits. So one line in a table is enough for a whole office.",
+    "task": "Return whether `ip` belongs to `net`. The number after the / says how many bits must be the same, from the left.",
+    "example": ">>> inside(\"10.0.1.77\", \"10.0.1.0/24\"), inside(\"10.0.2.77\", \"10.0.1.0/24\")\n(True, False)\n>>> inside(\"8.8.8.8\", \"0.0.0.0/0\")\nTrue",
+    "predict": "How many addresses are in 10.0.1.0/30?",
+    "hints": [
+      "An address is one number with 32 bits: int.from_bytes(ip_bytes(ip), \"big\").",
+      "number >> 8 throws the last 8 bits away. For /24 that leaves the first 24."
+    ]
+  },
+  {
+    "id": 9,
+    "file": "packets.py",
+    "title": "Which way?",
+    "target": "best_route",
+    "optional": false,
+    "tags": [
+      "packets"
+    ],
+    "context": "No computer knows the whole way. Each has a small table: for this block of addresses, go there next. Usually one line fits everything, 0.0.0.0/0, and leads to your router at home.",
+    "task": "`routes` is a list of Route(net, via, card). Return the one whose net the ip is inside. If there are several, take the one with the largest number after the /. If there is none, return None.",
+    "example": ">>> routes = [Route(\"0.0.0.0/0\", \"10.0.1.1\", None), Route(\"10.0.1.0/24\", None, None)]\n>>> best_route(routes, \"10.0.1.77\").net, best_route(routes, \"8.8.8.8\").net\n('10.0.1.0/24', '0.0.0.0/0')",
+    "predict": "Why does the line with more bits win, and not the first one that fits?",
+    "hints": [
+      "First collect all that fit.",
+      "max(..., key=..., default=None) also works for an empty list."
+    ]
+  },
+  {
+    "id": 10,
+    "file": "messages.py",
+    "title": "Are you there?",
+    "target": "write_ping",
+    "optional": false,
+    "tags": [
+      "messages"
+    ],
+    "context": "A ping is the simplest message for a packet: please send this back. It shows if the way works, in both directions.",
+    "task": "Return the ping as bytes: `kind` and 0 in one byte each, then the checksum, `id` and `number` in 2 bytes each, then the data. The checksum is that of the whole, made with 0 in its place.",
+    "example": ">>> write_ping(Ping(8, 7, 1, b\"hi\")).hex(\" \")\n'08 00 8f 8e 00 07 00 01 68 69'",
+    "predict": "You send three pings at once. How do you know which answer belongs to which?",
+    "hints": [
+      "struct.pack(\">BBHHH\", ...) makes the first 8 bytes.",
+      "It is the same trick as in write_packet, but now the data counts too."
+    ]
+  },
+  {
+    "id": 11,
+    "file": "messages.py",
+    "title": "An answer?",
+    "target": "read_ping",
+    "optional": false,
+    "tags": [
+      "messages"
+    ],
+    "context": "The answer has the same shape. Only its kind is 0 in place of 8.",
+    "task": "Return the Ping in these bytes. Return None if there are fewer than 8, or if the checksum of everything is not 0.",
+    "example": ">>> read_ping(bytes.fromhex(\"08008f8e000700016869\"))\nPing(kind=8, id=7, number=1, data=b'hi')\n>>> read_ping(bytes.fromhex(\"08008f8e000700016868\")) is None\nTrue",
+    "predict": "Which mistakes would this checksum not find?",
+    "hints": [
+      "struct.unpack(\">BBHHH\", data[:8]) gives five numbers.",
+      "checksum(data) is 0 if all is well."
+    ]
+  },
+  {
+    "id": 12,
+    "file": "messages.py",
+    "title": "For which program?",
+    "target": "port_checksum",
+    "optional": false,
+    "tags": [
+      "messages"
+    ],
+    "context": "A packet reaches a computer, but many programs run there. So the data begins with a port, a number for each program. If the packet comes to the wrong computer, its ports mean nothing. Therefore the addresses are checked again.",
+    "task": "Return the checksum of these bytes, one after the other: `sender` and `to` (4 bytes each), `protocol` and the length of `data` (2 bytes each), and `data`.",
+    "example": ">>> port_checksum(\"10.0.1.2\", \"10.0.2.2\", 17, b\"hi\")\n32895\n>>> port_checksum(\"10.0.1.2\", \"10.0.2.3\", 17, b\"hi\")\n32894",
+    "predict": "These 12 bytes are not sent. How does the receiver get them?",
+    "hints": [
+      "struct.pack(\">HH\", protocol, len(data)) makes 4 bytes.",
+      "checksum does the rest."
+    ]
+  },
+  {
+    "id": 13,
+    "file": "messages.py",
+    "title": "Send it and hope",
+    "target": "write_datagram",
+    "optional": false,
+    "tags": [
+      "messages"
+    ],
+    "context": "The simplest thing for a program to send is a datagram: ports, length, checksum, data. If it gets lost, nobody tells you. For a short question that is fine, because you can ask again.",
+    "task": "Return it as bytes: `from_port`, `to_port`, the length with these 8 bytes, the checksum (2 bytes each), then the data. Use port_checksum with 0 in its place and protocol UDP. If the checksum is 0, write 0xFFFF.",
+    "example": ">>> write_datagram(\"10.0.1.2\", \"10.0.2.2\", Datagram(5000, 53, b\"hi\")).hex(\" \", 2)\n'1388 0035 000a 6cb0 6869'",
+    "predict": "Add 0xFFFF to a sum and fold it. What is the difference to adding 0?",
+    "hints": [
+      "In this message, 0 as checksum has another meaning: there is none.",
+      "number or 0xFFFF is 0xFFFF if the number is 0."
+    ]
+  },
+  {
+    "id": 14,
+    "file": "messages.py",
+    "title": "Read it",
+    "target": "read_datagram",
+    "optional": false,
+    "tags": [
+      "messages"
+    ],
+    "context": "You need the addresses for the checksum, so this function gets the whole packet.",
+    "task": "Return the Datagram in packet.data. Return None if there are fewer than 8 bytes, if the length is below 8 or more than there is, or if the checksum is wrong. If the checksum in it is 0, do not check. What comes after the length does not belong to it.",
+    "example": ">>> read_datagram(Packet(\"10.0.1.2\", \"10.0.2.2\", 17, bytes.fromhex(\"13880035000a6cb06869\")))\nDatagram(from_port=5000, to_port=53, data=b'hi')",
+    "predict": "The length is already in the packet. What could happen if you trusted this second one without a look?",
+    "hints": [
+      "With the checksum inside, port_checksum gives 0 if all is well.",
+      "Cut the data at the length before you check it."
+    ]
+  },
+  {
+    "id": 15,
+    "file": "host.py",
+    "title": "Ask first, then send",
+    "target": "Host.hand_over",
+    "optional": false,
+    "tags": [
+      "host"
+    ],
+    "context": "You want to send a packet to a computer on your wire, but you know only its ip. If you have asked before, the mac is in self.macs. If not, the packet has to wait.",
+    "task": "If the mac for `ip` is known, transmit the packet as a frame of kind IP. If not, add the packet to the list self.waiting[ip] and transmit a question: a frame of kind ARP to EVERYBODY, with NOBODY as to_mac.",
+    "example": ">>> wire = Wire(World())\n>>> host = Host(wire.world, [Card(wire, \"02:00:00:00:00:01\", \"10.0.1.2\", \"10.0.1.0/24\")])\n>>> host.hand_over(host.cards[0], \"10.0.1.1\", Packet(\"10.0.1.2\", \"10.0.1.1\", 1, b\"\"))\n>>> read_frame(wire.log[0][1]).to, list(host.waiting)\n('ff:ff:ff:ff:ff:ff', ['10.0.1.1'])",
+    "predict": "The question gets lost, and nobody answers. What happens to the packet?",
+    "hints": [
+      "self.transmit(card, mac, kind, data) puts the frame together.",
+      "The question comes from card.mac and card.ip."
+    ]
+  },
+  {
+    "id": 16,
+    "file": "host.py",
+    "title": "Answer, and learn",
+    "target": "Host.on_arp",
+    "optional": false,
+    "tags": [
+      "host"
+    ],
+    "context": "An ARP message has arrived at `card`. If it is not for this card, you ignore it. Otherwise it tells you the mac of the sender, and that may be what your packets are waiting for.",
+    "task": "If to_ip is not card.ip, do nothing. Otherwise remember the sender in self.macs. Hand over all packets that wait for this ip, and remove them from self.waiting. If it was a question, transmit an answer: an Arp of kind ANSWER, only to the sender.",
+    "example": ">>> wire = Wire(World())\n>>> host = Host(wire.world, [Card(wire, \"02:00:00:00:00:01\", \"10.0.1.2\", \"10.0.1.0/24\")])\n>>> host.on_arp(host.cards[0], Arp(1, \"02:00:00:00:00:02\", \"10.0.1.1\", NOBODY, \"10.0.1.2\"))\n>>> host.macs\n{'10.0.1.1': '02:00:00:00:00:02'}\n>>> read_arp(read_frame(wire.log[0][1]).data).kind\n2",
+    "predict": "Why learn from a question too, and not only from answers?",
+    "hints": [
+      "self.waiting.pop(ip, []) gives the list and removes it.",
+      "In the answer, your own mac and ip come first."
+    ],
+    "out_of_scope": [
+      "Real computers forget a mac after some minutes, because cards get replaced. Here the next message of a new card corrects it."
+    ]
+  },
+  {
+    "id": 17,
+    "file": "host.py",
+    "title": "Out it goes",
+    "target": "Host.send",
+    "optional": false,
+    "tags": [
+      "host"
+    ],
+    "context": "A program says: this data, to this address. It does not care which wire it is, or who is next.",
+    "task": "Find the best route in self.routes. If there is none, return False. Otherwise make a Packet with the ip of the card of this route as sender. Hand it over to route.via, or to `to` itself if via is None. Return True.",
+    "example": ">>> wire = Wire(World())\n>>> host = Host(wire.world, [Card(wire, \"02:00:00:00:00:01\", \"10.0.1.2\", \"10.0.1.0/24\")])\n>>> host.send(\"10.0.1.1\", 1, b\"\"), host.send(\"8.8.8.8\", 1, b\"\")\n(True, False)",
+    "predict": "The packet for 8.8.8.8 goes to your router first. Which ip is in the packet, and whose mac is in the frame?",
+    "hints": [
+      "self.hand_over(card, ip, packet) needs the ip of the next step.",
+      "route.via or to"
+    ]
+  },
+  {
+    "id": 18,
+    "file": "host.py",
+    "title": "The next step",
+    "target": "Host.pass_on",
+    "optional": false,
+    "tags": [
+      "host"
+    ],
+    "context": "A router is a computer with several cards that passes on what is not for it. If two routers point at each other, a packet would run for ever. So each step takes 1 from ttl, and at the end the packet is thrown away.",
+    "task": "If ttl is 1 or less, send a Ping to the sender: kind TOO_OLD, id 0, number 0, and as data the first 28 bytes of the packet. Otherwise find the best route and hand over the packet with ttl - 1. If there is no route, do nothing.",
+    "example": ">>> left, right = Wire(World()), Wire(World())\n>>> router = Host(left.world, [Card(left, \"02:00:00:00:00:01\", \"10.0.1.1\", \"10.0.1.0/24\"), Card(right, \"02:00:00:00:00:02\", \"10.0.2.1\", \"10.0.2.0/24\")], router=True)\n>>> router.pass_on(Packet(\"10.0.1.2\", \"10.0.2.2\", 17, b\"hi\", ttl=9))\n>>> router.waiting[\"10.0.2.2\"][0].ttl\n8",
+    "predict": "You send packets with ttl 1, 2, 3 and so on. What do you learn from the messages that come back?",
+    "hints": [
+      "packet._replace(ttl=...) makes a changed copy.",
+      "self.send does everything for the message. write_packet(packet)[:28] is the data."
+    ]
+  },
+  {
+    "id": 19,
+    "file": "host.py",
+    "title": "Yes, I am here",
+    "target": "Host.on_ping",
+    "optional": false,
+    "tags": [
+      "host"
+    ],
+    "context": "Somebody asks if you are there. Your computer answers this by itself, without any program.",
+    "task": "Read the ping in the packet. If it is an ECHO, send it back to the sender: the same id, number and data, but kind REPLY. Keep every other kind in self.pings, as a pair (sender, ping). Ignore what cannot be read.",
+    "example": ">>> wire = Wire(World())\n>>> host = Host(wire.world, [Card(wire, \"02:00:00:00:00:01\", \"10.0.1.2\", \"10.0.1.0/24\")])\n>>> host.on_ping(Packet(\"10.0.1.1\", \"10.0.1.2\", 1, write_ping(Ping(8, 7, 1, b\"hi\"))))\n>>> read_ping(host.waiting[\"10.0.1.1\"][0].data)\nPing(kind=0, id=7, number=1, data=b'hi')",
+    "predict": "What would happen if you also answered a REPLY?",
+    "hints": [
+      "ping._replace(kind=REPLY)",
+      "self.send(to, PING, data)"
+    ]
+  },
+  {
+    "id": 20,
+    "file": "host.py",
+    "title": "To the right program",
+    "target": "Host.on_datagram",
+    "optional": false,
+    "tags": [
+      "host"
+    ],
+    "context": "self.ports knows which function waits at which port. After this stage and two more, a computer can ask another one for the address of a name.",
+    "task": "Read the datagram in the packet. If its to_port is in self.ports, call the function there with the sender (an ip) and the datagram. Otherwise do nothing.",
+    "example": ">>> wire = Wire(World())\n>>> host = Host(wire.world, [Card(wire, \"02:00:00:00:00:01\", \"10.0.1.2\", \"10.0.1.0/24\")])\n>>> host.ports[53] = lambda sender, datagram: print(sender, \"says\", datagram.data)\n>>> host.on_datagram(Packet(\"10.0.1.1\", \"10.0.1.2\", 17, write_datagram(\"10.0.1.1\", \"10.0.1.2\", Datagram(5000, 53, b\"hi\"))))\n10.0.1.1 says b'hi'",
+    "predict": "How can the program answer? What does it know about the sender?",
+    "hints": [
+      "read_datagram returns None if something is wrong.",
+      "self.ports[port](...) calls the function."
+    ],
+    "out_of_scope": [
+      "A real computer sends a message if nobody waits at the port."
+    ]
+  },
+  {
+    "id": 21,
+    "file": "host.py",
+    "title": "For me?",
+    "target": "Host.on_packet",
+    "optional": false,
+    "tags": [
+      "host"
+    ],
+    "context": "A packet is for you if its address belongs to one of your cards. It does not matter through which card it came.",
+    "task": "If packet.to is the ip of one of self.cards, call the function in self.handlers for its protocol, if there is one. If it is for somebody else, call self.pass_on, but only if self.router is true.",
+    "example": ">>> wire = Wire(World())\n>>> host = Host(wire.world, [Card(wire, \"02:00:00:00:00:01\", \"10.0.1.2\", \"10.0.1.0/24\")])\n>>> host.handlers[99] = print\n>>> host.on_packet(Packet(\"10.0.1.1\", \"10.0.1.2\", 99, b\"hi\"))\nPacket(sender='10.0.1.1', to='10.0.1.2', protocol=99, data=b'hi', ttl=64)",
+    "predict": "Your laptop gets a packet for somebody else. Why should it not pass it on?",
+    "hints": [
+      "The ips of your cards: [card.ip for card in self.cards]",
+      "protocol in self.handlers says if there is a function."
+    ]
+  },
+  {
+    "id": 22,
+    "file": "host.py",
+    "title": "It is alive",
+    "target": "Host.on_frame",
+    "optional": false,
+    "tags": [
+      "host"
+    ],
+    "context": "The last piece of this file: bytes arrive at a card. Now all the others get something to do, and `python3 run.py` lets computers ping each other through two routers.",
+    "task": "Read the frame. Ignore it if it is not for card.mac or EVERYBODY. If its kind is ARP, read the Arp and call self.on_arp(card, arp). If it is IP, read the packet and call self.on_packet(packet). Ignore what cannot be read.",
+    "example": ">>> world = World(); wire = Wire(world)\n>>> one = Host(world, [Card(wire, \"02:00:00:00:00:01\", \"10.0.1.1\", \"10.0.1.0/24\")])\n>>> two = Host(world, [Card(wire, \"02:00:00:00:00:02\", \"10.0.1.2\", \"10.0.1.0/24\")])\n>>> one.send(\"10.0.1.2\", 1, write_ping(Ping(8, 7, 1, b\"hi\"))) and world.run(1) or one.pings\n[('10.0.1.2', Ping(kind=0, id=7, number=1, data=b'hi'))]",
+    "predict": "How many frames go over the wire for this first ping? And for the second?",
+    "hints": [
+      "read_frame, read_arp and read_packet return None if something is wrong.",
+      "The data of the frame is what read_arp and read_packet need."
+    ]
+  },
+  {
+    "id": 23,
+    "file": "segments.py",
+    "title": "A piece of a stream",
+    "target": "write_segment",
+    "optional": false,
+    "tags": [
+      "segments"
+    ],
+    "context": "Datagrams get lost, and long texts do not fit into one. TCP cuts the text into segments and gives each byte a number. So the other end can put them in order, and say what it has.",
+    "task": "Return the segment as bytes: the 20 bytes of HEAD, and the data. As in write_datagram, use port_checksum of everything, with protocol TCP and 0 in its place. It goes into bytes 16 and 17.",
+    "example": ">>> write_segment(\"10.0.1.2\", \"10.0.2.2\", Segment(50000, 80, 1000, 0, SYN, 8000)).hex(\" \", 2)\n'c350 0050 0000 03e8 0000 0000 5002 1f40 b216 0000'",
+    "predict": "`seq` has 32 bits. After how many bytes do the numbers begin again?",
+    "hints": [
+      "struct.pack(HEAD, from_port, to_port, seq, ack, 0x50, flags, window, 0, 0)",
+      "head[:16] + the two bytes + head[18:] + data"
+    ]
+  },
+  {
+    "id": 24,
+    "file": "segments.py",
+    "title": "Read a segment",
+    "target": "read_segment",
+    "optional": false,
+    "tags": [
+      "segments"
+    ],
+    "context": "Other computers may add options to the head, so it can be longer than 20 bytes. We skip them. The high half of byte 12 says where the data begins, in steps of 4 bytes.",
+    "task": "Return the Segment in packet.data. Return None if there are fewer than 20 bytes, if port_checksum is not 0, or if the head is shorter than 20 bytes or longer than what is there.",
+    "example": ">>> raw = write_segment(\"10.0.1.2\", \"10.0.2.2\", Segment(50000, 80, 1000, 7, ACK, 8000, b\"hi\"))\n>>> read_segment(Packet(\"10.0.1.2\", \"10.0.2.2\", 6, raw))\n<50000->80 ACK seq=1000 ack=7 window=8000 b'hi'>",
+    "predict": "Options are skipped here. What would go wrong if you thought that they were data?",
+    "hints": [
+      "data[12] // 16 * 4 is where the data begins.",
+      "struct.unpack(HEAD, data[:20]) gives nine values."
+    ],
+    "out_of_scope": [
+      "The most important option says how large segments may be. Without it, 536 bytes are certain to be fine. We send 1000 and are lucky, as almost all networks can carry them."
+    ]
+  },
+  {
+    "id": 25,
+    "file": "segments.py",
+    "title": "After the last number comes 0",
+    "target": "ahead",
+    "optional": false,
+    "tags": [
+      "segments"
+    ],
+    "context": "The numbers of the bytes go up to 4294967295, and then begin again at 0. So 3 can be later than 4294967290. Two numbers of one connection are never far apart, and that helps.",
+    "task": "Return how far `a` is ahead of `b`, negative if it is behind. Of the two ways around the circle, take the shorter one.",
+    "example": ">>> ahead(10, 7), ahead(7, 10)\n(3, -3)\n>>> ahead(3, 4294967290)\n9",
+    "predict": "On a clock with 12 hours: is 1 before or after 11? What did you assume?",
+    "hints": [
+      "(a - b) % 2 ** 32 is the way forward. When is it too long?",
+      "If the way forward is 2 ** 31 or more, take 2 ** 32 less."
+    ]
+  },
+  {
+    "id": 26,
+    "file": "segments.py",
+    "title": "How many numbers?",
+    "target": "size",
+    "optional": false,
+    "tags": [
+      "segments"
+    ],
+    "context": "A connection begins with SYN and ends with FIN. These two must not get lost either, so each of them uses a number, as if it were a byte.",
+    "task": "Return how many numbers this segment uses: one for each byte of data, one for SYN, and one for FIN.",
+    "example": ">>> size(Segment(1, 2, 1000, 0, SYN, 8000))\n1\n>>> size(Segment(1, 2, 1001, 7, FIN | ACK, 8000, b\"hi\"))\n3",
+    "predict": "An ACK alone uses no number. What does this mean if it gets lost?",
+    "hints": [
+      "segment.flags & SYN is not 0 if the SYN is there.",
+      "bool(...) counts as 0 or 1."
+    ]
+  },
+  {
+    "id": 27,
+    "file": "connection.py",
+    "title": "How much room is there?",
+    "target": "Connection.free",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "Now you build one end of a connection. Look at the list of facts at the top of the class first: all following stages use them. A program may read slowly. Then its bytes wait in `received`, and that must not grow for ever.",
+    "task": "Return how many more bytes fit: ROOM less those that wait in self.received. Never less than 0.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.received = b\"hello\"\n>>> c.free()\n7995",
+    "predict": "The other end learns this number with each segment. What should it do when it is 0?",
+    "hints": [
+      "len(...) of the bytes that wait.",
+      "max(0, ...) keeps it from going below 0."
+    ]
+  },
+  {
+    "id": 28,
+    "file": "connection.py",
+    "title": "Say something",
+    "target": "Connection.emit",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "Each segment that leaves goes through this function. It says where we are (`next`), what we want from the other end (`wanted`), and how much room we have.",
+    "task": "Add ACK to the flags if self.wanted is not None. Transmit a Segment with seq self.next, ack self.wanted (or 0) and window self.free(). If its size is not 0: add a Flight(segment, self.clock()) to self.flight and move self.next. If flight was empty, first set self.alarm to self.clock() + self.timeout.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.emit(SYN)\n<50000->80 SYN seq=1000 ack=0 window=8000 b''>\n>>> c.next, len(c.flight), c.alarm\n(1001, 1, 1.0)",
+    "predict": "You send SYN, and then 5 bytes. Which number does the first byte have?",
+    "hints": [
+      "flags |= ACK adds a flag.",
+      "self.next must stay below 2 ** 32: % 2 ** 32."
+    ]
+  },
+  {
+    "id": 29,
+    "file": "connection.py",
+    "title": "Hello",
+    "target": "Connection.on_syn",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "Both ends choose a first number by chance and tell it with a SYN. One says SYN. The other answers with its own SYN, and an ACK for the first. After the last ACK, both know everything. This is the famous handshake.",
+    "task": "If self.wanted is known already, do nothing. Otherwise the next number we want is the one after their SYN. Remember their window too. If we have not sent anything yet (next is still oldest), emit our own SYN.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.on_syn(Segment(80, 50000, 7000, 0, SYN, 4000))\n<50000->80 SYN+ACK seq=1000 ack=7001 window=8000 b''>\n>>> c.wanted, c.window\n(7001, 4000)",
+    "predict": "If each connection began with number 0, what could a late segment from an old connection do?",
+    "hints": [
+      "After 4294967295 comes 0, here too.",
+      "emit adds the ACK by itself, because wanted is known now."
+    ]
+  },
+  {
+    "id": 30,
+    "file": "connection.py",
+    "title": "They have it",
+    "target": "Connection.on_ack",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "The other end says: I have everything before this number. So those segments can leave `flight`. A wrong number must not be believed: it may be old, or invented.",
+    "task": "If segment.ack is behind self.oldest or ahead of self.next, return 0. Otherwise remember the window. If something is new: move self.oldest, keep in flight only segments that are not confirmed completely, and set the alarm again. Return how many numbers are new.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.emit(SYN)\n<50000->80 SYN seq=1000 ack=0 window=8000 b''>\n>>> c.on_ack(Segment(80, 50000, 7000, 1001, SYN | ACK, 4000))\n1\n>>> c.oldest, c.flight\n(1001, [])",
+    "predict": "Three segments are in flight, and only the last ACK arrives. What do you know about the first two?",
+    "hints": [
+      "ahead(a, b) compares two numbers. < and > would fail near 0.",
+      "A segment ends at its seq + size(segment)."
+    ]
+  },
+  {
+    "id": 31,
+    "file": "connection.py",
+    "title": "Not too much at once",
+    "target": "Connection.allowed",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "They have told us how much room they have. What is on its way already will need some of it. There is a second limit, `speed`, for what the network can carry. It is large enough for now.",
+    "task": "Return how many more bytes may go out: the smaller one of self.window and self.speed (as a whole number), less the numbers between self.oldest and self.next. Never less than 0.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.window, c.next = 1500, 1400          # 400 are on their way\n>>> c.allowed()\n1100",
+    "predict": "The window can become smaller while segments are on their way. What does your function return then?",
+    "hints": [
+      "ahead(self.next, self.oldest) is on its way.",
+      "int(self.speed), because speed can have a fraction."
+    ]
+  },
+  {
+    "id": 32,
+    "file": "connection.py",
+    "title": "Send the text",
+    "target": "Connection.push",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "The program has put its bytes into `todo`. A frame holds 1500 bytes, so they go out in pieces.",
+    "task": "While there is something in self.todo and it is allowed: take the first bytes away, at most MSS and at most self.allowed(), and emit them with the flag PSH. If self.wanted is None, the connection is not open yet, so do nothing.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.wanted, c.window, c.todo = 7001, 1300, bytes(5000)\n>>> c.push()\n<50000->80 PSH+ACK seq=1000 ack=7001 window=8000 1000 bytes>\n<50000->80 PSH+ACK seq=2000 ack=7001 window=8000 300 bytes>\n>>> len(c.todo)\n3700",
+    "predict": "When will the other 3700 bytes go out?",
+    "hints": [
+      "min(MSS, len(self.todo), self.allowed()) is the length of the next piece.",
+      "self.allowed() changes after each emit, so ask again each time."
+    ]
+  },
+  {
+    "id": 33,
+    "file": "connection.py",
+    "title": "What is new in it?",
+    "target": "Connection.take",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "Data arrives. It may be exactly what you want. But it may also be a repetition, or a mix of old and new, because the other end cannot know what you have.",
+    "task": "If `seq` is ahead of self.wanted, something is missing before it: return False. Otherwise skip what you have already, and add the rest to self.received, but only as much as self.free(). Move self.wanted by what was added, and return True.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.wanted = 7001\n>>> c.take(7001, b\"hello\"), c.take(7004, b\"lo you\"), c.take(7050, b\"!\")\n(True, True, False)\n>>> c.received, c.wanted\n(b'hello you', 7010)",
+    "predict": "The same segment arrives twice. What does the second one change?",
+    "hints": [
+      "ahead(self.wanted, seq) bytes at the beginning are old.",
+      "data[old:][:room] cuts on both sides."
+    ]
+  },
+  {
+    "id": 34,
+    "file": "connection.py",
+    "title": "In the right order",
+    "target": "Connection.on_data",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "Segments overtake each other, or one gets lost and the next ones arrive. Throwing those away would be a waste. So keep them until the missing one is there.",
+    "task": "If the segment has data, their end has not come, and its seq is less than ROOM ahead of self.wanted, put the data into self.early under its seq. Then go through early, in the order of the numbers. What self.take accepts, remove.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.wanted = 7001\n>>> c.on_data(Segment(80, 50000, 7006, 1000, ACK, 8000, b\" you\")); c.received\nb''\n>>> c.on_data(Segment(80, 50000, 7001, 1000, ACK, 8000, b\"hello\")); c.received\nb'hello you'",
+    "predict": "The segments 1, 3, 4, 5 have arrived. Which number do you want, and what does the other end learn from that?",
+    "hints": [
+      "sorted(self.early, key=...) with ahead(seq, self.wanted), so that it also works near 0.",
+      "sorted makes a new list, so you can remove from self.early inside the loop."
+    ]
+  },
+  {
+    "id": 35,
+    "file": "connection.py",
+    "title": "There is room again",
+    "target": "Connection.read",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "The program takes its bytes. If there was no room before, the other end has stopped sending. Somebody has to tell it to go on, and this can only be you.",
+    "task": "Take up to `most` bytes from the beginning of self.received and return them. If there was room for less than MSS before, and now there is room for MSS or more, emit a segment without flags or data. It carries the new window.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.wanted, c.received = 7001, bytes(8000)\n>>> len(c.read(100))\n100\n>>> len(c.read(1500))\n<50000->80 ACK seq=1000 ack=7001 window=1600 b''>\n1500",
+    "predict": "Why not send one after every read, even for a single byte?",
+    "hints": [
+      "Ask self.free() before and after.",
+      "self.emit() is enough."
+    ]
+  },
+  {
+    "id": 36,
+    "file": "connection.py",
+    "title": "Goodbye",
+    "target": "Connection.finish",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "When the program has said everything, it closes. The other end must learn this, but only after all the data. It may still have something to say, so each direction ends for itself.",
+    "task": "Do something only if self.closing is true, self.closed is not, self.todo is empty and self.wanted is known. Then set self.closed to True, and self.waits to whether their end has not come yet. Emit a FIN.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.wanted, c.closing = 7001, True\n>>> c.finish()\n<50000->80 FIN+ACK seq=1000 ack=7001 window=8000 b''>\n>>> c.finish(), c.closed, c.waits\n(None, True, True)",
+    "predict": "What would happen if the FIN had no number of its own, and got lost?",
+    "hints": [
+      "self.waits = not self.ended",
+      "Set the facts first, and then emit."
+    ]
+  },
+  {
+    "id": 37,
+    "file": "connection.py",
+    "title": "They have finished",
+    "target": "Connection.on_fin",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "Their FIN has a number, the one after their last byte. If you still miss something before it, it is not time yet. They will send it again.",
+    "task": "If the segment has a FIN, their end is not known yet, and the FIN has exactly the number self.wanted, set self.ended to True and move self.wanted by one. The FIN comes after the data in the same segment.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.wanted = 7010\n>>> c.on_fin(Segment(80, 50000, 7001, 1000, FIN | ACK, 8000)); c.ended\nFalse\n>>> c.on_fin(Segment(80, 50000, 7001, 1000, FIN | ACK, 8000, b\"hello you\")); c.ended, c.wanted\n(True, 7011)",
+    "predict": "A segment brings 9 bytes and a FIN, but you had room for only 5 bytes. What happens to the FIN?",
+    "hints": [
+      "The number of the FIN is seq + len(data).",
+      "ahead(...) == 0 also works near 0, or use % 2 ** 32."
+    ]
+  },
+  {
+    "id": 38,
+    "file": "connection.py",
+    "title": "When may I forget?",
+    "target": "Connection.over",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "Both have said goodbye, and you sent the last ACK. Did it arrive? You will never know. If not, they repeat their FIN, and somebody must be there to answer. So the one who closed first waits for a minute.",
+    "task": "Return True if self.dead is set. Otherwise both ends must have finished (self.ended, self.closed), and nothing may be in flight. If self.waits is true, also WAIT seconds must have passed since self.heard.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 100.0)\n>>> c.ended = c.closed = c.waits = True\n>>> c.heard = 50.0; c.over()\nFalse\n>>> c.heard = 40.0; c.over()\nTrue",
+    "predict": "A server closes first, a thousand times a second. How many connections does it have to remember?",
+    "hints": [
+      "self.clock() - self.heard is how long it was quiet.",
+      "Write it as one condition, or as several ifs that return."
+    ],
+    "out_of_scope": [
+      "This state is called TIME-WAIT. It also keeps old segments from getting into a new connection with the same ports."
+    ]
+  },
+  {
+    "id": 39,
+    "file": "connection.py",
+    "title": "I do not know you",
+    "target": "Connection.on_reset",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "A computer was switched off and on again. Now it gets segments of a connection that it has forgotten, and answers with RST: this does not exist. But anybody could send you a RST, so look at the number.",
+    "task": "If self.wanted is None, the RST is right if it has an ACK and its ack is self.next. Otherwise it is right if its seq is self.wanted. If it is right, set self.dead to \"reset\".",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.wanted = 7001\n>>> c.on_reset(Segment(80, 50000, 5, 0, RST, 0)); c.dead\n>>> c.on_reset(Segment(80, 50000, 7001, 0, RST, 0)); c.dead\n'reset'",
+    "predict": "Somebody wants to break your connection and does not see your segments. How many numbers do they have to try?",
+    "hints": [
+      "Two cases: before and after we know their numbers.",
+      "segment.flags & ACK says if there is an ACK."
+    ],
+    "out_of_scope": [
+      "Real programs accept other numbers near the right one, but ask first."
+    ]
+  },
+  {
+    "id": 40,
+    "file": "connection.py",
+    "title": "Again",
+    "target": "Connection.resend",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "Until now, everything had to arrive. From here on, it may get lost. SYN, data and FIN all wait in `flight`, so one function can repeat all of them.",
+    "task": "Transmit the first segment in self.flight again, with the same seq and data. But ack and window should be those of now, and if self.wanted is known, it has an ACK. Set `again` of this Flight to True.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.emit(SYN); c.wanted = 7001\n<50000->80 SYN seq=1000 ack=0 window=8000 b''>\n>>> c.resend()\n<50000->80 SYN+ACK seq=1000 ack=7001 window=8000 b''>\n>>> c.next, c.flight[0].again\n(1001, True)",
+    "predict": "Why not use emit for this?",
+    "hints": [
+      "segment._replace(ack=..., flags=..., window=...) makes a changed copy.",
+      "self.flight[0].segment is the segment."
+    ]
+  },
+  {
+    "id": 41,
+    "file": "connection.py",
+    "title": "How long do you wait?",
+    "target": "Connection.on_time",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "No answer comes. Is it lost, or only slow? You cannot know. So you wait for a while, then repeat, and then wait twice as long. If the network is too full, this helps it.",
+    "task": "If self.dead, or before self.alarm, do nothing. If something is in flight: add 1 to self.tries. If that is more than TRIES, set self.dead to \"no answer\" and stop. Otherwise later(self.slower, True) and self.resend(). With nothing in flight, later(self.probe). At the end, the next alarm is in self.timeout * 2 ** self.tries seconds, 60 at most.",
+    "example": ">>> times = [0.0]\n>>> c = Connection(50000, 80, 1000, print, lambda: times[-1])\n>>> c.emit(SYN)\n<50000->80 SYN seq=1000 ack=0 window=8000 b''>\n>>> times.append(1.0); c.on_time(); c.alarm\n<50000->80 SYN seq=1000 ack=0 window=8000 b''>\n3.0",
+    "predict": "A thousand computers send into a full network, and all repeat after exactly one second. What happens?",
+    "hints": [
+      "later(work, ...) is given: it calls a function that you will write soon, and does nothing until then.",
+      "self.clock() + min(60.0, ...)"
+    ]
+  },
+  {
+    "id": 42,
+    "file": "connection.py",
+    "title": "How long is usual?",
+    "target": "Connection.measure",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "One second is too long for the next room, and too short for a bad line to the other side of the world. So measure how long answers take, and how much that changes.",
+    "task": "The first time, self.usual is None: set it to `seconds`, and self.spread to half of it. Later, move spread a quarter of the way to the difference between seconds and usual. After that, move usual an eighth of the way to seconds. Set self.timeout to usual + 4 * spread, but at least 0.2.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.measure(0.1); round(c.timeout, 4)\n0.3\n>>> c.measure(0.1); round(c.timeout, 4)\n0.25\n>>> c.measure(0.5); round(c.timeout, 4)\n0.6625",
+    "predict": "Something was sent twice, and one answer comes. Which of the two do you measure?",
+    "hints": [
+      "To move x a quarter of the way to y: x += (y - x) / 4.",
+      "The spread first: it needs the old value of usual."
+    ],
+    "out_of_scope": [
+      "on_segment does not measure anything that was sent twice, because nobody knows which one was answered."
+    ]
+  },
+  {
+    "id": 43,
+    "file": "connection.py",
+    "title": "Hello? Is there room now?",
+    "target": "Connection.probe",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "They said: no room. So you stopped. Later they say: there is room again, and this message gets lost. Now both wait for each other, for ever. Unless you ask.",
+    "task": "If there is something in self.todo, self.window is 0 and self.wanted is known, take one byte from todo and emit it with PSH. They have to answer, and the answer has their window.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.wanted, c.window, c.todo = 7001, 0, b\"hello\"\n>>> c.probe()\n<50000->80 PSH+ACK seq=1000 ack=7001 window=8000 b'h'>\n>>> c.todo\nb'ello'",
+    "predict": "The other end has no room for this byte either. What happens to it?",
+    "hints": [
+      "self.todo[:1] is the first byte, still as bytes.",
+      "It is in flight now, so on_time repeats it."
+    ]
+  },
+  {
+    "id": 44,
+    "file": "connection.py",
+    "title": "How fast is the network?",
+    "target": "Connection.faster",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "They have room for a lot, but a slow line between you may not. Nobody tells you. So you begin with little, and as long as everything arrives, you try more.",
+    "task": "If self.speed is below self.enough, add `confirmed` to it, but at most MSS. Otherwise add MSS * MSS / self.speed: a small part, which makes about one MSS for each round.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.speed, c.enough = 2000.0, 3000.0\n>>> c.faster(1000); c.speed\n3000.0\n>>> c.faster(1000); round(c.speed, 1)\n3333.3",
+    "predict": "speed is 2000, and everything arrives. How large is it after 5 rounds, if enough is very large?",
+    "hints": [
+      "Two cases, one if.",
+      "min(confirmed, MSS)"
+    ]
+  },
+  {
+    "id": 45,
+    "file": "connection.py",
+    "title": "Too fast",
+    "target": "Connection.slower",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "When a line is full, it throws segments away. So a loss means: too fast. In 1986 the internet almost stopped, because everybody repeated and nobody went slower. This rule saved it.",
+    "task": "Set self.enough to half of what is on its way (from self.oldest to self.next), but at least 2 * MSS. If `silence` is true, no answer came at all: set self.speed to MSS. Otherwise set it to self.enough.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.next = 9000              # 8000 bytes are on their way\n>>> c.slower(True); c.speed, c.enough\n(1000, 4000.0)\n>>> c.slower(False); c.speed\n4000.0",
+    "predict": "Radio loses segments without being full. What does this rule do there?",
+    "hints": [
+      "ahead(self.next, self.oldest) is on its way.",
+      "max(..., 2 * MSS)"
+    ]
+  },
+  {
+    "id": 46,
+    "file": "connection.py",
+    "title": "Three times the same",
+    "target": "Connection.on_repeat",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "Waiting for the alarm is slow. But there is a sign: each later segment that arrives makes the other end repeat what it still wants. Once or twice may be chance. Three times means: this one is lost.",
+    "task": "Count only if segment.ack is self.oldest, its size is 0, and something is in flight. Add 1 to self.repeats. When it is exactly 3 and self.hole is None: set self.hole to self.next, call self.slower(False), and resend.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.wanted, c.window = 7001, 8000\n>>> c.emit(PSH, b\"hello\")\n<50000->80 PSH+ACK seq=1000 ack=7001 window=8000 b'hello'>\n>>> for _ in range(3): c.on_repeat(Segment(80, 50000, 7001, 1000, ACK, 8000))\n<50000->80 PSH+ACK seq=1000 ack=7001 window=8000 b'hello'>",
+    "predict": "Only 2 segments are in flight, and the first is lost. Will this function help?",
+    "hints": [
+      "Leave the function early if it does not count.",
+      "hole must be remembered before anything else changes next."
+    ]
+  },
+  {
+    "id": 47,
+    "file": "connection.py",
+    "title": "And the next one?",
+    "target": "Connection.fill_hole",
+    "optional": false,
+    "tags": [
+      "connection"
+    ],
+    "context": "When a line is full, it often loses several segments. You have repeated the first one, and the answer confirms a part, but not all that was on its way. So the next one is lost too.",
+    "task": "on_segment calls this when something new was confirmed. Set self.repeats to 0. If self.hole is None, or self.oldest has reached it, set hole to None and return False. Otherwise resend, and return True.",
+    "example": ">>> c = Connection(50000, 80, 1000, print, lambda: 0.0)\n>>> c.wanted, c.window = 7001, 8000\n>>> c.emit(PSH, b\"hello\")\n<50000->80 PSH+ACK seq=1000 ack=7001 window=8000 b'hello'>\n>>> c.hole = 1005; c.fill_hole()\n<50000->80 PSH+ACK seq=1000 ack=7001 window=8000 b'hello'>\nTrue\n>>> c.oldest = 1005; c.fill_hole(), c.hole\n(False, None)",
+    "predict": "Ten segments of one window are lost. How long does the repair take?",
+    "hints": [
+      "ahead(self.oldest, self.hole) >= 0 means: reached.",
+      "`is None` first, because ahead needs numbers."
+    ],
+    "out_of_scope": [
+      "Newer programs let the other end list what it has, and repair all holes in one round."
+    ]
+  },
+  {
+    "id": 48,
+    "file": "stack.py",
+    "title": "Nobody is here",
+    "target": "Stack.refuse",
+    "optional": false,
+    "tags": [
+      "stack"
+    ],
+    "context": "A segment arrives for a port where nobody waits. If you say nothing, the other end repeats it for minutes. So answer with RST. on_reset will believe it only with the right numbers.",
+    "task": "If the segment is a RST itself, do nothing. If it has an ACK, answer with RST and seq = its ack. Otherwise answer with RST | ACK, seq 0, and an ack that confirms all numbers of the segment. Everything else is 0. Send it to the sender of the packet, with the ports exchanged.",
+    "example": ">>> wire = Wire(World())\n>>> stack = Stack(wire.world, [Card(wire, \"02:00:00:00:00:01\", \"10.0.1.2\", \"10.0.1.0/24\")])\n>>> syn = Segment(50000, 81, 7000, 0, SYN, 8000)\n>>> stack.refuse(Packet(\"10.0.1.1\", \"10.0.1.2\", 6, write_segment(\"10.0.1.1\", \"10.0.1.2\", syn)), syn)\n>>> read_segment(stack.waiting[\"10.0.1.1\"][0])\n<81->50000 RST+ACK seq=0 ack=7001 window=0 b''>",
+    "predict": "What would two computers do that answer each RST with a RST?",
+    "hints": [
+      "The numbers of the segment: seq + size(segment).",
+      "self.send(ip, TCP, write_segment(my ip, their ip, answer)). My ip is packet.to."
+    ]
+  },
+  {
+    "id": 49,
+    "file": "stack.py",
+    "title": "For which connection?",
+    "target": "Stack.on_tcp",
+    "optional": false,
+    "tags": [
+      "stack"
+    ],
+    "context": "A server has one port and a thousand visitors. What tells their segments apart? Our port, their ip and their port, all three together. That is the key in self.connections.",
+    "task": "Read the segment, and ignore it if it is broken. Find its connection. If there is none, but it is a SYN (without ACK or RST) for a port in self.servers, use self.make with this app. If there is still none, refuse. Otherwise call its on_segment, and then its app, if it has one.",
+    "example": ">>> wire = Wire(World())\n>>> stack = Stack(wire.world, [Card(wire, \"02:00:00:00:00:01\", \"10.0.1.2\", \"10.0.1.0/24\")])\n>>> stack.servers[80] = lambda connection: print(connection.state)\n>>> syn = write_segment(\"10.0.1.1\", \"10.0.1.2\", Segment(50000, 80, 7000, 0, SYN, 8000))\n>>> stack.on_tcp(Packet(\"10.0.1.1\", \"10.0.1.2\", 6, syn))\nSYN-RECEIVED\n>>> list(stack.connections)\n[(80, '10.0.1.1', 50000)]",
+    "predict": "Your browser opens two connections to the same server. What is different between them?",
+    "hints": [
+      "self.make(port, ip, to_port, app) returns the new connection and puts it into the table.",
+      "segment.flags & (SYN | ACK | RST) == SYN"
+    ],
+    "out_of_scope": [
+      "Somebody can send a million SYNs and never go on, and each takes memory. Real servers have an answer to that."
+    ]
+  },
+  {
+    "id": 50,
+    "file": "stack.py",
+    "title": "Call somebody",
+    "target": "Stack.connect",
+    "optional": false,
+    "tags": [
+      "stack"
+    ],
+    "context": "A server waits at a port that everybody knows. The one who calls needs a port too, but any will do, as long as the key is new.",
+    "task": "Find the first port from 50000 to 65535 for which (port, ip, to_port) is not in self.connections. `port` in the arguments is the port of the server. Use self.make, emit a SYN, and return the connection.",
+    "example": ">>> wire = Wire(World())\n>>> stack = Stack(wire.world, [Card(wire, \"02:00:00:00:00:01\", \"10.0.1.2\", \"10.0.1.0/24\")])\n>>> c = stack.connect(\"10.0.1.1\", 80)\n>>> c.state, list(stack.connections)\n('SYN-SENT', [(50000, '10.0.1.1', 80)])",
+    "predict": "How many connections can one computer have to the same port of the same server?",
+    "hints": [
+      "next(p for p in range(...) if ...) gives the first one that fits.",
+      "self.make(my port, ip, their port, app)"
+    ]
+  },
+  {
+    "id": 51,
+    "file": "stack.py",
+    "title": "Time passes",
+    "target": "Stack.tick",
+    "optional": false,
+    "tags": [
+      "stack"
+    ],
+    "context": "Everything happens when something arrives. But if nothing arrives any more, somebody has to look at the clock.",
+    "task": "Call on_time of each connection. After that, keep only those in self.connections that are not over().",
+    "example": ">>> world = World(); wire = Wire(world)\n>>> stack = Stack(world, [Card(wire, \"02:00:00:00:00:01\", \"10.0.1.2\", \"10.0.1.0/24\")])\n>>> c = stack.connect(\"10.0.1.1\", 80)\n>>> stack.tick(); len(stack.connections)\n1\n>>> c.dead = \"reset\"; stack.tick(); len(stack.connections)\n0",
+    "predict": "tick is called 100 times a second. What gets worse if you call it only once a second?",
+    "hints": [
+      "First all alarms, then forget. on_time can end a connection.",
+      "A dict must not change while you walk through it. Make a new one."
+    ]
+  },
+  {
+    "id": 52,
+    "file": "web.py",
+    "title": "Is that all?",
+    "target": "read_request",
+    "optional": false,
+    "tags": [
+      "web"
+    ],
+    "context": "TCP carries bytes, not messages. A request can arrive in three pieces, or two at once. So the program needs its own sign for the end. In HTTP it is an empty line.",
+    "task": "If b\"\\r\\n\\r\\n\" is not in data yet, return None. Otherwise look at the first line. If it has three words with single spaces between them and the first is GET, return the second as text. If not, return \"\".",
+    "example": ">>> read_request(b\"GET /cats HTTP/1.1\\r\\nHost: we\") is None\nTrue\n>>> read_request(b\"GET /cats HTTP/1.1\\r\\nHost: web\\r\\n\\r\\n\")\n'/cats'",
+    "predict": "Why not wait until the browser closes the connection?",
+    "hints": [
+      "data.split(b\"\\r\\n\")[0] is the first line.",
+      "line.decode(\"latin-1\") works for all bytes."
+    ]
+  },
+  {
+    "id": 53,
+    "file": "web.py",
+    "title": "A page",
+    "target": "answer",
+    "optional": false,
+    "tags": [
+      "web"
+    ],
+    "context": "This is the last function. After it, a page travels through your HTTP, TCP, IP and Ethernet. With `sudo python3 linux.py`, the real curl can ask your computer for it.",
+    "task": "Return the answer as bytes. The first line is HTTP/1.1 200 OK if the path is in `pages`, otherwise HTTP/1.1 404 Not Found with the text b\"There is no such page.\\n\". Then come the lines Content-Length: and Connection: close, an empty line, and the page. Lines end with \\r\\n.",
+    "example": ">>> answer({\"/\": b\"Hello\\n\"}, \"/\")\nb'HTTP/1.1 200 OK\\r\\nContent-Length: 6\\r\\nConnection: close\\r\\n\\r\\nHello\\n'",
+    "predict": "The connection closes at the end. Why say the length too?",
+    "hints": [
+      "The length is that of the body alone.",
+      "Make the head as text, and use .encode() before you add the page."
+    ]
+  }
+]

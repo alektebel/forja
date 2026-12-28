@@ -106,3 +106,6 @@ codecraft/mentor_cache.json
 profiling-pytorch/torch-profiler.md
 profiling-pytorch/torch-mlp-fusion.md
 profiling-pytorch/torch-attention-profile.md
+
+# tcp-ip-from-scratch — run.py writes what went over the wire, for Wireshark
+tcp-ip-from-scratch/traffic.pcap

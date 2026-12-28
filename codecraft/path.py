@@ -1002,18 +1002,13 @@ PHASES = [
     ("L", "Programs that talk", [
         {"id": "L1", "title": "TCP/IP From Scratch",
          "course": "tcp-ip-from-scratch", "kind": "ready", "prereq": ["G3", "J4"],
-         "why": "The stack as data, from the first of the three series kept in "
-                "`NETWORKING.md`: a frame and its type field, ARP and a cache "
-                "that ages, IPv4 with a routing table and a TTL that has to be "
-                "decremented, ICMP echo and a checksum recomputed over the "
-                "header, the handshake as a state machine, the sliding window "
-                "that must not be overrun, the socket API as a table, "
-                "retransmission on the injected clock, the close with TIME_WAIT "
-                "as a state rather than a sleep, and a session whose tie-breaker "
-                "is the wire's own segment log. Ten stages against a provided "
-                "lossy `wire.py`; G3 is the house's example of a simulator a "
-                "course is written against, and J4 is the method: the world "
-                "keeps the record."},
+         "why": "The first of the three series kept in `NETWORKING.md`, as one "
+                "program that grows by one function per stage: frames, ARP, "
+                "packets and routers, pings, datagrams, then TCP piece by piece "
+                "until it survives losses and finds the speed of a slow line, "
+                "many connections, and HTTP. The world is simulated, so every "
+                "loss can be repeated, but the bytes are real: at the end "
+                "`curl` on Linux gets a page from it."},
         {"id": "L2", "title": "Concurrent Servers",
          "course": "concurrent-servers-from-scratch", "kind": "ready",
          "prereq": ["J1", "J3"],

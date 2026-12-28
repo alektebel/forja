@@ -276,5 +276,5 @@ next), and J3's executor is the other half of the same answer (what survives a
 crash). Before it a server is a thing the repository has only ever driven as a
 queue; after it, four servers are four policies over one workload with the same
 answers and a counted number of steps each. L1 `tcp-ip-from-scratch` sits beside
-it: that course builds the wire this course refuses to look inside, and L3
+it: that course builds the network this course refuses to look inside, and L3
 `mqtt-broker-from-scratch` is where a real wire format's bytes are built by hand.

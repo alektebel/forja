@@ -8,7 +8,7 @@ how big that tester is. Two numbers, and only one of them can be recomputed:
            check — the ways that check can reject your file. Always recomputable
            from `<course>/course.py`, which is why it is safe to record it. A
            course whose checks are written around a helper that refuses with an
-           `AssertionError` of its own (`tcp-ip-from-scratch`'s `_refuses`) counts
+           `AssertionError` of its own (`_refuses` in several courses) counts
            those calls too: they are the same rejection, spelled once instead of
            twenty times.
   mutants  the planted mistakes the stage's development harness proved the check
@@ -85,9 +85,6 @@ STAGES = {
     "agent-metrics-from-scratch": [
         (75, 43), (50, 40), (51, 45), (47, 47), (43, 49),
         (41, 47), (48, 39), (89, 67), (92, 61), (115, 72)],
-    "tcp-ip-from-scratch": [
-        (95, 42), (109, 57), (169, 70), (123, 64), (174, 77),
-        (112, 57), (65, 43), (82, 46), (129, 58), (71, 40)],
     "concurrent-servers-from-scratch": [
         (133, 64), (72, 60), (138, 89), (88, 61), (110, 70),
         (91, 84), (114, 90), (114, 71), (174, 118), (71, 50)],

@@ -11,9 +11,8 @@ Because MQTT is a byte protocol. A packet's remaining length is written into the
 stream after its first byte, so a reader cannot know where a packet ends until it
 has parsed that length, and the two failures worth teaching — a length split
 across two arrivals, and two packets that arrive in one — cannot even be
-expressed on a link that delivers whole messages. The world of
-`tcp-ip-from-scratch` carries whole frames of unparsed bytes and says so; this
-file is the layer above that course, where the bytes have become a stream that
+expressed on a link that delivers whole messages. The wires of
+`tcp-ip-from-scratch` carry whole frames; this file is the layer above that course, where the bytes have become a stream that
 may stop anywhere.
 
 DESIGN DECISION — why does `send` return a count instead of raising?

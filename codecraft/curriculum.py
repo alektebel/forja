@@ -365,6 +365,14 @@ COURSE_INFO = {
         "level": "intermediate",
         "order": 8,
     },
+    "tcp-ip-from-scratch": {
+        "title": "TCP/IP From Scratch",
+        "blurb": "The network stack of a computer, from the bytes on the cable to a "
+                 "page for the real curl: frames, packets, routers, and a TCP that "
+                 "survives losses and finds out how fast a line is.",
+        "level": "advanced",
+        "order": 10,
+    },
     "infrastructure-from-scratch": {
         "title": "Infrastructure From Scratch",
         "blurb": "One link shortener that grows until it survives a dead database and "
