@@ -203,6 +203,14 @@ def real_linux(loss):
             s.shutdown(socket.SHUT_WR)
             found["who asks nothing gets a goodbye"] = s.recv(99) == b""
 
+    def greet(c):
+        time.sleep(0.3)
+        try:
+            c.sendall(b"hello again")
+            c.close()
+        except OSError:
+            pass                                    # the one that we forgot
+
     def server():
         with socket.create_server(("10.9.0.1", 8080)) as s:
             c, _ = s.accept()
@@ -211,10 +219,8 @@ def real_linux(loss):
                 digest.update(piece)
             c.sendall(digest.hexdigest().encode())
             c.close()
-            old, _ = s.accept()                     # we forget this one, and call again from the same port
-            c, _ = s.accept()
-            c.sendall(b"hello again")
-            c.close()
+            while True:                             # we forget the first one, and call again from the same port
+                threading.Thread(target=greet, args=s.accept()[:1], daemon=True).start()
     for work in (server, visitor, uploader, sleeper, guest):
         threading.Thread(target=work, daemon=True).start()
     call, again, turns, end = None, None, 0, time.monotonic() + 100
@@ -229,7 +235,7 @@ def real_linux(loss):
                     connection.close()
         if call and call.ended and again is None:
             again = stack.connect("10.9.0.1", 8080)
-        if again and again.state == "ESTABLISHED" and not again.received and again.app is None:
+        if again and again.state == "ESTABLISHED" and again.app is None:
             key = next(key for key, c in stack.connections.items() if c is again)
             del stack.connections[key]              # as if our computer had been switched off
             again = stack.make(*key, print_nothing)
