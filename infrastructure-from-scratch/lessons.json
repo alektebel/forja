@@ -861,6 +861,9 @@
     "hints": [
       "Half a server does not exist.",
       "The spare one comes after rounding."
+    ],
+    "out_of_scope": [
+      "Computers round: 42 / 2.8 gives a tiny bit more than 15, and then you get one server too many. That is on the safe side."
     ]
   },
   {

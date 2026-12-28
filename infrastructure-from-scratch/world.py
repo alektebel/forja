@@ -1,7 +1,8 @@
 """Provided, not an exercise: a small world with its own clock.
 
 Nothing here really waits. `Sim` runs `async` functions and jumps straight to the next
-moment when something happens, so an hour of traffic takes a blink and every run is the same.
+moment when something happens, so two minutes of heavy traffic take about a second, and
+every run is the same.
 
 If `async` is new to you, three facts are enough:
 
@@ -67,7 +68,8 @@ class Event:
 
 
 class Sim:
-    MOST = 500_000          # moments in one run; more means a loop that never waits
+    MOST = 2_000_000        # moments in one run
+    STILL = 100_000         # moments without the clock moving: a loop that never waits
 
     def __init__(self):
         self.now, self._queue, self._order, self._lost = 0.0, [], itertools.count(), None
@@ -100,16 +102,21 @@ class Sim:
     def run(self, work):
         """Let the world move until `work` is finished. Returns its result."""
         task = self.start(work)
+        still = 0
         for _ in range(self.MOST):
             if task.done:
                 break
             if not self._queue:
                 raise Stuck("Everybody is waiting and nobody will wake them"
                             + (f" (a task failed: {self._lost!r})" if self._lost else ""))
-            self.now, _, call = heapq.heappop(self._queue)
+            when, _, call = heapq.heappop(self._queue)
+            still = still + 1 if when == self.now else 0
+            if still > self.STILL:
+                raise Stuck("This never ends: a loop goes on without moving the clock")
+            self.now = when
             call()
         else:
-            raise Stuck("This never ends: a loop goes on without moving the clock")
+            raise Stuck(f"This does not end: {self.now:.0f} seconds have passed and the work still goes on")
         if task.error:
             raise task.error
         return task.value

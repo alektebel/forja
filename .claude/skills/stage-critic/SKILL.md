@@ -32,6 +32,14 @@ When you add bugs to `_build/mutations.py`, plant what a learner would really wr
 forgotten scaling, the wrong side of a tie, an argument ignored, a function that does
 nothing. "Returns the input unchanged" catches more weak checks than any other.
 
+**Vary the numbers.** A check that always uses the same start time 0, rate 1, window 10 or
+alphabetical names cannot see an argument that is ignored or written in. In one course this
+alone hid about half of the 17 holes that a second reviewer found after 335 of 335 planted
+bugs were caught. The score only counts the bugs that somebody thought of.
+
+Bugs and correct variants that replace a whole function can be written as such: see
+`infrastructure-from-scratch/_build/variants.py`.
+
 ## 2. Blind learner (a fresh agent)
 
 It tests the pages, which the script cannot. Copy to an empty scratch folder only what a

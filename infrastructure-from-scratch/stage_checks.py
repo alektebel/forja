@@ -107,9 +107,10 @@ def s03():
     s.create(URL, now=100, code="now", seconds=0)
     assert s.links["now"].expires == 100, (
         f"0 seconds is not 'for ever': it expires at 100; got {s.links['now'].expires!r}")
-    for when, why in ((120, "is in use"), (900, "has expired, but it is printed somewhere")):
+    for when, url, why in ((120, "https://other.example", "is in use"), (120, URL, "is in use, even for the same url"),
+                           (900, "https://other.example", "has expired, but it is printed somewhere")):
         try:
-            s.create("https://other.example", now=when, code="sale")
+            s.create(url, now=when, code="sale")
         except ValueError:
             pass
         else:
@@ -231,6 +232,7 @@ def s09():
     sim, cache = Sim(), LRU(1)
     load, asked = _loader(sim, {"over": Link(URL, expires=1), "a": link})
     _run(sim, read_through(cache, load, "over", sim, _R(0)))
+    assert "over" in cache.entries, "Store every answer, also a link that has expired"
     assert _near(cache.entries["over"][1], 602), (
         f"When it arrives at 2 it has expired, so keep it 600 seconds; got {cache.entries['over'][1]!r}")
     _run(sim, read_through(cache, load, "a", sim, _R(0)))
@@ -261,12 +263,12 @@ def s10():
         _awaited(await change_link(cache, database, "a", new))
         await task
     sim.run(both())
+    assert database.writes == 1, f"Use database.write, once: links in the real database are far away; you made {database.writes} writes"
     assert database.links["a"] == new, "The database must have the new link"
     assert "a" not in cache.entries, (
         "A visitor came during the write and put the old link back into the cache. Write first, "
         "then remove." if seen == [False] else "Remove the code from the cache after the write")
     assert "b" in cache.entries, "Remove only this code. The others are still right."
-    assert database.writes == 1, f"One change is one write; you made {database.writes}"
     try:
         sim.run(change_link(cache, database, "a", new))
     except KeyError:
@@ -318,8 +320,18 @@ def s11():
         assert not flights.running, (
             f"After {error.__name__} the key is still in self.running, so everybody later gets the old "
             "error. Remove it in every case.")
+    calls.clear()
+
+    async def twice():
+        await flights.run("a", work("a"))
+        await flights.run("a", work("a"))
+    _all(sim, [twice() for _ in range(5)])
+    assert len(calls) == 2, (
+        f"Five callers ask twice in a row: 2 pieces of work; it ran {len(calls)} times. Only the one who "
+        "started the work may remove the key, or somebody removes the next task.")
+    calls.clear()
     got = _run(sim, flights.run("a", work("a")))
-    assert got == "a2", f"The next caller starts fresh work; got {got!r}"
+    assert got == "a1", f"The next caller starts fresh work; got {got!r}"
 
 
 # --- pool.py ---------------------------------------------------------------------
@@ -341,6 +353,8 @@ def s12():
     got = _run(sim, pool.acquire())
     assert got == "ready" and not made, f"An idle connection comes first; got {got!r}"
     assert pool.idle == [], "It is lent out now, so it is not idle"
+    assert pool.opened == 1, (
+        f"self.opened is how many exist, lent out or not. Lending an old one changes nothing: 1; got {pool.opened}")
     sim, pool, made = _pool(2)
     got = []
 
@@ -374,6 +388,7 @@ async def _sleep(sim, seconds):
 
 def s13():
     sim, pool, _ = _pool(2)
+    pool.opened = 2
     pool.release("c1")
     assert pool.idle == ["c1"], f"Nobody waits: it becomes idle; idle is {pool.idle!r}"
     pool.idle = []
@@ -385,6 +400,8 @@ def s13():
     assert not gates[1].done, "One connection, one caller: wake only the first."
     assert pool.idle == [], "The connection is in use again. It must not be idle as well."
     assert list(pool.waiting) == gates[1:], "The one who got it leaves the queue."
+    assert pool.opened == 2, (
+        f"self.opened is how many exist. A connection that comes back is still open: 2; got {pool.opened}")
 
 
 def s14():
@@ -447,6 +464,10 @@ def s16():
         assert _near(got, want), f"100 before, 20 now, second {now}: {why}, {want}; got {got!r}"
     got = sliding_count(before=8, current=1, now=15, seconds=10)
     assert _near(got, 5), f"Windows of 10 seconds, second 15 is halfway: 4 + 1; got {got!r}"
+    got = sliding_count(before=2, current=6, now=15, seconds=10)
+    assert _near(got, 7), f"Half of the 2 before, and the 6 now, are 7; got {got!r}"
+    got = sliding_count(before=3, current=1, now=12.5, seconds=10)
+    assert _near(got, 3.25), f"Three quarters of 3, and 1, are 3.25. Do not round; got {got!r}"
 
 
 def s17():
@@ -468,7 +489,8 @@ def s18():
     got = [b.take(10.5), b.take(11), b.take(11)]
     assert got == [False, True, False], (
         f"Half a token does not pay, but it is kept: at 10.5 no, at 11 yes, then no; got {got!r}. "
-        "Set self.last at every call, also when you say no.")
+        "Store the new tokens and the new self.last at every call, also when you say no, and "
+        "call refill before you change self.last.")
     b = Bucket(rate=1, size=5, now=0)
     b.tokens = 1.75
     b.take(0)
@@ -495,6 +517,10 @@ def s19():
         "is old: work out what there is now.")
     got = b.wait(3)
     assert _near(got, 0), f"There are enough by then: 0, not a negative time; got {got!r}"
+    late = Bucket(rate=1, size=5, now=100)
+    late.tokens = 0.25
+    got = late.wait(100.25)
+    assert _near(got, 0.5), f"0.25 tokens at 100 are 0.5 at 100.25, and half a token takes 0.5 s; got {got!r}"
     assert (b.tokens, b.last) == (0.5, 0), "wait only answers a question: leave tokens and last alone."
 
 
@@ -535,6 +561,16 @@ def s21():
     other.check("one", 0)
     other.forget(1)
     assert not other.buckets, "'one' used 1 of 2 tokens at 0, so at 1 its bucket is full: forget it"
+    slow = Limiter(rate=0.5, size=4)
+    for _ in range(4):
+        slow.check("ann", 0)
+    for now in (2, 4, 7):
+        slow.forget(now)
+        assert "ann" in slow.buckets, f"4 tokens at 0.5 per second take 8 seconds: at {now} it is not full"
+    got = slow.buckets["ann"].wait(7), [slow.check("ann", 7) for _ in range(4)][-1]
+    assert _near(got[0], 0) and _near(got[1], 1), (
+        "At 7 Ann has 3.5 tokens, so three requests pass and the fourth waits 1 second. forget must not "
+        f"change a bucket that stays; got {got!r}")
     limiter.forget(11 + 1)
     assert not limiter.buckets, f"At 12 all are full again, exactly 2 of 2; kept {sorted(limiter.buckets)}"
 
@@ -554,6 +590,12 @@ def s22():
     assert got == "c", f"The last one, 'b', is down now. After it still comes 'c'; got {got!r}"
     got = take_turns(servers, {"b", "c"}, None)
     assert got == "b", f"The first time, 'a' is down: start with 'b'; got {got!r}"
+    mixed, last, got = ["s9", "s10", "s8"], None, []
+    for _ in range(4):
+        last = take_turns(mixed, set(mixed), last)
+        got.append(last)
+    assert got == ["s9", "s10", "s8", "s9"], (
+        f"The order is the order of the list, not of the names: s9, s10, s8, s9; got {got!r}")
     got = take_turns(servers, {"a"}, "a")
     assert got == "a", f"Only 'a' is up: it is its turn again; got {got!r}"
     got = take_turns(servers, set(), "a")
@@ -590,6 +632,8 @@ def s24():
     got = least_busy(busy, {"a", "b", "new"})
     assert got == "new", f"'new' is not in busy, which means 0 requests; got {got!r}"
     assert busy == {"a": 5, "b": 2}, f"You were only asked: leave busy as it is; now it is {busy!r}"
+    got = least_busy({"a": 10, "b": 9}, {"a", "b"})
+    assert got == "b", f"9 is fewer than 10: compare numbers, not texts; got {got!r}"
     names = {f"s{i}" for i in range(1, 9)}
     got = least_busy({name: 3 for name in names}, names)
     assert got == "s1", f"All equal: the first by name, 's1'; got {got!r}"
@@ -639,6 +683,10 @@ def s27():
     assert got == ["a", "b", "c"], f"There are only three: return those; got {got!r}"
     got = owners([(i, "a") for i in range(9)] + [(100, "b")], "x", 2)
     assert got == ["a", "b"], f"Nine positions of 'a', then 'b': keep walking; got {got!r}"
+    got = owners([(100, "a"), (place("x"), "b"), (2 ** 32 - 1, "c")], "x", 2)
+    assert got == ["b", "c"], f"'b' is exactly at the key's position, so it is the first, as in owner; got {got!r}"
+    got = owners([(100, "a"), (200, "c"), (300, "b")], "x", 2)
+    assert got == ["a", "c"], f"The order is the order on the circle, not of the names: a, c; got {got!r}"
     ring = [(100, "a"), (200, "b"), (2 ** 32 - 1, "c")]
     got = owners(ring, "x", 2)
     assert got == ["c", "a"], f"Start at the key ('c' comes next), then go round to 'a'; got {got!r}"
@@ -672,6 +720,9 @@ class _Purse:
     """A budget that notes how often it was asked."""
     def __init__(self, coins):
         self.coins, self.asked = coins, 0
+
+    def earn(self):
+        raise AssertionError("Do not call budget.earn() in retry: a retry must not pay for the next one")
 
     def spend(self):
         self.asked += 1
@@ -747,11 +798,17 @@ def s31():
     assert b.opened is None, "One failure a minute is normal. Only the last 10 seconds count."
     assert b.failures == [180], f"Drop the old ones, or the list grows for ever; it holds {b.failures!r}"
     b = Breaker(limit=3, window=10)
-    for now in (0, 8, 11, 12):
+    for now in (0, 8, 11):
         b.failed(now)
+    assert b.opened is None, "0, 8 and 11: at 11 the first is 11 seconds old, so only 2 count. Stay closed"
+    b.failed(12)
     assert b.opened == 12, (
-        f"8, 11 and 12 are within 10 seconds, so it opens at 12; opened is {b.opened!r}. When the first "
-        "is too old, drop only that one.")
+        f"8, 11 and 12 are within 10 seconds, so it opens at 12; opened is {b.opened!r}. Drop only the "
+        "old failures, not the whole list.")
+    assert b.testing is False, "It has just opened. No test is out yet."
+    b = Breaker(limit=2, window=3)
+    b.failed(50), b.failed(54)
+    assert b.opened is None, "With a window of 3 seconds, 50 and 54 are too far apart: use self.window"
     b = Breaker(limit=2, window=10)
     b.failed(0), b.failed(10)
     assert b.opened is None, "A failure that is exactly 10 seconds old no longer counts"
@@ -770,6 +827,10 @@ def s32():
         f"The pause is over: one test goes out, and the others wait for its result; got {got!r}")
     assert b.testing is True, "Remember in self.testing that the test is out"
     assert b.opened == 0, "The breaker is still open until the test comes back"
+    b = Breaker(pause=2.5)
+    b.opened = 100
+    got = [b.allow(102.4), b.allow(102.5)]
+    assert got == [False, True], f"Open since 100 with a pause of 2.5: no at 102.4, yes at 102.5; got {got!r}"
 
 
 def s33():
@@ -788,6 +849,10 @@ def s33():
     b.tested(False, 9)
     assert b.testing is False, "It failed, but this test is over: self.testing is False"
     assert b.opened == 9, f"It failed: a new pause starts now, at 9; opened is {b.opened!r}"
+    b = testing()
+    b.tested(False, 60)
+    assert b.opened == 60, (
+        f"The old failures are long ago, but the test failed: open from 60; opened is {b.opened!r}")
 
 
 def s34():
@@ -811,6 +876,10 @@ def s34():
 
     async def broken():
         raise KeyError("a bug")
+    async def gone():
+        return None
+    got = _run(sim, read_or_stale(cache, gone, "a"))
+    assert got is None, f"The read works and says: no such code. That is the answer, not the old link; got {got!r}"
     got = _run(sim, read_or_stale(cache, works, "a"))
     assert got == new, f"The read works: return its link, not the old one; got {got!r}"
     assert len(reads) == 1, f"Read once; you read {len(reads)} times"
@@ -836,6 +905,7 @@ def s35():
                             ((100, 10, 0.05, 0.6), False, "0.5 s is less than 0.6"),
                             ((8, 4, 0.5, 1.0), False, "exactly 1 s is still fine"),
                             ((19, 10, 0.05, 0.06), True, "9 more after the first group: about 0.1 s, not 0.05"),
+                            ((14, 10, 0.05, 0.06), True, "about 1.4 groups of 0.05 s, more than 0.06"),
                             ((0, 10, 5.0, 1.0), False, "nobody is ahead, so there is no wait"),
                             ((100, 100, 0.5, 0.6), False, "with 100 workers it is one group")):
         got = should_refuse(*args)
@@ -867,11 +937,11 @@ def s37():
     b = Batcher(size=9, seconds=2)
     got = b.tick(100)
     assert got == [], f"Nothing inside, nothing to hand over; got {got!r}"
-    b.items, b.since = ["x", "y"], 0
-    got = b.tick(1.9)
-    assert got == [] and b.items == ["x", "y"], f"At 1.9 the first has not waited 2 seconds; got {got!r}"
-    got = b.tick(2)
-    assert got == ["x", "y"], f"At 2 it has: hand over the group; got {got!r}"
+    b.items, b.since = ["x", "y"], 50
+    got = b.tick(51.9)
+    assert got == [] and b.items == ["x", "y"], f"It came at 50. At 51.9 it has not waited 2 seconds; got {got!r}"
+    got = b.tick(52)
+    assert got == ["x", "y"], f"At 52 it has: hand over the group; got {got!r}"
     assert b.items == [], "The group left, so the next one is empty"
     b = Batcher(size=9, seconds=0.5)
     b.items, b.since = ["x"], 0
@@ -886,6 +956,10 @@ def s38():
         bump(rows, "a", 1, 4, r)
     assert rows == {("a", 0): 1, ("a", 1): 1, ("a", 2): 1, ("a", 3): 1}, (
         f"0, 0.3, 0.6 and 0.99 hit the rows 0, 1, 2 and 3; got {rows!r}")
+    for r, want in ((0.24, 0), (0.26, 1), (0.49, 1), (0.51, 2), (0.74, 2), (0.76, 3)):
+        bump(one := {}, "a", 1, 4, r)
+        assert one == {("a", want): 1}, (
+            f"Each of 4 rows gets a quarter of the numbers: {r} hits row {want}; got {one!r}")
     bump(other := {}, "b", 1, 10, 0.95)
     assert other == {("b", 9): 1}, f"With 10 rows, 0.95 hits row 9; got {other!r}"
     bump(rows, "a", 5, 4, 0.6)
@@ -894,7 +968,7 @@ def s38():
 
 def s39():
     from clicks import total
-    rows = {("a", 0): 3, ("a", 3): 5, ("b", 1): 9, ("a", 7): 100}
+    rows = {("a", 0): 3, ("a", 3): 5, ("b", 1): 9, ("a", 4): 100}
     before = dict(rows)
     got = total(rows, "a", 4)
     assert got == 8, f"Rows 0 to 3 of 'a' hold 3 and 5, and two are missing: 8; got {got!r}"
@@ -923,9 +997,10 @@ def s40():
     calls.clear()
     got = _all(sim, [once.run("both", "x", work()) for _ in range(2)])
     assert len(calls) == 1 and got[0][0] == got[1][0], (
-        f"Two at the same moment: one run, one result; it ran {len(calls)} times")
-    assert _error(sim, once.run("k", "something else", work()), ValueError), (
-        "The key 'k' came with 'x' before. With another request it is a mistake: ValueError")
+        f"Two at the same moment: one run, one result; it ran {len(calls)} times and gave {[v for v, _ in got]}")
+    for _ in range(2):
+        assert _error(sim, once.run("k", "something else", work()), ValueError), (
+            "The key 'k' came with 'x' before. With another request it is a mistake, every time: ValueError")
     got = _run(sim, once.run("k", "x", work()))
     assert got == "code1", f"Other keys came since. The result of 'k' is still kept; got {got!r}"
     calls.clear()
@@ -949,8 +1024,13 @@ def s40():
         return "accepted", await first
     got = _run(sim, conflict())
     assert got[0] == "refused", "The first one is still running, and its key is already taken: ValueError"
+    calls.clear()
     assert _error(sim, once.run("bad", "x", work(fails=True))), "A failure goes to the caller"
-    got = _run(sim, once.run("bad", "x", work(gives="late")))
+    assert len(calls) == 1, f"One request, one run: whether to try again is up to the caller; it ran {len(calls)} times"
+    try:
+        got = _run(sim, once.run("bad", "x", work(gives="late")))
+    except Unavailable:
+        raise AssertionError("A failure is not kept: the next try does the work again") from None
     assert str(got).startswith("late"), f"A failure is not kept: the next try does the work; got {got!r}"
     calls.clear()
     got = [_run(sim, once.run("empty", "x", work(gives=None))) for _ in range(2)]
@@ -1096,6 +1176,9 @@ def s47():
     for args, want, why in (((1000, 0.2, 50), 7, "200 at once / 35 per server = 5.7, so 6, and 1 spare"),
                             ((1000, 0.4, 50), 13, "twice as slow: 11.4, so 12, and 1 spare"),
                             ((70, 1, 10), 11, "70 at once / 7 per server = exactly 10, and 1 spare"),
+                            ((10, 1, 4), 5, "2.8 per server, so 3.6 servers: 4, and 1 spare. Do not round 2.8"),
+                            ((17, 1, 4), 8, "2.8 per server, so 6.1 servers: 7, and 1 spare. Do not round 2.8"),
+                            ((11, 0.5, 8), 2, "5.5 at once and 5.6 per server: 1, and 1 spare. Round only once"),
                             ((1, 0.01, 50), 2, "a tiny load still needs 1, and 1 spare")):
         got = servers_needed(*args)
         assert got == want, f"servers_needed{args}: {why}: {want}; got {got!r}"
@@ -1103,7 +1186,7 @@ def s47():
 
 def s48():
     from service import hits_needed
-    for args, want in (((1000, 250), 0.75), ((1000, 50), 0.95), ((1000, 123), 0.877), ((200, 200), 0), ((100, 250), 0)):
+    for args, want in (((1000, 250), 0.75), ((1000, 50), 0.95), ((1000, 123), 0.877), ((300, 100), 2 / 3), ((200, 200), 0), ((100, 250), 0)):
         got = hits_needed(*args)
         assert _near(got, want), f"hits_needed{args} should be {want}; got {got!r}"
 
@@ -1142,6 +1225,9 @@ def s49():
         sim.run(_sleep(sim, 6))
         _all(sim, [service.ask_database("a") for _ in range(5)])
     assert service.breaker.testing is False, "A test failed, and the breaker never heard of it: use record"
+    assert service.breaker.opened is not None and sim.now - service.breaker.opened < 1, (
+        "The last test failed just now, so a new pause starts now. Tell the breaker when you know the result, "
+        "with record(False, time)")
     database.down = False
     sim.run(_sleep(sim, 6))
     try:
@@ -1155,6 +1241,7 @@ def s49():
         "that took too long must give its connection back too: let pool.use do it.")
     service.breaker.opened, links, database.links = -100.0, database.links, None
     assert _error(sim, service.ask_database("a"), AttributeError), "An unexpected error goes to the caller"
+    assert service.breaker.opened is not None, "The test did not work, so the breaker must not close"
     assert service.breaker.testing is False, (
         "The test ended with another error than Unavailable, and the breaker still waits for its result. "
         "Tell it in every case.")
@@ -1178,6 +1265,34 @@ def s49():
     assert _error(sim, sim.within(9, service.ask_database("a"))) and _near(sim.now - start, 0.5), (
         "All connections are lent out: give up after 0.5 seconds. The limit must hold for the wait and "
         "the read together, so put it around the use of the pool, not inside.")
+    sim, database, service = _service()
+
+    async def lend(seconds):
+        await service.pool.use(lambda c: sim.sleep(seconds))
+    waits = [lend(0.55) for _ in range(7)] + [lend(0.25)]      # 0.1 more to connect
+
+    async def queue():
+        await sim.sleep(0.2)
+        database.down = True
+        start = sim.now
+        try:
+            await service.ask_database("a")
+        except Unavailable:
+            return sim.now - start
+    took = _all(sim, waits + [queue()])[-1][0]
+    assert took is not None and _near(took, 0.5), (
+        f"It waited for a connection, and then the read did not answer. Both together may take 0.5 s; took {took}")
+
+    sim, database, service = _service()
+
+    async def ask():
+        await sim.sleep(0.2)
+        return await service.ask_database("a")
+    _all(sim, [lend(0.9) for _ in range(8)] + [ask() for _ in range(8)])
+    sim.run(_sleep(sim, 10))
+    assert len(service.pool.idle) == service.pool.opened, (
+        f"8 callers gave up in the queue, and now {service.pool.opened - len(service.pool.idle)} connections are "
+        "lost: they were handed to somebody who had left. Put the limit around the whole of pool.use.")
     many = {f"k{i}": Link(URL) for i in range(300)}
     sim, database, service = _service(**many)
 
@@ -1216,6 +1331,14 @@ def s50():
     assert got[-1][0][0] == 429 and database.reads == reads + 1, (
         "Ten visits for one new code need one read, and the refused one needs none. Ask the limiter first, "
         f"and give self.load to read_through; you made {database.reads - reads} reads")
+    got = [status for _ in range(2)
+           for (status, _), _ in _all(sim, [service.visit("tom", "none4") for _ in range(5)])]
+    assert got == [404] * 10, f"One visit costs one token: 5 and 5 visits all pass; got {got}"
+    used, load = [], service.load
+    service.load = lambda code: (used.append(code), load(code))[1]
+    _run(sim, service.visit("sue", "none5"))
+    assert used == ["none5"], "Give self.load to read_through: it tries twice, and asks once for all"
+    service.load = load
     links, database.links = database.links, None
     assert _error(sim, service.visit("ann", "broken"), AttributeError), (
         "Only Unavailable becomes 503. Any other error is a bug, and somebody must see it.")
@@ -1224,9 +1347,16 @@ def s50():
     sim.run(_sleep(sim, 100))
     got = _run(sim, service.visit("ann", "a"))
     assert got == (302, URL), f"Down, but the old entry is still in the cache: use it; got {got!r}"
+    new, before = Link("https://new.example"), service.cache.entries["a"]
+    assert before[1] < sim.now, (
+        "You stored the old answer as if it were fresh. Put read_or_stale around read_through, not inside.")
     got = _run(sim, service.visit("ann", "never seen"))
     assert got == (503, None), f"Down, and nothing in the cache: (503, None); got {got!r}"
 
+    database.down, database.links["a"] = False, new
+    sim.run(_sleep(sim, 10))
+    got = _run(sim, service.visit("ann", "a"))
+    assert got == (302, new.url), f"The database is back and has a new address for 'a'; got {got!r}"
     sim, database = new_day()
     service = Service(sim, database, Random(0))
     seen = bad_minutes(sim, database, service.visit)
@@ -1235,6 +1365,8 @@ def s50():
     got = _all(sim, [service.visit(f"new{i}", f"fresh{i}") for i in range(20)])
     assert all(status == 302 for (status, _), _ in got), (
         "The database is back, but links that are not in the cache still do not work")
+    until = {round(service.cache.entries[f"fresh{i}"][1], 3) for i in range(8)}
+    assert len(until) > 4, "These links came together and expire together. Give self.rng to read_through"
     # Measured: 99.3% and 98.8%. Without any protection: 6%.
     assert not [1 for _, status, _ in seen if status == "wrong link"], "Somebody was sent to the wrong address"
     assert share > 0.97 and worst > 0.95, (
