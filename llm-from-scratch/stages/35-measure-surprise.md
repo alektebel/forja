@@ -8,7 +8,7 @@ To improve, the model needs one number that says how wrong it is: how surprised 
 
 ## Your task
 
-log_softmax(logits) gives the log-probability of every token. At each position take only the right token's. Return minus their mean, as a Tensor.
+log_softmax(logits) gives the log-probability of every token. For text b, position t, take only the right token's: the one at [b, t, targets[b, t]]. Return minus their mean, as a Tensor. This number is the loss.
 
 ## Example
 

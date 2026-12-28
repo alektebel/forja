@@ -41,14 +41,17 @@ def apply_temperature(logits: List[float], temperature: float) -> List[float]:
 
 
 def top_k(logits: List[float], k: int) -> List[float]:
-    """Keep the `k` largest scores; the rest become DROPPED."""
+    """Keep the `k` largest scores; the rest become DROPPED. Returns a new list."""
     order = sorted(range(len(logits)), key=lambda i: (-logits[i], i))
     keep = set(order[:k])
     return [x if i in keep else DROPPED for i, x in enumerate(logits)]
 
 
 def top_p(logits: List[float], p: float) -> List[float]:
-    """Keep the fewest top tokens whose probabilities add up to at least `p`."""
+    """Keep the fewest top tokens whose probabilities add up to at least `p`.
+
+    Returns a new list.
+    """
     probs = softmax(logits)
     order = sorted(range(len(logits)), key=lambda i: (-logits[i], i))
     keep, total = set(), 0.0

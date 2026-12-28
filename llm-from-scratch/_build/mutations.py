@@ -181,4 +181,27 @@ MUTATIONS = [
     ("length read after append, one step", G, "start = len(cache)", "start = max(0, len(cache) - 1)", 46),
     ("leftover norm", G, 'rmsnorm(x, params["norm"])', 'rmsnorm(x, w["norm2"])', 47),
     ("one cache shared by all layers", G, '[KVCache() for _ in params["blocks"]]', '[KVCache()] * len(params["blocks"])', 48),
+    # Second round.
+    ("Adam always at step 1", N, 'state["v"][name], state["t"])', 'state["v"][name], 1)', 41),
+    ("count goes up too late", N, '    state["t"] += 1\n    for', '    for', 41),
+    ("probabilities returned", S, "        if total >= p:\n            break\n", "        if total >= p:\n            break\n    logits = probs\n", 13),
+    ("largest score starts at 0", S, "top = max(logits)", "top = max(0.0, *logits)", 9),
+    ("heads and size swapped", M, "x.reshape(B, T, heads, C // heads)", "x.reshape(B, T, C // heads, heads)", 27),
+    ("adds before squaring", N, "float((g * g).sum())", "float(g.sum() ** 2)", 37),
+    ("largest number of each array", N, "float((g * g).sum())", "float(np.abs(g).max()) ** 2", 37),
+    ("clips at lr", N, "clip(grads, 1.0)", "clip(grads, lr)", 41),
+    ("last start never drawn", N, "rng.randrange(len(ids) - cfg.context)", "rng.randrange(len(ids) - cfg.context - 1)", 43),
+]
+
+# Correct code that is not ours: (description, file, old text, new text, stage that must accept it).
+ACCEPTED = [
+    ("softmax through logarithms", S, "    powers = [math.exp(x - top) for x in logits]\n    total = sum(powers)\n    return [p / total for p in powers]", "    whole = top + math.log(sum(math.exp(x - top) for x in logits))\n    return [math.exp(x - whole) for x in logits]", 9),
+    ("softmax through logarithms", S, "    powers = [math.exp(x - top) for x in logits]\n    total = sum(powers)\n    return [p / total for p in powers]", "    whole = top + math.log(sum(math.exp(x - top) for x in logits))\n    return [math.exp(x - whole) for x in logits]", 13),
+    ("small ints", N, "    return x, y", "    return x.astype(np.uint16), y.astype(np.uint16)", 34),
+    ("loss with loops", N, "return -logp[np.arange(B)[:, None], np.arange(T), targets].mean()", "return sum(-logp[b, t, targets[b, t]] for b in range(B) for t in range(T)) / (B * T)", 35),
+    ("tiny number in the divisor", N, "g * (limit / length)", "g * (limit / (length + 1e-6))", 37),
+    ("averages changed in place", N, "    m = b1 * m + (1 - b1) * grad\n", "    m *= b1\n    m += (1 - b1) * grad\n", 38),
+    ("averages changed in place", N, "    m = b1 * m + (1 - b1) * grad\n", "    m *= b1\n    m += (1 - b1) * grad\n", 41),
+    ("reads the last token too", G, "    new = ids\n    for _ in range(n):\n        new = [pick(cached_logits(params, cfg, new, caches))]\n        ids = ids + new\n", "    logits = cached_logits(params, cfg, ids, caches)\n    for _ in range(n):\n        ids.append(pick(logits))\n        logits = cached_logits(params, cfg, ids[-1:], caches)\n", 48),
+    ("prompt one token at a time", G, "    new = ids\n", "    for one in ids[:-1]:\n        cached_logits(params, cfg, [one], caches)\n    new = ids[-1:]\n", 48),
 ]

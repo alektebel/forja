@@ -20,7 +20,10 @@ def angles(pos: int, size: int, base: float = 10000.0) -> List[float]:
 
 
 def rotate(vec: List[float], pos: int) -> List[float]:
-    """Turn each pair (x, y) of `vec` counter-clockwise by its angle at `pos`."""
+    """Turn each pair (x, y) of `vec` counter-clockwise by its angle at `pos`.
+
+    Returns a new list.
+    """
     out = []
     for i, a in enumerate(angles(pos, len(vec))):
         x, y = vec[2 * i], vec[2 * i + 1]

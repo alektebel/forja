@@ -20,6 +20,10 @@ It proves that solutions pass, empty templates are all TODO, stage N passes with
 stages 1..N written, and every planted bug is caught by its own stage. It also refuses
 stages with two targets, predictions that answer themselves, and hints with code.
 
+It also runs the `ACCEPTED` variants in `_build/mutations.py`: correct code that is not the
+solution. Refusing correct code is worse than missing a bug, because the learner has
+nothing to fix. Add one whenever you tighten a check.
+
 `BLOCK` must be fixed. `NOTE` must be read: fix it or say why it stays. **If a bug is
 MISSED, strengthen the check. Never delete or soften the bug**, unless you can show that
 the changed code is also correct.
@@ -53,6 +57,8 @@ Give it the pages and the solutions. For each stage it answers with evidence:
 - **Why now?** Does the context name a problem that the learner already has at this point?
 - **Visible?** After this stage, what can the program do that it could not do before?
 - **Given away?** Does the page, an example, a hint or a docstring contain the answer?
+- **Fair?** Write the function another correct way. Does the test refuse it, or ask for
+  something the page never said? If so it goes into `ACCEPTED`, then fix the check.
 - **Tested?** Name one wrong implementation that would still pass. If there is one, it
   goes into `mutations.py` first, and then the check is fixed.
 - **Plain?** Any word a beginner in this subject has not met yet on an earlier page?

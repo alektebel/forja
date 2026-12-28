@@ -53,7 +53,7 @@ def cached_logits(params, cfg, new_ids, caches):
 
 
 def generate_cached(params, cfg, ids, n, pick):
-    """Same result as generate(), but the model reads each token only once.
+    """Same result as generate(), but the model reads each token at most once.
 
     ValueError if ids plus n new tokens do not fit in cfg.context.
     """

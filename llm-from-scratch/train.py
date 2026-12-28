@@ -38,7 +38,10 @@ def warmup(step, lr, steps):
 
 
 def clip(grads, limit):
-    """Scale all arrays by one factor so their joint length is at most `limit`."""
+    """Scale all arrays by one factor so their joint length is at most `limit`.
+
+    Returns new arrays.
+    """
     # TODO: stage 37: No giant steps
     raise NotImplementedError("clip")
 

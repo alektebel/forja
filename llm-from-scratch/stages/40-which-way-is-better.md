@@ -4,7 +4,7 @@
 
 ## Context
 
-Everything meets here: the model predicts, the loss says how wrong it was, and the gradients say how each weight should change.
+Everything meets here: the model predicts, the loss says how wrong it was, and each gradient points to where that error grows.
 
 ## Your task
 

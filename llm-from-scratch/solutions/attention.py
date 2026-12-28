@@ -26,7 +26,10 @@ def scores(query: List[float], keys: Rows) -> List[float]:
 
 
 def mask_future(rows: Rows) -> Rows:
-    """Row i holds the scores of token i. Scores of later tokens become -inf."""
+    """Row i holds the scores of token i. Scores of later tokens become -inf.
+
+    Returns new rows.
+    """
     return [[x if j <= i else float("-inf") for j, x in enumerate(row)]
             for i, row in enumerate(rows)]
 

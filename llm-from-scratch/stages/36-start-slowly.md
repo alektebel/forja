@@ -4,7 +4,7 @@
 
 ## Context
 
-Training changes the weights in small steps. The first steps start from random weights and can go badly wrong, so begin with tiny ones.
+Weights are all the numbers a model learns. Training changes them in steps, and the learning rate, lr, sets their size. Early steps start from random weights and can go badly wrong, so begin small.
 
 ## Your task
 

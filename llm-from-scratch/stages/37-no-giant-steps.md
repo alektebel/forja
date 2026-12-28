@@ -8,7 +8,7 @@ Now and then one strange example gives a huge gradient that can ruin the model i
 
 ## Your task
 
-Treat all arrays as one long vector. If its length is above limit, scale every array by the same factor so the length becomes limit.
+Treat all arrays as one long vector. If its length is above limit, multiply every number by the same factor so the length becomes limit. Return new arrays.
 
 ## Example
 

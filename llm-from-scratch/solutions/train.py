@@ -39,7 +39,10 @@ def warmup(step, lr, steps):
 
 
 def clip(grads, limit):
-    """Scale all arrays by one factor so their joint length is at most `limit`."""
+    """Scale all arrays by one factor so their joint length is at most `limit`.
+
+    Returns new arrays.
+    """
     length = math.sqrt(sum(float((g * g).sum()) for g in grads))
     if length <= limit:
         return grads

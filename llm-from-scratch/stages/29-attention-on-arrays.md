@@ -8,7 +8,7 @@ The same attention you wrote on lists, now for every text and every head at once
 
 ## Your task
 
-Multiply q by the keys with their last two axes swapped, divide by the root of the head size, fill the places given by causal_mask(number of queries, number of keys) with -inf, apply softmax, multiply by v.
+Matrix-multiply (@) q by the keys with their last two axes swapped, divide by the root of the head size, fill the places given by causal_mask(number of queries, number of keys) with -inf, apply softmax, and matrix-multiply by v.
 
 ## Example
 

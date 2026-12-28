@@ -8,7 +8,7 @@ Some weights get tiny gradients and others huge ones. Adam remembers how large e
 
 ## Your task
 
-Compute new m = b1 * m + (1 - b1) * grad, and new v the same way with b2 and the squared grad. The direction is m / (1 - b1 ** t) over sqrt(v / (1 - b2 ** t)) + eps. Return direction, new m, new v.
+New m = b1 * m + (1 - b1) * grad. New v is the same with b2 and grad ** 2. At step t, the direction is m / (1 - b1 ** t) divided by (sqrt(v / (1 - b2 ** t)) + eps). Return direction, new m, new v.
 
 ## Example
 

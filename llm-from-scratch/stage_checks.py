@@ -134,6 +134,12 @@ def s09():
     except OverflowError:
         raise AssertionError("[0, 1000] still overflows: shift by the LARGEST score.") from None
     assert _close(got, [0.0, 1.0]), f"[0, 1000] is all but certain; got {got!r}"
+    try:
+        got = softmax([-1000.0, -1000.0 + math.log(3.0)])
+    except ZeroDivisionError:
+        raise AssertionError("Two scores near -1000 give 0 / 0: subtract the largest score, "
+                             "even when it is negative.") from None
+    assert _close(got, [0.25, 0.75]), f"Only differences between scores matter; got {got!r}"
     assert softmax([0.0, float("-inf")]) == [1.0, 0.0], "A score of -inf gets probability 0."
 
 
@@ -178,16 +184,20 @@ def s13():
     before = list(logits)
     got = top_p(logits, 0.9)
     assert logits == before, "Return a new list; leave the one you were given."
+    assert not any(_close([x], [math.exp(y)]) for x, y in zip(got, logits)), (
+        f"Return the scores you were given, not their probabilities; got {got!r}")
     assert got == [no] + logits[1:], (
         f"Largest first: 0.5, 0.8, 0.95. The token that crosses 0.9 is part of the set, and "
         f"0.05 is not; got {got!r}")
     got = top_p([0.0, 0.0], 0.5)
+    assert not any(0 < x < 1 for x in got), (
+        f"Return the scores you were given, not the probabilities; got {got!r}")
     assert got == [0.0, no], (
         f"Two equal tokens: the smaller index goes first, and it alone reaches 0.5, which is "
         f"'at least p'. So only token 0 stays; got {got!r}")
-    got = top_p([5.0] * 4, 0.75)
+    got = top_p([5.0] * 4, 0.7)
     assert got == [5.0, 5.0, 5.0, no], (
-        f"Four equal scores are 0.25 each, so three make 0.75. Add up probabilities, not "
+        f"Four equal scores are 0.25 each, so three make 0.75, enough for 0.7. Add up probabilities, not "
         f"exp(score); got {got!r}")
     assert top_p([3.0, 0.0], 0.01) == [3.0, no], "The best token always stays."
 
@@ -433,9 +443,9 @@ def s27():
     import numpy as np
     from engine import Tensor
     from model import split_heads
-    got = split_heads(Tensor(np.arange(12.0).reshape(1, 3, 4)), 2)
-    assert _shape(got) == (1, 2, 3, 2), f"(B, T, C) = (1, 3, 4) with 2 heads gives (1, 2, 3, 2); got {_shape(got)}"
-    assert _same(got, [[[[0, 1], [4, 5], [8, 9]], [[2, 3], [6, 7], [10, 11]]]]), (
+    got = split_heads(Tensor(np.arange(24.0).reshape(1, 3, 8)), 2)
+    assert _shape(got) == (1, 2, 3, 4), f"(B, T, C) = (1, 3, 8) with 2 heads gives (1, 2, 3, 4); got {_shape(got)}"
+    assert _same(got, np.arange(24.0).reshape(1, 3, 2, 4).swapaxes(1, 2)), (
         "Head 0 holds the first half of EVERY token. Reshaping straight to the final "
         f"shape mixes tokens up; got {got.data.tolist()}")
     x = _tensor((1, 2, 4), 1)
@@ -612,7 +622,7 @@ def s34():
     import numpy as np
     x, y = batch(list(range(100, 120)), [0, 7], 4)
     for name, part in (("x", x), ("y", y)):
-        assert isinstance(part, np.ndarray) and part.dtype.kind == "i", (
+        assert isinstance(part, np.ndarray) and part.dtype.kind in "iu", (
             f"{name} must be a NumPy array of ints (they are used as indexes); got "
             f"{type(part).__name__} of {getattr(part, 'dtype', '?')}")
     assert _same(x, [[100, 101, 102, 103], [107, 108, 109, 110]]), (
@@ -639,7 +649,7 @@ def s35():
     want = float(np.mean([-np.log(e[b, t, targets[b, t]] / e[b, t].sum()) for b in range(2) for t in range(3)]))
     try:
         got = float(cross_entropy(logits, targets).data)
-    except IndexError as error:
+    except (IndexError, ValueError) as error:
         raise AssertionError(f"Two texts of three tokens do not work: the text index needs "
                              f"shape (2, 1) to match the targets' (2, 3) ({error})") from None
     assert abs(got - want) < 1e-9, (
@@ -666,12 +676,15 @@ def s37():
     from train import clip
     grads = [np.array([3.0]), np.array([[4.0]])]
     got = clip(grads, 1.0)
-    assert len(got) == 2 and _same(got[0], [0.6]) and _same(got[1], [[0.8]]), (
+    assert len(got) == 2 and _same(got[0], [0.6], 1e-6) and _same(got[1], [[0.8]], 1e-6), (
         f"Together the arrays have length sqrt(9 + 16) = 5, so divide BOTH by 5; got {got!r}")
     assert _same(grads[0], [3.0]), "Return new arrays; do not change the ones you were given."
     got = clip(grads, 2.0)
-    assert _same(got[0], [1.2]) and _same(got[1], [[1.6]]), (
+    assert _same(got[0], [1.2], 1e-6) and _same(got[1], [[1.6]], 1e-6), (
         f"With limit 2 the joint length must become 2, not 1; got {got!r}")
+    got = clip([np.array([2.0, -4.0]), np.array([[5.0, 6.0], [0.0, 0.0]])], 1.0)
+    assert _same(got[0], [2 / 9, -4 / 9], 1e-6) and _same(got[1], [[5 / 9, 6 / 9], [0, 0]], 1e-6), (
+        f"Square every NUMBER, then add: 4 + 16 + 25 + 36 = 81, so the length is 9; got {got!r}")
     got = clip(grads, 10.0)
     assert _same(got[0], [3.0]) and _same(got[1], [[4.0]]), (
         f"Length 5 is under the limit of 10: leave it, do not stretch it; got {got!r}")
@@ -689,7 +702,7 @@ def s38():
                  + 100 / (100 + 1e-8) * np.array([0.0, -1.0])), (
         f"m and v are right. On step 1 a tiny and a huge gradient both give a step of almost "
         f"exactly 1. Divide m by 1 - b1 ** t and v by 1 - b2 ** t, take the root of v, and "
-        f"add eps outside the root; got {direction!r}")
+        f"add eps to that root first, then divide by the sum (use brackets); got {direction!r}")
     still, _, _ = adam(np.zeros(1), np.zeros(1), np.zeros(1), 1)
     assert _same(still, [0.0]), f"A gradient of 0 gives no step: add eps, or it is 0 / 0; got {still!r}"
     direction, m, v = adam(np.array([0.0]), np.array([0.1]), np.array([0.01]), 2)
@@ -763,13 +776,19 @@ def s41():
     x, y = np.array(_X), np.array(_Y)
     before = {n: t.data.copy() for n, t in leaves(params)}
     want = _reference_loss(params, cfg, x, y)
-    first = train_step(params, cfg, state, x, y, 0.01)
+    try:
+        with np.errstate(divide="raise", invalid="raise"):
+            first = train_step(params, cfg, state, x, y, 0.01)
+    except FloatingPointError:
+        raise AssertionError("Division by zero in adam: its step number starts at 1, so add 1 "
+                             "to state['t'] before you call it.") from None
+    assert state["t"] == 1, f"One step done, so state['t'] must be 1; it is {state['t']}"
     assert isinstance(first, float) and abs(first - want) < 1e-9, (
         f"Return the loss from before the update: {want:.4f}; got {first!r}")
     still = [n for n, t in leaves(params) if np.array_equal(before[n], t.data)]
     assert not still, f"Every weight must move; these did not: {still}"
     length = math.sqrt(sum(float(((m * 10) ** 2).sum()) for m in state["m"].values()))
-    assert 0 < length < 1.0 + 1e-6, (
+    assert abs(length - 1.0) < 1e-5, (
         f"Clip all gradients to a joint length of 1.0 before Adam, and store the new m in "
         f"state['m'][name]; the averages say Adam saw length {length:.2f}")
     for name, t in leaves(params):
@@ -780,7 +799,18 @@ def s41():
             f"{name} moved to the wrong place. It should be decay(data, lr, 0.01) MINUS lr "
             "times Adam's direction.")
         assert _same(state["v"][name], 0.01 * grad ** 2), "Store the new v in state['v'][name] too."
-    for _ in range(30):
+    old = {n: (t.data.copy(), state["m"][n].copy(), state["v"][n].copy()) for n, t in leaves(params)}
+    train_step(params, cfg, state, x, y, 0.01)
+    for name, t in leaves(params):
+        data, m, v = old[name]
+        grad = (state["m"][name] - 0.9 * m) * 10
+        v = 0.99 * v + 0.01 * grad ** 2
+        direction = state["m"][name] / (1 - 0.9 ** 2) / (np.sqrt(v / (1 - 0.99 ** 2)) + 1e-8)
+        shrink = 1 - 0.01 * 0.01 if t.data.ndim > 1 else 1.0
+        assert _same(t.data, data * shrink - 0.01 * direction, 1e-7), (
+            f"Step 1 was right and step 2 moved {name} to the wrong place. Give adam the "
+            f"stored m and v, and state['t'] as the step number.")
+    for _ in range(29):
         last = train_step(params, cfg, state, x, y, 0.01)
     assert state["t"] == 31, f"After 31 steps state['t'] must be 31; it is {state['t']}"
     assert last < first / 2, f"30 steps on the same text must halve its loss: {first:.3f} -> {last:.3f}"
@@ -840,15 +870,15 @@ def s43():
     from engine import Config, init_params, leaves
     from train import batch, evaluate, new_state, train, train_step, warmup
     cfg, params = _tiny()
-    ids = [(i * i) % 11 for i in range(60)]
-    got = train(params, cfg, ids, 3, lr=0.02, size=2, seed=4)
+    ids = [(i * i) % 11 for i in range(20)]
+    got = train(params, cfg, ids, 3, lr=0.02, size=2, seed=5)
     cfg2, params2 = _tiny()
-    rng, state, want = Random(4), new_state(params2), []
+    rng, state, want = Random(5), new_state(params2), []
     for step in (1, 2, 3):
-        x, y = batch(ids, [rng.randrange(60 - cfg.context) for _ in range(2)], cfg.context)
+        x, y = batch(ids, [rng.randrange(20 - cfg.context) for _ in range(2)], cfg.context)
         want.append(train_step(params2, cfg2, state, x, y, warmup(step, 0.02, 20)))
     assert isinstance(got, list) and _close(got, want), (
-        f"Three steps with seed 4 should give losses {_short(want)}; got {got!r}. Create "
+        f"Three steps with seed 5 should give losses {_short(want)}; got {got!r}. Create "
         "Random(seed) and the state once, use rng.randrange(len(ids) - cfg.context), and "
         "count steps from 1 for the 20-step warm-up.")
     ids, val = _data()
@@ -907,8 +937,10 @@ def s45():
     assert _same(got_k, k.data[:, :, :3]) and _same(got_v, v.data[:, :, :3]), (
         "The first append returns just what it was given: keys, then values.")
     got_k, got_v = cache.append(k[:, :, 3:], v[:, :, 3:])
-    assert _shape(got_k) == _shape(got_v) == (1, 2, 5, 3), (
-        f"3 tokens and then 2 make 5, joined along time: (1, 2, 5, 3); got {_shape(got_k)}")
+    for name, got in (("keys", got_k), ("values", got_v)):
+        assert _shape(got) == (1, 2, 5, 3), (
+            f"3 tokens and then 2 make 5, joined along time: the {name} should be "
+            f"(1, 2, 5, 3); got {_shape(got)}")
     assert _same(got_k, k.data) and _same(got_v, v.data), (
         "The shape is right, the order is not: old tokens first, then new; keys, then values.")
     assert isinstance(got_k, Tensor) and isinstance(got_v, Tensor), "Return Tensors, not arrays."
@@ -925,12 +957,14 @@ def s46():
     first = cached_attention(x[:, :3], w, 2, cache)
     assert _same(first, want[:, :3]), (
         "Three tokens into an empty cache must give what self_attention gives. They start at "
-        "position 0: read len(cache) BEFORE you append.")
+        "position 0: read len(cache) BEFORE you append. If that is right, compare with "
+        "self_attention: values are not rotated, and w['out'] comes last.")
     for i in (3, 4, 5):
         got = cached_attention(x[:, i:i + 1], w, 2, cache)
         assert _same(got, want[:, i:i + 1]), (
             f"Token {i} alone, with the cache, must match token {i} of the full pass. Its "
-            f"position is {i}, not 0: tell rope where to start, for queries and keys.")
+            f"position is {i}, not 0 (tell rope where to start), and it must attend to all the "
+            f"keys and values that append returns.")
     cache = KVCache()
     cached_attention(x[:, :3], w, 2, cache)
     assert _same(cached_attention(x[:, 3:], w, 2, cache), want[:, 3:]), (
@@ -992,10 +1026,10 @@ def s48():
     for i, (a, b) in enumerate(zip(fast_seen, slow_seen)):
         assert _close(a, b), (
             f"The scores for new token {i + 1} differ from the slow way. Make one KVCache per "
-            "layer, each a separate object.")
-    assert reads == [3] + [1] * 36, (
-        f"Read the 3 prompt tokens at once, then 36 single tokens (nobody needs scores after "
-        f"the last one); your calls read {reads}")
+            "layer, each a separate object, once before the loop.")
+    # 40 if it also reads the last token. Wasteful, but the page does not forbid it.
+    assert sum(reads) in (39, 40), (
+        f"3 prompt tokens and 36 new ones make 39 to read, each once; your calls read {reads}")
     try:
         g.generate_cached(params, cfg, prompt, 38, picker([]))
     except ValueError:

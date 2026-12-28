@@ -26,7 +26,10 @@ def scores(query: List[float], keys: Rows) -> List[float]:
 
 
 def mask_future(rows: Rows) -> Rows:
-    """Row i holds the scores of token i. Scores of later tokens become -inf."""
+    """Row i holds the scores of token i. Scores of later tokens become -inf.
+
+    Returns new rows.
+    """
     # TODO: stage 20: No peeking
     raise NotImplementedError("mask_future")
 

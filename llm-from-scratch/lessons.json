@@ -207,7 +207,7 @@
    "sampling"
   ],
   "context": "Thousands of unlikely tokens add up to a real chance of nonsense. Cut the list.",
-  "task": "Keep the k largest scores in their places and set the rest to DROPPED. On a tie, smaller indexes stay.",
+  "task": "Return a new list with the k largest scores in their places and the rest set to DROPPED. On a tie, smaller indexes stay.",
   "example": ">>> top_k([1.0, 4.0, 3.0], 2)\n[-inf, 4.0, 3.0]",
   "predict": "Three scores are all 5.0 and k is 2. How many stay?",
   "hints": [
@@ -225,7 +225,7 @@
    "sampling"
   ],
   "context": "A fixed k is too many when the model is sure and too few when it is not. Top-p keeps as many tokens as it takes to cover a share of the probability.",
-  "task": "Go from most to least likely (on a tie, smaller index first) and keep tokens until their probabilities add up to at least p. Set the rest to DROPPED.",
+  "task": "Go from most to least likely (on a tie, smaller index first) and keep tokens until their probabilities add up to at least p. Return a new list with their scores, and DROPPED for the rest.",
   "example": ">>> top_p([3.0, 0.0], 0.5)\n[3.0, -inf]",
   "predict": "Probabilities are 0.5, 0.3, 0.15 and 0.05, and p is 0.9. How many stay?",
   "hints": [
@@ -351,7 +351,7 @@
    "attention"
   ],
   "context": "In training the model sees the whole sentence, including the words it should guess. It must not look ahead.",
-  "task": "Row i holds the scores of token i. Set the scores of all later tokens to -inf.",
+  "task": "Row i holds the scores of token i. Return new rows where the scores of all later tokens are -inf.",
   "example": ">>> mask_future([[1.0, 2.0], [3.0, 4.0]])\n[[1.0, -inf], [3.0, 4.0]]",
   "predict": "In a 3 x 3 table, how many scores become -inf?",
   "hints": [
@@ -423,7 +423,7 @@
    "rope"
   ],
   "context": "Rotate two vectors by their positions and their dot product depends only on the distance between them. That is how attention learns 'three words back'.",
-  "task": "Turn each neighbouring pair (x, y) by its angle a from the last stage: the new pair is (x cos a - y sin a, x sin a + y cos a). This is called RoPE, rotary position embedding.",
+  "task": "Turn each neighbouring pair (x, y) by its angle a from the last stage: the new pair is (x cos a - y sin a, x sin a + y cos a). Return a new list. This is called RoPE, rotary position embedding.",
   "example": ">>> rotate([1.0, 0.0], 1)\n[0.5403..., 0.8414...]",
   "predict": "Does the length of the vector change?",
   "hints": [
@@ -441,12 +441,12 @@
    "model"
   ],
   "context": "Each token gets a row of numbers that the model learns. From here on they are Tensors (engine.py): arrays that also find their gradient, which is how much, and which way, each number changes the final error.",
-  "task": "Given a table (vocab, C) and ids (B, T), return the matching rows with shape (B, T, C). B is how many texts, T how many tokens in each, C how many numbers per token.",
+  "task": "This is an embedding. Given a table (vocab, C) and ids (B, T), return the matching rows as a Tensor of shape (B, T, C). B is how many texts, T how many tokens in each, C how many numbers per token.",
   "example": ">>> embed(table, np.array([[2, 0]])).shape\n(1, 2, C)",
   "predict": "64 sentences of 10 tokens, 32 numbers each: what is the output shape?",
   "hints": [
    "Indexing an array with an array of ints picks whole rows.",
-   "Index the Tensor, not its .data, or the table can never learn."
+   "The top of engine.py lists what a Tensor can do. Index the Tensor, not its .data, or the table can never learn."
   ]
  },
  {
@@ -464,7 +464,7 @@
   "predict": "One token is ten times another. How do they compare after the norm?",
   "hints": [
    "The mean runs over the last axis only: tokens do not affect each other.",
-   "Keep that axis (keepdims) so the division lines up. ** 0.5 works on a Tensor."
+   "Pass keepdims=True to mean, so each token keeps its own number. For the root use ** 0.5: np.sqrt does not work on a Tensor."
   ]
  },
  {
@@ -513,12 +513,12 @@
    "model"
   ],
   "context": "The same attention you wrote on lists, now for every text and every head at once.",
-  "task": "Multiply q by the keys with their last two axes swapped, divide by the root of the head size, fill the places given by causal_mask(number of queries, number of keys) with -inf, apply softmax, multiply by v.",
+  "task": "Matrix-multiply (@) q by the keys with their last two axes swapped, divide by the root of the head size, fill the places given by causal_mask(number of queries, number of keys) with -inf, apply softmax, and matrix-multiply by v.",
   "example": ">>> attend(q, k, v).shape      # all (B, H, T, S)\n(B, H, T, S)",
   "predict": "q and k are (2, 4, 10, 8). What is the shape of the scores?",
   "hints": [
    "engine.py gives you causal_mask, fill and softmax, and lists what each one does.",
-   "The size under the root is the last axis of q, not the full width C."
+   "q @ k.swap() is every dot product at once. The size under the root is the last axis of q, not the full width C."
   ]
  },
  {
@@ -531,7 +531,7 @@
    "model"
   ],
   "context": "Queries, keys and values all come from the same tokens, through three matrices the model learns.",
-  "task": "Multiply x by w['query'], w['key'] and w['value'], split each into heads, apply rope (your rotate, for arrays) to queries and keys, attend, merge the heads, multiply by w['out'].",
+  "task": "Take x @ w['query'], x @ w['key'] and x @ w['value'], split each into heads, apply rope (your rotate, for arrays) to queries and keys, attend, merge the heads, and @ w['out'].",
   "example": ">>> self_attention(x, w, heads=2).shape == x.shape\nTrue",
   "predict": "Why should the values not be rotated?",
   "hints": [
@@ -621,12 +621,12 @@
    "train"
   ],
   "context": "To improve, the model needs one number that says how wrong it is: how surprised it was by the right token. Minus the log of a probability does that: 0 when certain, large when it said 'impossible'.",
-  "task": "log_softmax(logits) gives the log-probability of every token. At each position take only the right token's. Return minus their mean, as a Tensor.",
+  "task": "log_softmax(logits) gives the log-probability of every token. For text b, position t, take only the right token's: the one at [b, t, targets[b, t]]. Return minus their mean, as a Tensor. This number is the loss.",
   "example": ">>> cross_entropy(Tensor(np.zeros((1, 1, 2))), np.array([[0]])).data\narray(0.69314718)",
   "predict": "A new model knows nothing and has 320 tokens to choose from. What is its loss, roughly?",
   "hints": [
    "log_softmax is in engine.py. It stays exact where log(softmax) gives -inf.",
-   "To pick one number per position, index with three things that match up: which text, which position, which token. A plain ':' would take all of them."
+   "A loop works. Without one, index with three arrays that line up: texts, positions, tokens. A plain ':' takes all of them."
   ]
  },
  {
@@ -638,7 +638,7 @@
   "tags": [
    "train"
   ],
-  "context": "Training changes the weights in small steps. The first steps start from random weights and can go badly wrong, so begin with tiny ones.",
+  "context": "Weights are all the numbers a model learns. Training changes them in steps, and the learning rate, lr, sets their size. Early steps start from random weights and can go badly wrong, so begin small.",
   "task": "Return a rate that rises in a straight line, reaches lr at step number `steps`, and stays there. The first step is 1.",
   "example": ">>> warmup(2, 0.8, 4)\n0.4",
   "predict": "With 4 warm-up steps, what fraction of lr does step 1 use?",
@@ -657,7 +657,7 @@
    "train"
   ],
   "context": "Now and then one strange example gives a huge gradient that can ruin the model in a single step.",
-  "task": "Treat all arrays as one long vector. If its length is above limit, scale every array by the same factor so the length becomes limit.",
+  "task": "Treat all arrays as one long vector. If its length is above limit, multiply every number by the same factor so the length becomes limit. Return new arrays.",
   "example": ">>> clip([np.array([3.0]), np.array([4.0])], 1.0)\n[array([0.6]), array([0.8])]",
   "predict": "Two arrays, [3] and [4]. What is their length together?",
   "hints": [
@@ -675,7 +675,7 @@
    "train"
   ],
   "context": "Some weights get tiny gradients and others huge ones. Adam remembers how large each weight's gradients usually are and gives it a step that fits.",
-  "task": "Compute new m = b1 * m + (1 - b1) * grad, and new v the same way with b2 and the squared grad. The direction is m / (1 - b1 ** t) over sqrt(v / (1 - b2 ** t)) + eps. Return direction, new m, new v.",
+  "task": "New m = b1 * m + (1 - b1) * grad. New v is the same with b2 and grad ** 2. At step t, the direction is m / (1 - b1 ** t) divided by (sqrt(v / (1 - b2 ** t)) + eps). Return direction, new m, new v.",
   "example": ">>> adam(np.array([0.001]), 0.0, 0.0, 1)[0]\narray([1.])  (almost)",
   "predict": "On step 1 one gradient is 0.001 and another is 100. Which weight moves more?",
   "hints": [
@@ -710,7 +710,7 @@
   "tags": [
    "train"
   ],
-  "context": "Everything meets here: the model predicts, the loss says how wrong it was, and the gradients say how each weight should change.",
+  "context": "Everything meets here: the model predicts, the loss says how wrong it was, and each gradient points to where that error grows.",
   "task": "Set every weight's grad to None, compute the loss of the model on x and y, and call loss.backward(). Return the loss as a float and a list with every weight's grad, in the order of leaves(params).",
   "example": ">>> loss, grads = gradients(params, cfg, x, y)\n>>> len(grads) == len(leaves(params))\nTrue",
   "predict": "backward() adds to .grad. What do you get on the second call if you never clear it?",
@@ -728,12 +728,12 @@
   "tags": [
    "train"
   ],
-  "context": "You know which way to move each weight. Now move them all.",
-  "task": "Get the loss and gradients, clip them at 1.0 and add 1 to state['t']. Then give each weight new .data: decay(data, lr, 0.01) minus lr times its adam direction. Return the loss.",
+  "context": "Each gradient points to where the loss grows. So move every weight a little the other way, which is why you subtract.",
+  "task": "Get the loss and gradients, clip at 1.0 and add 1 to state['t']. For each name and weight in leaves(params), call adam with state['m'][name], state['v'][name] and state['t'], and store the new m and v. The weight's new .data is decay(data, lr, 0.01) minus lr * direction. Return the loss.",
   "example": ">>> train_step(params, cfg, state, x, y, 0.01)\n2.4...",
   "predict": "Should the loss be lower if you run this twice on the same x and y?",
   "hints": [
-   "state['m'][name] and state['v'][name] are the averages of one weight. Read them and store the new ones.",
+   "leaves(params) and the clipped gradients have the same order, so zip can walk them together.",
    "clip needs all gradients together. adam works on one at a time."
   ]
  },
@@ -842,7 +842,7 @@
   "predict": "A model with 2 layers reads a 5-token prompt. How many keys are stored in total, per head?",
   "hints": [
    "block accepts any one-argument attention. That is why you wrote it that way.",
-   "Walk through the blocks and the caches together."
+   "Walk through the blocks and the caches together. As in stage 44, forward-style code wants ids as an array with one row."
   ]
  },
  {
@@ -855,9 +855,9 @@
    "generate"
   ],
   "context": "The last stage: the same text as before, for a fraction of the work. Real LLM services do this.",
-  "task": "Read the prompt once, then feed the model only the token it has just written. Return the prompt plus n new tokens. Raise ValueError if they do not fit in cfg.context.",
+  "task": "Read the prompt once, then feed the model only the token it has just written. The last one need not be read. Return the prompt plus n new tokens. Raise ValueError if they do not fit in cfg.context.",
   "example": ">>> generate_cached(params, cfg, [1, 2, 3], 2, greedy)\n[1, 2, 3, ..., ...]",
-  "predict": "A 3-token prompt and 37 new tokens. How many tokens does the model read in total?",
+  "predict": "A 3-token prompt and 37 new tokens. How many tokens must the model read in total?",
   "hints": [
    "The first call gets the whole prompt. What does every later call get?",
    "Make one KVCache per layer, once, before the loop."

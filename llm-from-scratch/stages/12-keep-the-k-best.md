@@ -8,7 +8,7 @@ Thousands of unlikely tokens add up to a real chance of nonsense. Cut the list.
 
 ## Your task
 
-Keep the k largest scores in their places and set the rest to DROPPED. On a tie, smaller indexes stay.
+Return a new list with the k largest scores in their places and the rest set to DROPPED. On a tie, smaller indexes stay.
 
 ## Example
 

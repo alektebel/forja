@@ -39,13 +39,16 @@ def apply_temperature(logits: List[float], temperature: float) -> List[float]:
 
 
 def top_k(logits: List[float], k: int) -> List[float]:
-    """Keep the `k` largest scores; the rest become DROPPED."""
+    """Keep the `k` largest scores; the rest become DROPPED. Returns a new list."""
     # TODO: stage 12: Keep the k best
     raise NotImplementedError("top_k")
 
 
 def top_p(logits: List[float], p: float) -> List[float]:
-    """Keep the fewest top tokens whose probabilities add up to at least `p`."""
+    """Keep the fewest top tokens whose probabilities add up to at least `p`.
+
+    Returns a new list.
+    """
     # TODO: stage 13: Keep enough probability
     raise NotImplementedError("top_p")
 

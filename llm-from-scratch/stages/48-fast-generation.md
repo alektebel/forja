@@ -8,7 +8,7 @@ The last stage: the same text as before, for a fraction of the work. Real LLM se
 
 ## Your task
 
-Read the prompt once, then feed the model only the token it has just written. Return the prompt plus n new tokens. Raise ValueError if they do not fit in cfg.context.
+Read the prompt once, then feed the model only the token it has just written. The last one need not be read. Return the prompt plus n new tokens. Raise ValueError if they do not fit in cfg.context.
 
 ## Example
 
@@ -19,7 +19,7 @@ Read the prompt once, then feed the model only the token it has just written. Re
 
 ## Predict
 
-> A 3-token prompt and 37 new tokens. How many tokens does the model read in total?
+> A 3-token prompt and 37 new tokens. How many tokens must the model read in total?
 
 ## Check
 

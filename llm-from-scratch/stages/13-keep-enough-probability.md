@@ -8,7 +8,7 @@ A fixed k is too many when the model is sure and too few when it is not. Top-p k
 
 ## Your task
 
-Go from most to least likely (on a tie, smaller index first) and keep tokens until their probabilities add up to at least p. Set the rest to DROPPED.
+Go from most to least likely (on a tie, smaller index first) and keep tokens until their probabilities add up to at least p. Return a new list with their scores, and DROPPED for the rest.
 
 ## Example
 

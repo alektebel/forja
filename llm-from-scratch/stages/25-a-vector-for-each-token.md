@@ -8,7 +8,7 @@ Each token gets a row of numbers that the model learns. From here on they are Te
 
 ## Your task
 
-Given a table (vocab, C) and ids (B, T), return the matching rows with shape (B, T, C). B is how many texts, T how many tokens in each, C how many numbers per token.
+This is an embedding. Given a table (vocab, C) and ids (B, T), return the matching rows as a Tensor of shape (B, T, C). B is how many texts, T how many tokens in each, C how many numbers per token.
 
 ## Example
 

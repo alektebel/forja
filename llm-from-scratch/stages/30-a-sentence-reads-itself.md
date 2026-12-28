@@ -8,7 +8,7 @@ Queries, keys and values all come from the same tokens, through three matrices t
 
 ## Your task
 
-Multiply x by w['query'], w['key'] and w['value'], split each into heads, apply rope (your rotate, for arrays) to queries and keys, attend, merge the heads, multiply by w['out'].
+Take x @ w['query'], x @ w['key'] and x @ w['value'], split each into heads, apply rope (your rotate, for arrays) to queries and keys, attend, merge the heads, and @ w['out'].
 
 ## Example
 

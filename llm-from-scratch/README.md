@@ -71,4 +71,5 @@ python3 llm-from-scratch/validate_course.py
 python3 .claude/skills/stage-critic/scripts/critic.py llm-from-scratch
 ```
 
-The critic plants 169 bugs, and each must be caught by its own stage.
+The critic plants 178 bugs, and each must be caught by its own stage. It also writes nine
+correct variants, and each must be accepted.

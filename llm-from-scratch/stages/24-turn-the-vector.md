@@ -8,7 +8,7 @@ Rotate two vectors by their positions and their dot product depends only on the 
 
 ## Your task
 
-Turn each neighbouring pair (x, y) by its angle a from the last stage: the new pair is (x cos a - y sin a, x sin a + y cos a). This is called RoPE, rotary position embedding.
+Turn each neighbouring pair (x, y) by its angle a from the last stage: the new pair is (x cos a - y sin a, x sin a + y cos a). Return a new list. This is called RoPE, rotary position embedding.
 
 ## Example
 

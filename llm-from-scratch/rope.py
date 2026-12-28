@@ -21,7 +21,10 @@ def angles(pos: int, size: int, base: float = 10000.0) -> List[float]:
 
 
 def rotate(vec: List[float], pos: int) -> List[float]:
-    """Turn each pair (x, y) of `vec` counter-clockwise by its angle at `pos`."""
+    """Turn each pair (x, y) of `vec` counter-clockwise by its angle at `pos`.
+
+    Returns a new list.
+    """
     # TODO: stage 24: Turn the vector
     raise NotImplementedError("rotate")
 

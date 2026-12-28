@@ -15,6 +15,7 @@ Gates
   mutation    each stage has a planted bug, inside its own function, that its own stage
               catches. No earlier stage can catch it first: `prefix` proved that they
               pass while that function does not exist
+  accept      correct code that differs from the solution (ACCEPTED in mutations.py) passes
   page        one target, no answer given away, short enough, hints without code
   speed       no stage takes longer than SLOW seconds
 """
@@ -185,6 +186,30 @@ class Critic:
                                  f"explained: {detail}")
         return caught, len(bugs)
 
+    def accept(self):
+        """A test that refuses correct code is worse than one that misses a bug."""
+        rows = getattr(load(self.root / "_build" / "mutations.py", "mutations"), "ACCEPTED", [])
+        rows = [r for r in rows if not self.only or int(r[4]) == self.only]
+        if not rows and not self.only:
+            self.say("NOTE", None, "accept", "no ACCEPTED variants: nothing shows that correct "
+                     "code other than the solution passes")
+
+        def one(row):
+            name, file, old, new, step = row
+            work = self.copy(int(step))
+            text = (work / file).read_text()
+            if text.count(old) != 1:
+                shutil.rmtree(work)
+                return row, "ERROR", f"the text to replace appears {text.count(old)} times"
+            (work / file).write_text(text.replace(old, new))
+            got, err = self.probe(work, [int(step)])
+            shutil.rmtree(work)
+            return (row, *got.get(int(step), ("MISSING", err))[:2])
+        with ThreadPoolExecutor(os.cpu_count()) as pool:
+            for (name, _, _, _, step), status, detail in pool.map(one, rows):
+                if status != "PASS":
+                    self.say("BLOCK", int(step), "accept", f"correct code refused, {name!r}: {detail}")
+
     def page(self):
         seen = {}
         for row in self.lessons:
@@ -258,6 +283,7 @@ def main():
     critic.page()
     critic.reference()
     critic.template()
+    critic.accept()
     critic.prefix()
     tally = "skipped" if args.quick else "%d/%d caught at their own stage" % critic.mutation()
     for level, stage, gate, text in sorted(critic.findings, key=lambda f: (f[0], f[1] or 0)):

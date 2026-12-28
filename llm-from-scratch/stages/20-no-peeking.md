@@ -8,7 +8,7 @@ In training the model sees the whole sentence, including the words it should gue
 
 ## Your task
 
-Row i holds the scores of token i. Set the scores of all later tokens to -inf.
+Row i holds the scores of token i. Return new rows where the scores of all later tokens are -inf.
 
 ## Example
 

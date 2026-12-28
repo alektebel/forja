@@ -4,11 +4,11 @@
 
 ## Context
 
-You know which way to move each weight. Now move them all.
+Each gradient points to where the loss grows. So move every weight a little the other way, which is why you subtract.
 
 ## Your task
 
-Get the loss and gradients, clip them at 1.0 and add 1 to state['t']. Then give each weight new .data: decay(data, lr, 0.01) minus lr times its adam direction. Return the loss.
+Get the loss and gradients, clip at 1.0 and add 1 to state['t']. For each name and weight in leaves(params), call adam with state['m'][name], state['v'][name] and state['t'], and store the new m and v. The weight's new .data is decay(data, lr, 0.01) minus lr * direction. Return the loss.
 
 ## Example
 
