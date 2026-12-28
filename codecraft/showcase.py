@@ -37,7 +37,7 @@ TRACK = (
     (
         "llm-from-scratch", "A2", "LLM From Scratch",
         "Build your own LLM",
-        "Learn about tokenization, attention, sampling, KV cache and more",
+        "Train a small GPT: tokenizer, attention, AdamW, KV cache and more",
         "llm",
     ),
     (
@@ -119,6 +119,6 @@ def next_on_track(profile) -> dict:
                     "action": meta.get("action", ""),
                     "why": meta.get("why", ""),
                     "predict": meta.get("predict", ""),
-                    "command": f"forja test {row['slug']} --stage {sid}",
+                    "command": f"./forja test {row['slug']} --stage {sid}",
                 }
     return None

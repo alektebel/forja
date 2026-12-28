@@ -31,132 +31,6 @@ TAGS = {
 
 # project -> {check index -> {"tags": [...], "action": str, "predict": str}}
 CURRICULUM = {
-    "llm-from-scratch": {
-        1: {"tags": ["merging"],
-            "action": "Write get_pair_counts as a dict of adjacent pairs, then "
-                      "merge_pair with an index that SKIPS PAST each merge, so "
-                      "[1,1,1] becomes [9,1] and not two overlapping merges.",
-            "predict": "In [1,1,1,2], how many adjacent (1,1) pairs? (two, not three)"},
-        2: {"tags": ["determinism", "ordering"],
-            "action": "In train_bpe, take the most frequent pair but break ties "
-                      "by the smallest pair, and start new ids at 256. Determinism "
-                      "is the whole point — same corpus, same table.",
-            "predict": "Train twice on one corpus: identical merge table?"},
-        3: {"tags": ["ordering"],
-            "action": "Make encode repeatedly apply the LOWEST-RANK merge anywhere "
-                      "in the sequence (not a left-to-right sweep); decode expands "
-                      "ids bottom-up.",
-            "predict": "encode('aba') with (98,97)->256, (97,98)->257 gives [97,256]."},
-        4: {"tags": ["numerical-stability"],
-            "action": "In softmax, subtract the row max before exp: exp(x - max). "
-                      "The result is identical and can never overflow.",
-            "predict": "softmax([1000,1001]) — finite, and sums to 1."},
-        5: {"tags": ["masking", "exactness"],
-            "action": "Apply the causal mask as -inf BEFORE the softmax, so each row "
-                      "still sums to 1 and position 0 attends only to itself.",
-            "predict": "the output row for position 0 equals V[0]."},
-        6: {"tags": ["boundary", "determinism"],
-            "action": "temperature 0 is hard greedy: one-hot at the argmax, -inf "
-                      "everywhere else. Temperature divides the logits.",
-            "predict": "sample(temp=0) is deterministic — the tail can never fire."},
-        7: {"tags": ["ordering", "boundary"],
-            "action": "top_k keeps the k largest and breaks ties by smallest index, "
-                      "keeping BOTH tied values.",
-            "predict": "top-2 of [1,3,3,2] keeps indices 1 and 2."},
-        8: {"tags": ["boundary"],
-            "action": "top_p keeps the smallest set whose cumulative probability "
-                      "reaches p, INCLUDING the token that crosses it (>= not >).",
-            "predict": "[.5,.3,.15,.05] at p=.9 keeps the .15 token."},
-        9: {"tags": ["determinism"],
-            "action": "Thread the Random instance you were handed through every "
-                      "sampling call; never touch the global random module.",
-            "predict": "one seed twice gives the same 50 samples."},
-        10: {"tags": ["data-structure"],
-             "action": "KVCache stores parallel key/value lists; append, and make "
-                       "len/keys/values reflect exactly what was appended.",
-             "predict": "the length after two appends."},
-        11: {"tags": ["exactness"],
-             "action": "cached_step must reproduce recompute_step to <1e-9: append "
-                       "the new K/V and attend over ALL cached rows — read the cache.",
-             "predict": "dropping the last key must change the output."},
-        12: {"tags": ["cost-model"],
-             "action": "Count interactions: recompute is O(t*d) per step (quadratic "
-                       "overall), the cache is O(d) plus the append (linear).",
-             "predict": "doubling the prompt multiplies prefill work by ~4."},
-        13: {"tags": ["invariants"],
-             "action": "Rotate each (x2i, x2i+1) pair by pos*freq; check the norm is "
-                       "preserved and dot(q@p, k@p+d) ignores p entirely.",
-             "predict": "the relative dot product is identical for every p."},
-        14: {"tags": ["routing", "sparsity"],
-             "action": "Router logits are dot products; route to the top_k experts by "
-                       "score (ties by lower index) and renormalise over the CHOSEN ones only.",
-             "predict": "top-2 of scores [1.0, 0.2, 1.08] picks experts 2 and 0."},
-        15: {"tags": ["sharding", "compression"],
-             "action": "Group KV heads into contiguous groups; each query head maps to "
-                       "KV head h % n_kv, cycling when there are more query heads.",
-             "predict": "32 query heads, 8 KV heads: the cache is a quarter the size."},
-        16: {"tags": ["compression", "exactness"],
-             "action": "Compress with an orthonormal seeded matrix (y = Wx), decompress "
-                       "with its transpose (x' = W^T y). W^T W = I makes the full-size "
-                       "roundtrip exact; a small latent must lose information.",
-             "predict": "the roundtrip error with latent = full dim (must be ~0)."},
-        17: {"tags": ["recurrence"],
-             "action": "h' = exp(delta*A)*h + delta*B*x, y = C·h'. delta is the "
-                       "input-dependent gate: exp(delta*A) compounds every step.",
-             "predict": "an impulse with delta=1, A=-1 decays: 1, e^-1, e^-2..."},
-        18: {"tags": ["denoising", "determinism"],
-             "action": "Mask with the handed Random instance only; denoise unmasks the "
-                       "keep most-confident MASKED positions — already-final tokens are ignored.",
-             "predict": "rounds to fully unmask 10 tokens keeping 4/round (round up)."},
-        19: {"tags": ["inner-loop"],
-             "action": "One gradient step on (target - w·x)^2: w' = w + 2*lr*err*x. Train "
-                       "in sequence order; later tokens overwrite earlier ones.",
-             "predict": "error on the FIRST token after training the whole sequence (substantial)."},
-        20: {"tags": ["memory-horizon", "inner-loop"],
-             "action": "m' = m + lr*(surprise*x + momentum*prev_update), then 10% weight "
-                       "decay. Momentum carries the previous update through the window.",
-             "predict": "how many trailing tokens still influence the memory (the window)."},
-        21: {"tags": ["sparsity", "routing"],
-             "action": "Pick exactly capacity positions by score (ties by lower index); "
-                       "every other row PASSES THROUGH UNCHANGED — that is the FLOP saving.",
-             "predict": "the multiply-adds skipped: (rows - capacity) * d."},
-        22: {"tags": ["collectives", "sharding"],
-             "action": "Column shards hold all rows / a band of columns and CONCATENATE; "
-                       "row shards hold a band of rows / all columns and ALL-REDUCE.",
-             "predict": "which path needs the all-reduce (row-parallel)."},
-        23: {"tags": ["sharding", "memory-horizon"],
-             "action": "Adam holds 4 floats per param (w, g, m, v). ZeRO partitions: "
-                       "stage 1 the optimizer state, 2 + gradients, 3 + parameters.",
-             "predict": "ZeRO-3 across 4 workers: exactly a quarter of the full footprint."},
-        24: {"tags": ["schedule", "partition"],
-             "action": "Stage s starts microbatch t-s at step t (the staircase). Bubble "
-                       "= (stages-1) / (stages-1 + microbatches) — more microbatches shrink it.",
-             "predict": "the bubble fraction for 4 stages, 8 microbatches (3/11)."},
-        25: {"tags": ["precision", "numerical-stability"],
-             "action": "fp16 rounds to even at halfway (1+2^-11 stays 1.0; 1+2^-10+2^-11 "
-                       "steps up). Grads are fp16-rounded; the update lands on fp32 masters.",
-             "predict": "summing 60000+60000 in fp16 (overflow at 65504)."},
-        26: {"tags": ["tiling", "online-softmax"],
-             "action": "Fold tiles with a running max: rescale the accumulator by "
-                       "exp(old_max - new_max) each time. Never materialise the t*t scores.",
-             "predict": "tiled vs naive output difference (~0 to 1e-9)."},
-        27: {"tags": ["recompute", "exactness"],
-             "action": "Keep a checkpoint every k blocks, then RECOMPUTE the rest segment "
-                       "by segment. The recomputed activations must match eager exactly.",
-             "predict": "stored + one-block-recompute vs every-block (the saving)."},
-        28: {"tags": ["collectives", "exactness"],
-             "action": "Scatter the sequence into shards, reduce partial sums of x and x^2 "
-                       "across workers, then normalise. Must match single-worker LayerNorm.",
-             "predict": "sequence-parallel vs local LayerNorm difference (~0)."},
-        29: {"tags": ["online-softmax", "partition"],
-             "action": "The query positions are FIXED across ring steps; only the KV shard "
-                       "moves. Mask by absolute position, fold with the running max.",
-             "predict": "query 0's denominator after every shard (only key 0 is unmasked)."},
-        30: {"tags": ["partition", "routing"],
-             "action": "Expert e lives on worker e % n_workers; dispatch groups token "
-                       "indices by their expert's worker, the combine scatters them back.",
-             "predict": "tokens [0,1,2,0] with experts [0,1,2,0] on 2 workers: [[0,2,3],[1]]."},
-    },
 
     "context-caching": {
         1: {"tags": ["plumbing"],
@@ -520,12 +394,10 @@ CURRICULUM = {
 COURSE_INFO = {
     "llm-from-scratch": {
         "title": "LLM From Scratch",
-        "blurb": "The forward-pass mechanisms of a language model in plain Python "
-                 "(BPE, attention, sampling, the KV cache, RoPE), the modern "
-                 "architectures built on them (MoE, GQA, MLA, SSMs, diffusion, "
-                 "TTT, Titans, MoD), and the distributed-training machinery "
-                 "(tensor/ZeRO/pipeline/expert parallelism, mixed precision, "
-                 "FlashAttention, checkpointing).",
+        "blurb": "Build one program that grows from splitting text into bytes to a "
+                 "small GPT you train in seconds: BPE tokenizer, sampling, a bigram "
+                 "baseline, attention, rotary positions, a transformer, AdamW, and "
+                 "generation with a KV cache.",
         "level": "foundation",
         "order": 1,
     },

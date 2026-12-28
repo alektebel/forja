@@ -1,0 +1,1006 @@
+"""One acceptance check per stage.
+
+A check may use what earlier stages built, but it only judges the behaviour its own
+stage names. Expected values are written out or computed here, never by your code.
+"""
+
+import math
+
+
+def _close(got, want, tol=1e-9):
+    return len(got) == len(want) and all(abs(a - b) <= tol for a, b in zip(got, want))
+
+
+def _short(values):
+    return [round(float(x), 4) for x in values]
+
+
+# --- tokenizer.py ---------------------------------------------------------------
+
+def s01():
+    from tokenizer import text_to_ids
+    got = text_to_ids("hi")
+    assert got == [104, 105], f"'hi' is the bytes 104 and 105; got {got!r}"
+    got = text_to_ids("é")
+    assert got == [195, 169], (
+        f"'é' takes two bytes in UTF-8, 195 and 169; got {got!r}. "
+        "One number per character is a different vocabulary, with no upper limit.")
+    assert text_to_ids("") == [], "Empty text has no ids."
+
+
+def s02():
+    from tokenizer import count_pairs
+    got = count_pairs([1, 2, 1, 2, 3])
+    assert got == {(1, 2): 2, (2, 1): 1, (2, 3): 1}, f"Count every neighbour pair; got {got!r}"
+    got = count_pairs([5, 5, 5])
+    assert got == {(5, 5): 2}, (
+        f"[5, 5, 5] has two neighbour pairs, positions 0-1 and 1-2; got {got!r}")
+    assert count_pairs([7]) == {}, "A single id has no neighbour."
+
+
+def s03():
+    from tokenizer import best_pair
+    assert best_pair({(9, 9): 5, (1, 1): 2}) == (9, 9), "The highest count wins."
+    for counts in ({(4, 1): 3, (2, 8): 3}, {(2, 8): 3, (4, 1): 3}):
+        got = best_pair(counts)
+        assert got == (2, 8), (
+            f"(4, 1) and (2, 8) tie at 3, so the smaller pair (2, 8) wins, "
+            f"whatever the dict order; got {got!r}")
+    got = best_pair({(2, 8): 3, (2, 3): 3})
+    assert got == (2, 3), f"(2, 8) and (2, 3) tie: compare the second id too; got {got!r}"
+    assert best_pair({}) is None, "With no pairs, return None."
+
+
+def s04():
+    from tokenizer import merge
+    got = merge([1, 2, 3, 1, 2], (1, 2), 256)
+    assert got == [256, 3, 256], f"Replace every (1, 2) and skip BOTH of its ids; got {got!r}"
+    got = merge([1, 3, 1, 2], (1, 2), 256)
+    assert got == [1, 3, 256], f"(1, 3) is not the pair (1, 2): both ids must match; got {got!r}"
+    got = merge([5, 5, 5], (5, 5), 256)
+    assert got == [256, 5], (
+        f"Once two ids are merged they are used up: [5, 5, 5] -> [256, 5]; got {got!r}")
+    ids = [1, 2]
+    merge(ids, (1, 2), 256)
+    assert ids == [1, 2], "Return a new list; the one you were given must not change."
+
+
+def s05():
+    from tokenizer import train_bpe
+    got = train_bpe("ababab", 1)
+    assert got == {(97, 98): 256}, f"'ab' is the most common pair and gets id 256; got {got!r}"
+    got = train_bpe("ababab", 2)
+    assert got == {(97, 98): 256, (256, 256): 257}, (
+        f"The second merge must look at the text AFTER the first one, "
+        f"[256, 256, 256], so it joins 256 with 256; got {got!r}")
+    got = train_bpe("cdab", 1)
+    assert got == {(97, 98): 256}, (
+        f"All pairs of 'cdab' appear once, and best_pair breaks that tie: 'ab'; got {got!r}")
+    got = train_bpe("ab", 50)
+    assert got == {(97, 98): 256}, f"After 'ab' becomes one token no pairs are left: stop; got {got!r}"
+
+
+def s06():
+    from tokenizer import encode
+    got = encode("aba", {(98, 97): 256, (97, 98): 257})
+    assert got == [97, 256], (
+        f"'aba' holds both known pairs. (98, 97) has the lower id, so it goes first even "
+        f"though it is further right: [97, 256]; got {got!r}")
+    got = encode("aba", {(97, 98): 257, (98, 97): 256})
+    assert got == [97, 256], f"The lowest id goes first, whatever the dict order; got {got!r}"
+    got = encode("abab", {(97, 98): 256, (256, 256): 257})
+    assert got == [257], f"A merge can create a new known pair: keep going to [257]; got {got!r}"
+    assert encode("xyz", {(97, 98): 256}) == [120, 121, 122], "Unknown pairs stay as bytes."
+
+
+def s07():
+    from tokenizer import expand
+    merges = {(97, 98): 256, (256, 99): 257}
+    assert expand(97, merges) == b"a", "Ids below 256 are a single byte."
+    assert expand(256, merges) == b"ab", "256 stands for its two halves, in order."
+    got = expand(257, merges)
+    assert expand(258, {**merges, (256, 257): 258}) == b"ababc", (
+        "Either half can be a merge: open the right one as well as the left.")
+    assert got == b"abc", f"Half of 257 is itself a merge and must be opened too; got {got!r}"
+
+
+def s08():
+    from tokenizer import decode
+    merges = {(97, 98): 256}
+    assert decode([256, 99], merges) == "abc", "Join the bytes of every id."
+    got = decode([195, 169], merges)
+    assert got == "é", (
+        f"'é' is split over two ids here. Join ALL the bytes first, then decode once; got {got!r}")
+    got = decode([97, 195], merges)
+    assert got == "a\ufffd", (
+        f"A model can emit half a character. Show U+FFFD instead of crashing; got {got!r}")
+
+
+# --- sampling.py ----------------------------------------------------------------
+
+def s09():
+    from sampling import softmax
+    got = softmax([0.0, math.log(3.0)])
+    assert _close(got, [0.25, 0.75]), f"softmax([0, ln 3]) is [0.25, 0.75]; got {got!r}"
+    try:
+        got = softmax([1000.0, 1000.0 + math.log(3.0)])
+    except OverflowError:
+        raise AssertionError(
+            "exp(1000) does not fit in a float. Only differences between scores matter, "
+            "so shift them all before exp.") from None
+    assert _close(got, [0.25, 0.75]), f"Adding 1000 to every score must change nothing; got {got!r}"
+    try:
+        got = softmax([0.0, 1000.0])
+    except OverflowError:
+        raise AssertionError("[0, 1000] still overflows: shift by the LARGEST score.") from None
+    assert _close(got, [0.0, 1.0]), f"[0, 1000] is all but certain; got {got!r}"
+    assert softmax([0.0, float("-inf")]) == [1.0, 0.0], "A score of -inf gets probability 0."
+
+
+def s10():
+    from sampling import greedy
+    assert greedy([-5.0, -1.0, -3.0]) == 1, "Return the index of the largest score."
+    got = greedy([1.0, 7.0, 7.0])
+    assert got == 1, f"On a tie, take the first; got {got!r}"
+
+
+def s11():
+    from sampling import apply_temperature
+    got = apply_temperature([2.0, 1.0, -1.0], 0.5)
+    assert got == [4.0, 2.0, -2.0], f"Divide by 0.5, so the gaps double; got {got!r}"
+    for bad in (0, -1.0):
+        try:
+            apply_temperature([1.0], bad)
+        except ValueError:
+            continue
+        except ZeroDivisionError:
+            pass
+        raise AssertionError(f"temperature {bad} has no meaning here: raise ValueError")
+
+
+def s12():
+    from sampling import top_k
+    no = float("-inf")
+    logits = [1.0, 4.0, 3.0, 2.0]
+    got = top_k(logits, 2)
+    assert got == [no, 4.0, 3.0, no], f"Keep the two best where they are, drop the rest; got {got!r}"
+    assert logits == [1.0, 4.0, 3.0, 2.0], "Return a new list; leave the one you were given."
+    got = top_k([5.0, 5.0, 5.0], 2)
+    assert got == [5.0, 5.0, no], (
+        f"Three tie for two places: exactly two stay, the first two; got {got!r}")
+    assert top_k([1.0, 2.0], 9) == [1.0, 2.0], "With k above the length, nothing is dropped."
+
+
+def s13():
+    from sampling import top_p
+    no = float("-inf")
+    logits = [math.log(x) for x in (0.05, 0.5, 0.15, 0.3)]
+    before = list(logits)
+    got = top_p(logits, 0.9)
+    assert logits == before, "Return a new list; leave the one you were given."
+    assert got == [no] + logits[1:], (
+        f"Largest first: 0.5, 0.8, 0.95. The token that crosses 0.9 is part of the set, and "
+        f"0.05 is not; got {got!r}")
+    got = top_p([0.0, 0.0], 0.5)
+    assert got == [0.0, no], (
+        f"Two equal tokens: the smaller index goes first, and it alone reaches 0.5, which is "
+        f"'at least p'. So only token 0 stays; got {got!r}")
+    got = top_p([5.0] * 4, 0.75)
+    assert got == [5.0, 5.0, 5.0, no], (
+        f"Four equal scores are 0.25 each, so three make 0.75. Add up probabilities, not "
+        f"exp(score); got {got!r}")
+    assert top_p([3.0, 0.0], 0.01) == [3.0, no], "The best token always stays."
+
+
+def s14():
+    from sampling import draw
+    probs = [0.25, 0.25, 0.5]
+    got = [draw(probs, r) for r in (0.0, 0.2, 0.25, 0.49, 0.5, 0.99)]
+    assert got == [0, 0, 1, 1, 2, 2], (
+        f"Slices are [0, .25), [.25, .5), [.5, 1): an edge belongs to the slice it "
+        f"opens; got {got!r}")
+    got = draw([0.0, 1.0], 0.0)
+    assert got == 1, f"A token with probability 0 can never come out, even at r = 0; got {got!r}"
+    got = draw([0.5, 0.4999999, 0.0], 0.99999999)
+    assert got == 1, (
+        f"Rounding can leave the sum just under r. Fall back to the last token whose "
+        f"probability is above 0; got {got!r}")
+
+
+class _Dice:
+    """Stands in for random.Random: hands out fixed numbers and counts the calls."""
+
+    def __init__(self, *rolls):
+        self.rolls, self.used = list(rolls), 0
+
+    def random(self):
+        self.used += 1
+        return self.rolls[(self.used - 1) % len(self.rolls)]
+
+
+def s15():
+    from sampling import sample
+    even = [0.0, 0.0, 0.0, 0.0]
+    got = [sample(even, _Dice(r)) for r in (0.1, 0.3, 0.6, 0.9)]
+    assert got == [0, 1, 2, 3], f"Four equal tokens: rng.random() decides which one; got {got!r}"
+    got = sample(even, _Dice(0.9), k=2)
+    assert got == 1, f"With k=2 only tokens 0 and 1 are left, so r=0.9 gives 1; got {got!r}"
+    got = sample(even, _Dice(0.9), p=0.5)
+    assert got == 1, f"With p=0.5 only tokens 0 and 1 are left, so r=0.9 gives 1; got {got!r}"
+    got = sample([math.log(3.0), 0.0], _Dice(0.7), temperature=0.1)
+    assert got == 0, f"A low temperature makes the favourite nearly certain; got {got!r}"
+    # At temperature 2 the favourite alone holds less than 0.6; at temperature 1, more.
+    got = sample([math.log(3.0), 0.0], _Dice(0.99), temperature=2.0, p=0.7)
+    assert got == 1, (
+        f"Temperature comes BEFORE top-p: it flattens 0.75/0.25 to 0.63/0.37, so both "
+        f"tokens are needed to reach 0.7; got {got!r}")
+    got = sample([math.log(x) for x in (0.4, 0.3, 0.2, 0.1)], _Dice(0.99), k=2, p=0.5)
+    assert got == 0, (
+        f"top-k comes BEFORE top-p: with two tokens left, the first has 0.57 and is enough "
+        f"for p=0.5; got {got!r}")
+    got = sample([0.0, 0.0], _Dice(0.9), p=0.0)
+    assert got == 0, f"p=0.0 is a filter too (only the best token stays), not 'no filter'; got {got!r}"
+    dice = _Dice(0.1, 0.9)
+    sample(even, dice)
+    assert dice.used == 1, f"One token costs one rng.random(); you called it {dice.used} times"
+    assert sample([1.0, 9.0], _Dice(0.0), temperature=0) == 1, "Temperature 0 is greedy."
+
+
+# --- bigram.py ------------------------------------------------------------------
+
+def s16():
+    from bigram import count_next
+    got = count_next([0, 1, 0, 1, 2], 3)
+    assert got == [[0, 2, 0], [1, 0, 1], [0, 0, 0]], (
+        f"Row = the token, column = what came next. 1 follows 0 twice; got {got!r}")
+
+
+def s17():
+    from bigram import bigram_logits
+    table = [[0, 7], [1, 0]]
+    got = bigram_logits(table, [1, 1, 0])
+    assert _close(got, [0.0, math.log(8.0)]), (
+        f"The last id is 0, so read row 0 and return log(count + 1); got {got!r}")
+
+
+def s18():
+    from bigram import generate
+    seen = []
+
+    def model(ids):
+        seen.append(list(ids))
+        return [float(len(ids))]
+
+    prompt = [5, 6]
+    got = generate(model, prompt, 3, lambda logits: int(logits[0]) * 10)
+    assert got == [5, 6, 20, 30, 40], (
+        f"Return the prompt plus three new tokens, each added before the next is "
+        f"chosen; got {got!r}")
+    assert seen == [[5, 6], [5, 6, 20], [5, 6, 20, 30]], (
+        f"The model must see ALL the text so far, not only the last id, and be called once per "
+        f"new token; it got {seen!r}")
+    assert prompt == [5, 6], "Work on a copy: the caller's prompt must not grow."
+
+
+# --- attention.py ---------------------------------------------------------------
+
+def s19():
+    from attention import scores
+    got = scores([1.0, 2.0, 0.0, 1.0], [[2.0, 1.0, 9.0, 0.0], [0.0, 0.0, 9.0, 0.0]])
+    assert _close(got, [2.0, 0.0]), (
+        f"The first dot product is 4 and d is 4, so the score is 4 / sqrt(4) = 2; got {got!r}")
+
+
+def s20():
+    from attention import mask_future
+    no = float("-inf")
+    rows = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]]
+    got = mask_future(rows)
+    assert got == [[1.0, no, no], [4.0, 5.0, no], [7.0, 8.0, 9.0]], (
+        f"Token i sees itself and everything before it. Later scores are -inf, not 0: "
+        f"0 is still a fair score to softmax; got {got!r}")
+    assert rows[0] == [1.0, 2.0, 3.0], "Return new rows; leave the ones you were given."
+
+
+def s21():
+    from attention import mix
+    got = mix([0.25, 0.75], [[4.0, 0.0, 8.0], [0.0, 4.0, 8.0]])
+    assert _close(got, [1.0, 3.0, 8.0]), (
+        f"Take 0.25 of the first row plus 0.75 of the second, column by column; got {got!r}")
+
+
+def s22():
+    from attention import attention
+    big = math.log(3.0) * math.sqrt(2.0)
+    Q = [[1.0, 0.0], [1.0, 0.0], [0.0, 0.0]]
+    K = [[0.0, 0.0], [big, 0.0], [50.0, 0.0]]
+    V = [[4.0], [8.0], [600.0]]
+    got = attention(Q, K, V)
+    assert _close(got[0], [4.0]), f"Token 0 can only see itself, so it returns 4; got {got[0]!r}"
+    assert _close(got[1], [7.0]), (
+        f"Token 1 scores 0 and ln 3, so it mixes 4 and 8 as 1/4 and 3/4: 7. A huge number "
+        f"means it saw token 2; got {got[1]!r}")
+    assert _close(got[2], [204.0]), f"Token 2 scores all three equally: the plain mean; got {got[2]!r}"
+
+
+# --- rope.py --------------------------------------------------------------------
+
+def s23():
+    from rope import angles
+    got = angles(3, 4, base=100.0)
+    assert _close(got, [3.0, 0.3]), (
+        f"Two pairs: 3 * 100**0 = 3 and 3 * 100**(-2/4) = 0.3; got {got!r}")
+    got = angles(1, 8)
+    assert _close(got, [1.0, 0.1, 0.01, 0.001]), (
+        f"Four pairs, and i is divided by the size, here 8; got {got!r}")
+    assert _close(angles(0, 6), [0.0] * 3), "At position 0 nothing turns."
+
+
+def s24():
+    from rope import rotate
+    vec = [1.0, 0.0]
+    got = rotate(vec, 1)
+    assert vec == [1.0, 0.0], "Return a new list; leave the one you were given."
+    assert _close(got, [math.cos(1.0), math.sin(1.0)]), (
+        f"At position 1 the first pair turns by 1 radian, counter-clockwise: "
+        f"(1, 0) -> (cos 1, sin 1) = (0.5403..., 0.8414...), not rounded; got {got!r}")
+    got = rotate([1.0, 0.0], 3)
+    assert _close(got, [math.cos(3.0), math.sin(3.0)]), (
+        f"At position 3 it turns by 3 radians: angles(pos, ...) already has the position in "
+        f"it, use it once; got {got!r}")
+    got = rotate([0.0, 1.0, 2.0, 0.0], 1)
+    want = [-math.sin(1.0), math.cos(1.0), 2 * math.cos(0.01), 2 * math.sin(0.01)]
+    assert _close(got, want), (
+        f"Pairs are neighbours, (0, 1) and (2, 3), and each has its own angle; got {_short(got)}")
+
+
+# --- model.py -------------------------------------------------------------------
+
+def _tensor(shape, seed=0):
+    import numpy as np
+    from engine import Tensor
+    return Tensor(np.random.default_rng(seed).normal(size=shape))
+
+
+def _same(got, want, tol=1e-9):
+    import numpy as np
+    got = getattr(got, "data", got)
+    return np.shape(got) == np.shape(want) and bool(np.allclose(got, want, rtol=0, atol=tol))
+
+
+def _shape(x):
+    return getattr(x, "shape", type(x).__name__)
+
+
+def _learns(call, *inputs):
+    """Does the output of `call` pass the right gradient to every input Tensor?"""
+    import numpy as np
+    out = call()
+    if not hasattr(out, "backward"):
+        return "Return a Tensor, not an array or a float: the model learns through it."
+    weight = np.random.default_rng(0).normal(size=out.shape)
+    for t in inputs:
+        t.grad = None
+    (out * weight).sum().backward()
+    for t in inputs:
+        flat = t.data.reshape(-1)
+        for i in range(0, flat.size, max(1, flat.size // 12)):
+            keep = flat[i]
+            flat[i] = keep + 1e-5
+            up = float((call().data * weight).sum())
+            flat[i] = keep - 1e-5
+            down = float((call().data * weight).sum())
+            flat[i] = keep
+            if t.grad is None or abs((up - down) / 2e-5 - t.grad.reshape(-1)[i]) > 1e-5:
+                return ("The numbers are right, but the model cannot learn through them. Use "
+                        "Tensors all the way: no .data and no np. functions on the path.")
+    return ""
+
+
+def s25():
+    import numpy as np
+    from engine import Tensor
+    from model import embed
+    table = Tensor([[0.0, 1.0], [2.0, 3.0], [4.0, 5.0]])
+    got = embed(table, np.array([[2, 0]]))
+    assert _shape(got) == (1, 2, 2), f"(1, 2) ids and 2 numbers per row give (1, 2, 2); got {_shape(got)}"
+    assert _same(got, [[[4.0, 5.0], [0.0, 1.0]]]), "Id 2 becomes row 2 and id 0 becomes row 0."
+    got.sum().backward()
+    assert table.grad is not None and _same(table.grad, [[1.0, 1.0], [0.0, 0.0], [1.0, 1.0]]), (
+        "Index the Tensor itself, not table.data, or the table can never learn.")
+
+
+def s26():
+    import numpy as np
+    from engine import Tensor
+    from model import rmsnorm
+    got = rmsnorm(Tensor([[[3.0, 4.0], [30.0, 40.0]]]), Tensor([1.0, 2.0]), eps=0.0)
+    root = math.sqrt(12.5)
+    want = [3.0 / root, 8.0 / root]
+    assert _same(got, [[want, want]]), (
+        f"Each token is divided by its OWN root mean square (sqrt(12.5) and ten times that), "
+        f"then multiplied by gain [1, 2]; got {getattr(got, 'data', got)}")
+    zero = rmsnorm(Tensor(np.zeros((1, 1, 2))), Tensor([1.0, 1.0]))
+    assert _same(zero, np.zeros((1, 1, 2))), "An all-zero token must stay 0, not become nan: use eps."
+    got = rmsnorm(Tensor([[[1.0, 1.0]]]), Tensor([1.0, 1.0]), eps=3.0)
+    assert _same(got, [[[0.5, 0.5]]]), "eps goes inside the root: 1 / sqrt(1 + 3) = 0.5."
+    x, gain = _tensor((2, 2, 3), 1), _tensor((3,), 2)
+    problem = _learns(lambda: rmsnorm(x, gain), x, gain)
+    assert not problem, problem
+
+
+def s27():
+    import numpy as np
+    from engine import Tensor
+    from model import split_heads
+    got = split_heads(Tensor(np.arange(12.0).reshape(1, 3, 4)), 2)
+    assert _shape(got) == (1, 2, 3, 2), f"(B, T, C) = (1, 3, 4) with 2 heads gives (1, 2, 3, 2); got {_shape(got)}"
+    assert _same(got, [[[[0, 1], [4, 5], [8, 9]], [[2, 3], [6, 7], [10, 11]]]]), (
+        "Head 0 holds the first half of EVERY token. Reshaping straight to the final "
+        f"shape mixes tokens up; got {got.data.tolist()}")
+    x = _tensor((1, 2, 4), 1)
+    problem = _learns(lambda: split_heads(x, 2), x)
+    assert not problem, problem
+
+
+def s28():
+    import numpy as np
+    from engine import Tensor
+    from model import merge_heads
+    x = Tensor([[[[0.0, 1], [4, 5], [8, 9]], [[2, 3], [6, 7], [10, 11]]]])
+    got = merge_heads(x)
+    assert _shape(got) == (1, 3, 4), f"(1, 2, 3, 2) goes back to (1, 3, 4); got {_shape(got)}"
+    assert _same(got, np.arange(12.0).reshape(1, 3, 4)), (
+        f"Each token's pieces must sit side by side again; got {got.data.tolist()}")
+    problem = _learns(lambda: merge_heads(x), x)
+    assert not problem, problem
+
+
+def _reference_attend(q, k, v):
+    import numpy as np
+    s = q @ np.swapaxes(k, -1, -2) / math.sqrt(q.shape[-1])
+    extra = k.shape[-2] - q.shape[-2]
+    for i in range(q.shape[-2]):
+        s[..., i, i + extra + 1:] = -np.inf
+    e = np.exp(s - s.max(-1, keepdims=True))
+    return e / e.sum(-1, keepdims=True) @ v
+
+
+def s29():
+    import numpy as np
+    from engine import Tensor
+    from model import attend
+    q, k, v = (_tensor((2, 2, 4, 3), seed) for seed in (1, 2, 3))
+    got = attend(q, k, v)
+    assert _shape(got) == (2, 2, 4, 3), f"One output per query: (2, 2, 4, 3); got {_shape(got)}"
+    later = v.data.copy()
+    later[:, :, -1] += 100.0
+    assert _same(attend(q, k, Tensor(later)).data[:, :, :-1], got.data[:, :, :-1]), (
+        "Changing the last token changed earlier ones: the causal mask is not working.")
+    assert _same(got, _reference_attend(q.data, k.data, v.data)), (
+        "The mask works but the values are off. Check the division by sqrt(q.shape[-1]) "
+        "and that softmax runs after the mask.")
+    problem = _learns(lambda: attend(q, k, v), q, k, v)
+    assert not problem, problem
+    few = Tensor(q.data[:, :, :2])
+    try:
+        got = attend(few, k, v)
+    except ValueError as error:
+        raise AssertionError(f"2 queries and 4 keys must work too: causal_mask needs both "
+                             f"numbers, queries first ({error})") from None
+    assert _same(got, _reference_attend(few.data, k.data, v.data)), (
+        "With 2 queries and 4 keys, the queries are the NEWEST tokens. Give causal_mask the "
+        "number of queries, then the number of keys.")
+
+
+def _weights(width=8, seed=5):
+    from engine import Config, init_params
+    return init_params(Config(vocab=11, width=width, heads=2, layers=1), seed)["blocks"][0]
+
+
+def _reference_self_attention(x, w, heads):
+    import numpy as np
+    B, T, C = x.shape
+    size = C // heads
+    out = np.zeros((B, T, C))
+    turn = np.arange(T)[:, None] * 10000.0 ** (-np.arange(0, size, 2) / size)
+
+    def spin(a):
+        z = (a[..., 0::2] + 1j * a[..., 1::2]) * np.exp(1j * turn)
+        return np.stack([z.real, z.imag], -1).reshape(a.shape)
+
+    for h in range(heads):
+        part = slice(h * size, (h + 1) * size)
+        q, k, v = ((x @ w[n].data)[..., part] for n in ("query", "key", "value"))
+        out[..., part] = _reference_attend(spin(q), spin(k), v)
+    return out @ w["out"].data
+
+
+def s30():
+    from model import self_attention
+    x, w = _tensor((2, 5, 8), 6), _weights()
+    got = self_attention(x, w, 2)
+    assert _shape(got) == (2, 5, 8), f"Output keeps the input's shape (2, 5, 8); got {_shape(got)}"
+    assert _same(got, _reference_self_attention(x.data, w, 2)), (
+        "The values are off. In order: project, split into heads, rope on queries and "
+        "keys (not on values), attend, merge heads, project with w['out'].")
+    problem = _learns(lambda: self_attention(x, w, 2), x, *(w[n] for n in ("query", "key", "value", "out")))
+    assert not problem, problem
+
+
+def s31():
+    from model import feedforward
+    x, w = _tensor((1, 3, 8), 7), _weights()
+    up, gate = x.data @ w["up"].data, x.data @ w["gate"].data
+    want = up * gate / (1.0 + 2.718281828459045 ** -gate) @ w["down"].data
+    assert _same(feedforward(x, w), want), (
+        "Multiply (x @ up) by silu(x @ gate), number by number, then project with "
+        "'down'. silu goes on the gate only.")
+    problem = _learns(lambda: feedforward(x, w), x, w["up"], w["gate"], w["down"])
+    assert not problem, problem
+
+
+def s32():
+    import numpy as np
+    from engine import Tensor
+    from model import block
+    x, w = _tensor((1, 3, 8), 8), _weights()
+    w["norm1"], w["norm2"] = Tensor(np.full(8, 2.0)), Tensor(np.full(8, 3.0))
+    seen = []
+
+    def attention(y):
+        seen.append(y.data)
+        return y * 0.5
+
+    got = block(x, w, attention)
+    rms = np.sqrt((x.data ** 2).mean(-1, keepdims=True) + 1e-6)
+    assert len(seen) == 1, f"Call attention exactly once; it was called {len(seen)} times"
+    assert _same(seen[0], x.data / rms * 2.0), (
+        "Attention must read x after rmsnorm with w['norm1'], not x itself.")
+    mid = x.data + seen[0] * 0.5
+    y = mid / np.sqrt((mid ** 2).mean(-1, keepdims=True) + 1e-6) * 3.0
+    gate = y @ w["gate"].data
+    want = mid + (y @ w["up"].data) * gate / (1 + np.exp(-gate)) @ w["down"].data
+    assert _same(got, want), (
+        "The values are off. Each step ADDS to x, and feedforward reads the result of the "
+        "attention step, normalised with w['norm2'].")
+    problem = _learns(lambda: block(x, w, lambda y: y * 0.5), x, w["norm1"], w["norm2"])
+    assert not problem, problem
+
+
+def _tiny(layers=2, context=12):
+    from engine import Config, init_params
+    cfg = Config(vocab=11, width=8, heads=2, layers=layers, context=context)
+    params = init_params(cfg, seed=3)
+    norms = [params["norm"]] + [w[n] for w in params["blocks"] for n in ("norm1", "norm2")]
+    for i, gain in enumerate(norms):            # all different, so a mix-up shows
+        gain.data = 1.0 + 0.5 * _tensor(gain.shape, 20 + i).data
+    return cfg, params
+
+
+def _reference_forward(params, cfg, ids):
+    import numpy as np
+    norm = lambda x: x / np.sqrt((x ** 2).mean(-1, keepdims=True) + 1e-6)
+    x = params["embed"].data[ids]
+    for w in params["blocks"]:
+        x = x + _reference_self_attention(norm(x) * w["norm1"].data, w, cfg.heads)
+        y = norm(x) * w["norm2"].data
+        gate = y @ w["gate"].data
+        x = x + (y @ w["up"].data) * gate / (1 + np.exp(-gate)) @ w["down"].data
+    return norm(x) * params["norm"].data @ params["embed"].data.T
+
+
+def s33():
+    import numpy as np
+    from model import forward
+    cfg, params = _tiny()
+    ids = np.array([[1, 2, 3, 4], [4, 3, 2, 10]])
+    got = forward(params, cfg, ids)
+    assert _shape(got) == (2, 4, 11), f"One score per vocabulary token, (2, 4, 11); got {_shape(got)}"
+    assert _same(got, _reference_forward(params, cfg, ids)), (
+        "The values are off. Embed, go through EVERY block, rmsnorm with params['norm'], "
+        "then multiply by the embedding table with its axes swapped.")
+    problem = _learns(lambda: forward(params, cfg, ids), params["embed"], params["norm"],
+                      params["blocks"][0]["query"], params["blocks"][1]["down"])
+    assert not problem, problem
+
+
+# --- train.py -------------------------------------------------------------------
+
+def s34():
+    from train import batch
+    import numpy as np
+    x, y = batch(list(range(100, 120)), [0, 7], 4)
+    for name, part in (("x", x), ("y", y)):
+        assert isinstance(part, np.ndarray) and part.dtype.kind == "i", (
+            f"{name} must be a NumPy array of ints (they are used as indexes); got "
+            f"{type(part).__name__} of {getattr(part, 'dtype', '?')}")
+    assert _same(x, [[100, 101, 102, 103], [107, 108, 109, 110]]), (
+        f"x holds one window of 4 ids per start; got {getattr(x, 'tolist', lambda: x)()}")
+    assert _same(y, [[101, 102, 103, 104], [108, 109, 110, 111]]), (
+        f"y is the same window one step later: the answer for each position; got "
+        f"{getattr(y, 'tolist', lambda: y)()}")
+
+
+def s35():
+    import numpy as np
+    from engine import Tensor
+    from train import cross_entropy
+    logits = Tensor(np.log([[[0.5, 0.25, 0.25], [0.125, 0.125, 0.75]]]))
+    got = cross_entropy(logits, np.array([[0, 1]]))
+    assert isinstance(got, Tensor), f"Return a Tensor, or nothing can learn from it; got {type(got).__name__}"
+    got = float(got.data)
+    want = (math.log(2) + math.log(8)) / 2
+    assert abs(got - want) < 1e-9, (
+        f"The right tokens got 1/2 and 1/8: mean surprise (ln 2 + ln 8) / 2 = {want:.4f}; got "
+        f"{got:.4f}. Take one number per position, only the right token's.")
+    logits, targets = _tensor((2, 3, 4), 1), np.array([[0, 1, 2], [3, 3, 0]])
+    e = np.exp(logits.data)
+    want = float(np.mean([-np.log(e[b, t, targets[b, t]] / e[b, t].sum()) for b in range(2) for t in range(3)]))
+    try:
+        got = float(cross_entropy(logits, targets).data)
+    except IndexError as error:
+        raise AssertionError(f"Two texts of three tokens do not work: the text index needs "
+                             f"shape (2, 1) to match the targets' (2, 3) ({error})") from None
+    assert abs(got - want) < 1e-9, (
+        f"With two texts of three tokens, all six positions count: {want:.4f}; got {got:.4f}")
+    problem = _learns(lambda: cross_entropy(logits, targets), logits)
+    assert not problem, problem
+    got = float(cross_entropy(Tensor(np.zeros((1, 1, 320))), np.array([[7]])).data)
+    assert abs(got - math.log(320)) < 1e-9, f"No idea among 320 tokens is ln 320 = 5.768; got {got:.4f}"
+    got = float(cross_entropy(Tensor([[[0.0, 2000.0]]]), np.array([[0]])).data)
+    assert abs(got - 2000.0) < 1e-6, (
+        f"A confident mistake must cost 2000, not inf: use log_softmax, not log(softmax); got {got}")
+
+
+def s36():
+    from train import warmup
+    got = [warmup(step, 0.8, 4) for step in (1, 2, 4, 5, 100)]
+    assert _close(got, [0.2, 0.4, 0.8, 0.8, 0.8]), (
+        f"With 4 warm-up steps, step 1 is already a quarter of the way, step 4 arrives, and "
+        f"the rate then stays; got {_short(got)}")
+
+
+def s37():
+    import numpy as np
+    from train import clip
+    grads = [np.array([3.0]), np.array([[4.0]])]
+    got = clip(grads, 1.0)
+    assert len(got) == 2 and _same(got[0], [0.6]) and _same(got[1], [[0.8]]), (
+        f"Together the arrays have length sqrt(9 + 16) = 5, so divide BOTH by 5; got {got!r}")
+    assert _same(grads[0], [3.0]), "Return new arrays; do not change the ones you were given."
+    got = clip(grads, 2.0)
+    assert _same(got[0], [1.2]) and _same(got[1], [[1.6]]), (
+        f"With limit 2 the joint length must become 2, not 1; got {got!r}")
+    got = clip(grads, 10.0)
+    assert _same(got[0], [3.0]) and _same(got[1], [[4.0]]), (
+        f"Length 5 is under the limit of 10: leave it, do not stretch it; got {got!r}")
+
+
+def s38():
+    import numpy as np
+    from train import adam
+    grad = np.array([0.001, -100.0])
+    direction, m, v = adam(grad, np.zeros(2), np.zeros(2), 1)
+    assert _same(m, 0.1 * grad) and _same(v, 0.01 * grad ** 2), (
+        f"From zero, new m is 0.1 * grad and new v is 0.01 * grad ** 2. Return these, not the "
+        f"values divided by 1 - b ** t; got m {m!r}, v {v!r}")
+    assert _same(direction, 0.001 / (0.001 + 1e-8) * np.array([1.0, 0.0])
+                 + 100 / (100 + 1e-8) * np.array([0.0, -1.0])), (
+        f"m and v are right. On step 1 a tiny and a huge gradient both give a step of almost "
+        f"exactly 1. Divide m by 1 - b1 ** t and v by 1 - b2 ** t, take the root of v, and "
+        f"add eps outside the root; got {direction!r}")
+    still, _, _ = adam(np.zeros(1), np.zeros(1), np.zeros(1), 1)
+    assert _same(still, [0.0]), f"A gradient of 0 gives no step: add eps, or it is 0 / 0; got {still!r}"
+    direction, m, v = adam(np.array([0.0]), np.array([0.1]), np.array([0.01]), 2)
+    want = (0.09 / 0.19) / math.sqrt(0.0099 / (1 - 0.99 ** 2))
+    assert _same(direction, [want], 1e-6), (
+        f"Step 2 must continue from the averages it was given and use t = 2: "
+        f"{want:.4f}; got {_short(direction)}")
+
+
+def s39():
+    import numpy as np
+    from train import decay
+    got = decay(np.array([[10.0, -10.0]]), 0.5, 0.2)
+    assert _same(got, [[9.0, -9.0]]), f"Remove 0.5 * 0.2 = 10% of each weight; got {got!r}"
+    got = decay(np.array([10.0]), 0.5, 0.2)
+    assert _same(got, [10.0]), f"Norm gains are vectors and must not decay; got {got!r}"
+
+
+def _reference_loss(params, cfg, x, y):
+    import numpy as np
+    e = _reference_forward(params, cfg, x)
+    return float(np.mean([np.log(np.exp(e[b, i]).sum()) - e[b, i, y[b, i]]
+                          for b in range(x.shape[0]) for i in range(x.shape[1])]))
+
+
+def _reference_gradient(params, cfg, x, y, t, i):
+    flat = t.data.reshape(-1)
+    keep = flat[i]
+    flat[i] = keep + 1e-5
+    up = _reference_loss(params, cfg, x, y)
+    flat[i] = keep - 1e-5
+    down = _reference_loss(params, cfg, x, y)
+    flat[i] = keep
+    return (up - down) / 2e-5
+
+
+_X, _Y = [[1, 2, 3, 4], [5, 6, 7, 8]], [[2, 3, 4, 5], [6, 7, 8, 9]]
+
+
+def s40():
+    import numpy as np
+    from engine import leaves
+    from train import gradients
+    cfg, params = _tiny()
+    x, y = np.array(_X), np.array(_Y)
+    before = [t.data.copy() for _, t in leaves(params)]
+    want = _reference_loss(params, cfg, x, y)
+    loss, grads = gradients(params, cfg, x, y)
+    assert isinstance(loss, float) and abs(loss - want) < 1e-9, (
+        f"The loss comes first, as a float: {want:.4f}; got {loss!r}")
+    assert isinstance(grads, (list, tuple)) and len(grads) == len(before), (
+        f"Then one gradient per weight, {len(before)} in all, in the order of leaves(params)")
+    grads = [np.array(g) for g in grads]
+    for (name, t), grad in zip(leaves(params), grads):
+        i = int(np.abs(grad).argmax())
+        assert abs(_reference_gradient(params, cfg, x, y, t, i) - grad.reshape(-1)[i]) < 1e-5, (
+            f"The gradient of {name} is wrong")
+    _, again = gradients(params, cfg, x, y)
+    assert all(_same(a, b) for a, b in zip(grads, again)), (
+        "The second call gave other gradients. backward() ADDS to .grad: clear it first.")
+    assert all(np.array_equal(a, t.data) for a, (_, t) in zip(before, leaves(params))), (
+        "Only measure here. The weights change in the next stage.")
+
+
+def s41():
+    import numpy as np
+    from engine import leaves
+    from train import new_state, train_step
+    cfg, params = _tiny()
+    state = new_state(params)
+    x, y = np.array(_X), np.array(_Y)
+    before = {n: t.data.copy() for n, t in leaves(params)}
+    want = _reference_loss(params, cfg, x, y)
+    first = train_step(params, cfg, state, x, y, 0.01)
+    assert isinstance(first, float) and abs(first - want) < 1e-9, (
+        f"Return the loss from before the update: {want:.4f}; got {first!r}")
+    still = [n for n, t in leaves(params) if np.array_equal(before[n], t.data)]
+    assert not still, f"Every weight must move; these did not: {still}"
+    length = math.sqrt(sum(float(((m * 10) ** 2).sum()) for m in state["m"].values()))
+    assert 0 < length < 1.0 + 1e-6, (
+        f"Clip all gradients to a joint length of 1.0 before Adam, and store the new m in "
+        f"state['m'][name]; the averages say Adam saw length {length:.2f}")
+    for name, t in leaves(params):
+        grad = state["m"][name] * 10            # after one step, m is a tenth of the gradient
+        shrink = 1 - 0.01 * 0.01 if t.data.ndim > 1 else 1.0
+        want = before[name] * shrink - 0.01 * grad / (np.abs(grad) + 1e-8)
+        assert _same(t.data, want), (
+            f"{name} moved to the wrong place. It should be decay(data, lr, 0.01) MINUS lr "
+            "times Adam's direction.")
+        assert _same(state["v"][name], 0.01 * grad ** 2), "Store the new v in state['v'][name] too."
+    for _ in range(30):
+        last = train_step(params, cfg, state, x, y, 0.01)
+    assert state["t"] == 31, f"After 31 steps state['t'] must be 31; it is {state['t']}"
+    assert last < first / 2, f"30 steps on the same text must halve its loss: {first:.3f} -> {last:.3f}"
+
+
+def s42():
+    import numpy as np
+    from engine import leaves
+    from train import evaluate
+    cfg, params = _tiny()
+    ids = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2, 3]
+    before = [t.data.copy() for _, t in leaves(params)]
+    for count, starts in ((9, [0, 4]), (8, [0]), (13, [0, 4, 8])):
+        x = np.array([ids[s:s + 4] for s in starts])
+        y = np.array([ids[s + 1:s + 5] for s in starts])
+        want = _reference_loss(params, cfg, x, y)
+        try:
+            got = evaluate(params, cfg, ids[:count], 4)
+        except ValueError as error:
+            raise AssertionError(f"{count} ids and windows of 4: the last window has no answer "
+                                 f"for its last token, so leave it out ({error})") from None
+        assert isinstance(got, float) and abs(got - want) < 1e-9, (
+            f"{count} ids and windows of 4: the windows with all their answers start at "
+            f"{starts}, with loss {want:.4f}; got {got!r}")
+    assert all(np.array_equal(a, t.data) for a, (_, t) in zip(before, leaves(params))), (
+        "Evaluating must not train: the weights changed.")
+
+
+_COURSE = {}
+
+
+def _data():
+    """The real corpus, tokenized by the learner's own BPE. Computed once."""
+    if "ids" not in _COURSE:
+        import corpus
+        from tokenizer import encode, train_bpe
+        merges = train_bpe(corpus.TRAIN_TEXT, 64)
+        _COURSE.update(ids=encode(corpus.TRAIN_TEXT, merges), val=encode(corpus.VAL_TEXT, merges))
+    return _COURSE["ids"], _COURSE["val"]
+
+
+def _bigram_loss(ids, val, vocab=320):
+    counts = {}
+    for a, b in zip(ids, ids[1:]):
+        counts.setdefault(a, {}).setdefault(b, 0)
+        counts[a][b] += 1
+    total = 0.0
+    for a, b in zip(val, val[1:]):
+        row = counts.get(a, {})
+        total -= math.log((row.get(b, 0) + 1) / (sum(row.values()) + vocab))
+    return total / (len(val) - 1)
+
+
+def s43():
+    from random import Random
+    import numpy as np
+    from engine import Config, init_params, leaves
+    from train import batch, evaluate, new_state, train, train_step, warmup
+    cfg, params = _tiny()
+    ids = [(i * i) % 11 for i in range(60)]
+    got = train(params, cfg, ids, 3, lr=0.02, size=2, seed=4)
+    cfg2, params2 = _tiny()
+    rng, state, want = Random(4), new_state(params2), []
+    for step in (1, 2, 3):
+        x, y = batch(ids, [rng.randrange(60 - cfg.context) for _ in range(2)], cfg.context)
+        want.append(train_step(params2, cfg2, state, x, y, warmup(step, 0.02, 20)))
+    assert isinstance(got, list) and _close(got, want), (
+        f"Three steps with seed 4 should give losses {_short(want)}; got {got!r}. Create "
+        "Random(seed) and the state once, use rng.randrange(len(ids) - cfg.context), and "
+        "count steps from 1 for the 20-step warm-up.")
+    ids, val = _data()
+    cfg = Config(vocab=320)
+    params = init_params(cfg)
+    train(params, cfg, ids, 600)
+    loss, bar = evaluate(params, cfg, val, cfg.context), _bigram_loss(ids, val)
+    assert loss < bar / 2, (
+        f"On unseen text your transformer scores {loss:.3f} and counting pairs scores {bar:.3f}. "
+        "Looking further back should win clearly.")
+    right = _recall(params, cfg)
+    # Measured: 30 of 30, also when the starting weights are nudged by rounding noise.
+    assert right >= 20, (
+        f"Asked what someone STILL has, your model remembers the right colour and toy in "
+        f"{right} of 30 new scenes. A guess gets about 2. It is not looking back.")
+
+
+def _recall(params, cfg):
+    """In how many unseen scenes does the model repeat what the first sentence said?"""
+    import corpus
+    import numpy as np
+    from model import forward
+    from tokenizer import decode, encode, train_bpe
+    merges, right = train_bpe(corpus.TRAIN_TEXT, 64), 0
+    for scene in corpus.VAL_TEXT.splitlines():
+        start, answer = scene.split(" still has the ")
+        ids = encode(start + " still has the ", merges)
+        said = len(ids)
+        while len(ids) < min(cfg.context, said + 8):
+            ids.append(int(forward(params, cfg, np.array([ids])).data[0, -1].argmax()))
+        right += decode(ids[said:], merges).startswith(answer)
+    return right
+
+
+# --- generate.py ----------------------------------------------------------------
+
+def s44():
+    import numpy as np
+    from generate import next_logits
+    cfg, params = _tiny(context=4)
+    got = next_logits(params, cfg, [1, 2, 3])
+    want = _reference_forward(params, cfg, np.array([[1, 2, 3]]))[0, -1]
+    assert isinstance(got, list) and _close(got, want), (
+        "Return the scores at the LAST position, as a plain list of floats.")
+    got = next_logits(params, cfg, [9, 9, 1, 2, 3, 4])
+    want = _reference_forward(params, cfg, np.array([[1, 2, 3, 4]]))[0, -1]
+    assert _close(got, want), "Six ids do not fit in a context of 4: keep the NEWEST four."
+
+
+def s45():
+    from engine import Tensor
+    from generate import KVCache
+    k, v = _tensor((1, 2, 5, 3), 1), _tensor((1, 2, 5, 3), 2)
+    cache, other = KVCache(), KVCache()
+    got_k, got_v = cache.append(k[:, :, :3], v[:, :, :3])
+    assert _same(got_k, k.data[:, :, :3]) and _same(got_v, v.data[:, :, :3]), (
+        "The first append returns just what it was given: keys, then values.")
+    got_k, got_v = cache.append(k[:, :, 3:], v[:, :, 3:])
+    assert _shape(got_k) == _shape(got_v) == (1, 2, 5, 3), (
+        f"3 tokens and then 2 make 5, joined along time: (1, 2, 5, 3); got {_shape(got_k)}")
+    assert _same(got_k, k.data) and _same(got_v, v.data), (
+        "The shape is right, the order is not: old tokens first, then new; keys, then values.")
+    assert isinstance(got_k, Tensor) and isinstance(got_v, Tensor), "Return Tensors, not arrays."
+    assert len(cache) == 5, f"Five tokens are stored, but len(cache) is {len(cache)}"
+    assert len(other) == 0, "Two caches must not share storage: every layer has its own."
+
+
+def s46():
+    import numpy as np
+    from generate import KVCache, cached_attention
+    x, w = _tensor((1, 6, 8), 9), _weights()
+    want = _reference_self_attention(x.data, w, 2)
+    cache = KVCache()
+    first = cached_attention(x[:, :3], w, 2, cache)
+    assert _same(first, want[:, :3]), (
+        "Three tokens into an empty cache must give what self_attention gives. They start at "
+        "position 0: read len(cache) BEFORE you append.")
+    for i in (3, 4, 5):
+        got = cached_attention(x[:, i:i + 1], w, 2, cache)
+        assert _same(got, want[:, i:i + 1]), (
+            f"Token {i} alone, with the cache, must match token {i} of the full pass. Its "
+            f"position is {i}, not 0: tell rope where to start, for queries and keys.")
+    cache = KVCache()
+    cached_attention(x[:, :3], w, 2, cache)
+    assert _same(cached_attention(x[:, 3:], w, 2, cache), want[:, 3:]), (
+        "Three tokens and then three more at once must also match the full pass.")
+    assert len(cache) == 6, f"The cache should now hold 6 tokens; it holds {len(cache)}"
+
+
+def s47():
+    import numpy as np
+    from generate import KVCache, cached_logits
+    cfg, params = _tiny()
+    full = _reference_forward(params, cfg, np.array([[1, 2, 3, 4]]))[0]
+    caches = [KVCache() for _ in range(cfg.layers)]
+    got = cached_logits(params, cfg, [1, 2, 3], caches)
+    assert isinstance(got, list) and _close(got, full[2]), (
+        "Reading [1, 2, 3] with empty caches must match forward at the last token, as a list "
+        "of floats. Pair each block with ITS OWN cache, and finish with params['norm'].")
+    got = cached_logits(params, cfg, [4], caches)
+    assert _close(got, full[3]), (
+        "Then reading [4] alone must give the scores for [1, 2, 3, 4].")
+
+
+def s48():
+    import generate as g
+    from bigram import generate
+    from engine import WORK
+    cfg, params = _tiny(context=40)
+    prompt = [1, 2, 3]
+
+    def picker(seen):
+        """Notes the scores it is shown and answers with a varied, fixed sequence."""
+        def pick(logits):
+            seen.append(logits)
+            return (len(seen) * len(seen)) % 11
+        return pick
+
+    slow_seen, fast_seen, reads = [], [], []
+    start = WORK[0]
+    want = generate(lambda ids: g.next_logits(params, cfg, ids), prompt, 37, picker(slow_seen))
+    slow = WORK[0] - start
+    real = g.cached_logits
+
+    def counted(params, cfg, new_ids, caches):
+        reads.append(len(new_ids))
+        return real(params, cfg, new_ids, caches)
+
+    g.cached_logits = counted
+    try:
+        start = WORK[0]
+        got = g.generate_cached(params, cfg, prompt, 37, picker(fast_seen))
+        fast = WORK[0] - start
+    finally:
+        g.cached_logits = real
+    assert got == want, f"The cached text must equal the slow text; got {got!r}, want {want!r}"
+    assert prompt == [1, 2, 3], "Work on a copy: the caller's prompt must not grow."
+    # Measured: the reference does 22x less.
+    assert fast * 15 < slow, (
+        f"Only {slow / fast:.1f}x less work. After the prompt, feed the model ONLY the newest token.")
+    for i, (a, b) in enumerate(zip(fast_seen, slow_seen)):
+        assert _close(a, b), (
+            f"The scores for new token {i + 1} differ from the slow way. Make one KVCache per "
+            "layer, each a separate object.")
+    assert reads == [3] + [1] * 36, (
+        f"Read the 3 prompt tokens at once, then 36 single tokens (nobody needs scores after "
+        f"the last one); your calls read {reads}")
+    try:
+        g.generate_cached(params, cfg, prompt, 38, picker([]))
+    except ValueError:
+        return
+    raise AssertionError("3 + 38 tokens do not fit in a context of 40: raise ValueError")
+
+
+CHECKS = [globals()[f"s{i:02d}"] for i in range(1, 49)]

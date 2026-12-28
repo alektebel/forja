@@ -1,62 +1,49 @@
 """
-Scaled dot-product attention — the one operation a transformer is made of.
+Attention: each token looks back and takes a weighted average of what it finds.
 
-    Attention(Q, K, V) = softmax(Q·Kᵀ / √d) · V
+Four small steps: score every key, hide the future, mix the values, put them together.
 
-Every token forms a query, compares it against every token's key, turns the
-similarities into weights that sum to one, and takes that weighted average of the
-values. Masking, multi-head, and the whole rest of the architecture are details hung
-off this one line.
+One head, plain lists, so that every number is visible. The model later uses the same
+steps on NumPy arrays.
 
-DESIGN DECISION — expose one head or many?
-  Multi-head is the production shape, but with multiple heads the arithmetic disappears
-  behind reshaping and you cannot see the softmax.
-  CHOSEN: a single head, plain nested lists. Get this exact, then `context-caching/`
-  stacks real blocks on top of it.
-
-DESIGN DECISION — how to make softmax safe?
-  exp overflows above ~709. Logits in a real model routinely exceed that after a few
-  layers, so the naive `exp(x) / sum(exp(x))` becomes `inf / inf = nan`.
-  CHOSEN: subtract the row max before exponentiating: `exp(x - max) / sum(exp(x - max))`.
-  Mathematically identical, numerically stable. This is the line people omit.
-
-DESIGN DECISION — where does the causal mask go?
-  Zeroing the weights after the softmax breaks the sum-to-one property and leaks a
-  little probability mass.
-  CHOSEN: set masked scores to -inf BEFORE the softmax, so `exp(-inf) = 0` and the
-  remaining weights renormalise on their own.
+DESIGN DECISION — when does the mask apply?
+  Zeroing weights after the softmax leaves rows that no longer sum to 1.
+  CHOSEN: scores become -inf before the softmax, and the rest share the full weight.
 """
 
 import math
 from typing import List
 
+from sampling import softmax
 
-def dot(a: List[float], b: List[float]) -> float:
-    """Dot product of two equal-length vectors."""
-    raise NotImplementedError
-
-
-def softmax(scores: List[float]) -> List[float]:
-    """Numerically stable softmax: subtract the max, then normalise.
-
-    The returned values sum to 1. Must not overflow for large inputs such as
-    [1000, 1001] and must not divide by zero for a single element.
-    """
-    raise NotImplementedError
+Rows = List[List[float]]
 
 
-def scaled_dot_product_attention(
-    Q: List[List[float]],
-    K: List[List[float]],
-    V: List[List[float]],
-    causal: bool = False,
-) -> List[List[float]]:
-    """One head of attention.
+def scores(query: List[float], keys: Rows) -> List[float]:
+    """How well `query` matches each key: dot product divided by sqrt(d)."""
+    # TODO: stage 19: How relevant is each token?
+    raise NotImplementedError("scores")
 
-    Q is (n_q, d), K and V are (n_k, d). Return (n_q, d): for each query, the
-    softmax-weighted average of the values. Scale scores by 1/√d.
 
-    With causal=True, query i may attend only to keys j <= i; mask the future to
-    -inf before the softmax so each row still sums to 1.
-    """
-    raise NotImplementedError
+def mask_future(rows: Rows) -> Rows:
+    """Row i holds the scores of token i. Scores of later tokens become -inf."""
+    # TODO: stage 20: No peeking
+    raise NotImplementedError("mask_future")
+
+
+def mix(weights: List[float], values: Rows) -> List[float]:
+    """The weighted sum of the value rows."""
+    # TODO: stage 21: A weighted average
+    raise NotImplementedError("mix")
+
+
+def attention(Q: Rows, K: Rows, V: Rows) -> Rows:
+    """One output row per query, each looking only at itself and earlier tokens."""
+    # TODO: stage 22: Attention
+    raise NotImplementedError("attention")
+
+
+if __name__ == "__main__":
+    X = [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]
+    for row in attention(X, X, X):
+        print([round(x, 3) for x in row])

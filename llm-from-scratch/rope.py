@@ -1,48 +1,32 @@
 """
-Rotary position embeddings (RoPE) — position without adding a position vector.
+Rotary positions: tell attention where each token is by rotating it.
 
-Instead of adding a learned position embedding to each token, RoPE rotates each
-`(x₂ᵢ, x₂ᵢ₊₁)` pair of the query and key by an angle proportional to position. Because
-both the query and the key are rotated by their own position, their dot product ends up
-depending only on the *difference* in positions.
+Attention alone cannot tell "dog bites man" from "man bites dog". Rotating queries and
+keys by an angle that grows with position fixes that, and the dot product of two
+rotated vectors depends only on how far apart they are.
 
 DESIGN DECISION — add a position vector, or rotate?
-  Adding is simpler, but it puts position in the same space as the token embedding, so
-  the two must share capacity, and extrapolation to longer contexts fails abruptly.
-  CHOSEN: rotate. Relative position falls out of an identity (`Rᵀ(a)R(b) = R(b-a)`), and
-  the norm of every vector is unchanged, which is what keeps attention logits in range.
-
-DESIGN DECISION — apply before or after projecting to Q/K?
-  CHOSEN: after. The cache stores already-rotated keys, so at decode time the past keys
-  never need re-rotating — only the new one does. This is why RoPE composes with a KV
-  cache for free.
-
-The two things to verify are not "it runs": the norm is preserved, and the relative dot
-product is invariant to the absolute position. If the second drifts, long contexts break
-in a way short tests never show.
+  CHOSEN: rotate. The length of the vector does not change, and distance is what the
+  score sees. Pairs are neighbours: (0, 1), (2, 3), ...
 """
 
 import math
-from typing import List, Tuple
+from typing import List
 
 
-def rope_freqs(dim: int, seq_len: int, base: float = 10000.0) -> List[List[float]]:
-    """Angles per position per pair: `(seq_len, dim // 2)`.
-
-    angle[pos][i] = pos * base ** (-2i / dim). Lower i rotates faster (higher
-    frequency); the first pair has wavelength 2π.
-    """
-    raise NotImplementedError
+def angles(pos: int, size: int, base: float = 10000.0) -> List[float]:
+    """One angle per pair: pair i turns by pos * base ** (-2 * i / size)."""
+    # TODO: stage 23: An angle for every position
+    raise NotImplementedError("angles")
 
 
-def rotate_pair(x_even: float, x_odd: float, angle: float) -> Tuple[float, float]:
-    """Rotate one 2D pair by `angle` (standard rotation matrix)."""
-    raise NotImplementedError
+def rotate(vec: List[float], pos: int) -> List[float]:
+    """Turn each pair (x, y) of `vec` counter-clockwise by its angle at `pos`."""
+    # TODO: stage 24: Turn the vector
+    raise NotImplementedError("rotate")
 
 
-def apply_rope(vec: List[float], pos: int, freqs: List[List[float]]) -> List[float]:
-    """Rotate every pair of `vec` by its angle for position `pos`.
-
-    Returns a new list of the same length. Preserves the vector's norm.
-    """
-    raise NotImplementedError
+if __name__ == "__main__":
+    q, k = [1.0, 2.0, 3.0, 4.0], [0.5, -1.0, 2.0, 0.0]
+    for p in (0, 10, 100):
+        print(p, round(sum(a * b for a, b in zip(rotate(q, p), rotate(k, p + 3))), 6))

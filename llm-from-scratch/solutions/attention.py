@@ -1,55 +1,48 @@
 """
-Scaled dot-product attention — complete solution.
+Attention: each token looks back and takes a weighted average of what it finds.
 
-DESIGN DECISION — single head, plain lists, so the softmax is visible.
-DESIGN DECISION — subtract the row max before exp (stable softmax).
-DESIGN DECISION — mask to -inf before the softmax, never after.
+Four small steps: score every key, hide the future, mix the values, put them together.
+
+One head, plain lists, so that every number is visible. The model later uses the same
+steps on NumPy arrays.
+
+DESIGN DECISION — when does the mask apply?
+  Zeroing weights after the softmax leaves rows that no longer sum to 1.
+  CHOSEN: scores become -inf before the softmax, and the rest share the full weight.
 """
 
 import math
 from typing import List
 
+from sampling import softmax
 
-def dot(a: List[float], b: List[float]) -> float:
-    return sum(x * y for x, y in zip(a, b))
-
-
-def softmax(scores: List[float]) -> List[float]:
-    if not scores:
-        return []
-    top = max(scores)
-    exps = [math.exp(s - top) for s in scores]
-    total = sum(exps)
-    return [e / total for e in exps]
+Rows = List[List[float]]
 
 
-def scaled_dot_product_attention(
-    Q: List[List[float]],
-    K: List[List[float]],
-    V: List[List[float]],
-    causal: bool = False,
-) -> List[List[float]]:
-    d = len(Q[0])
-    scale = 1.0 / math.sqrt(d)
-    out: List[List[float]] = []
-    for i, q in enumerate(Q):
-        scores = [dot(q, k) * scale for k in K]
-        if causal:
-            scores = [s if j <= i else float("-inf") for j, s in enumerate(scores)]
-        weights = softmax(scores)
-        out.append([
-            sum(weights[j] * V[j][c] for j in range(len(V)))
-            for c in range(len(V[0]))
-        ])
-    return out
+def scores(query: List[float], keys: Rows) -> List[float]:
+    """How well `query` matches each key: dot product divided by sqrt(d)."""
+    root = math.sqrt(len(query))
+    return [sum(q * k for q, k in zip(query, key)) / root for key in keys]
+
+
+def mask_future(rows: Rows) -> Rows:
+    """Row i holds the scores of token i. Scores of later tokens become -inf."""
+    return [[x if j <= i else float("-inf") for j, x in enumerate(row)]
+            for i, row in enumerate(rows)]
+
+
+def mix(weights: List[float], values: Rows) -> List[float]:
+    """The weighted sum of the value rows."""
+    return [sum(w * v for w, v in zip(weights, column)) for column in zip(*values)]
+
+
+def attention(Q: Rows, K: Rows, V: Rows) -> Rows:
+    """One output row per query, each looking only at itself and earlier tokens."""
+    rows = mask_future([scores(q, K) for q in Q])
+    return [mix(softmax(row), V) for row in rows]
 
 
 if __name__ == "__main__":
-    Q = [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]
-    K = [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]
-    V = [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]
-
-    causal = scaled_dot_product_attention(Q, K, V, causal=True)
-    print(f"causal row 0 attends only to key 0 -> {causal[0]} (equals V[0]={V[0]})")
-    print(f"causal row 0 still sums to 1:        {sum(causal[0]):.6f}")
-    print(f"stable softmax([1000, 1001]):        {softmax([1000, 1001])} (no overflow)")
+    X = [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]
+    for row in attention(X, X, X):
+        print([round(x, 3) for x in row])

@@ -1,79 +1,80 @@
 """
-Byte-Pair Encoding — turn text into tokens by learning the merges that compress it.
+Byte-pair encoding: turn text into numbers, and numbers back into text.
 
-The model never sees characters. It sees a sequence of integer ids from a vocabulary
-this file builds. Get the vocabulary shape wrong and every downstream number is wrong,
-so this is the first thing to implement and the first thing worth checking.
+A model never sees letters. It sees ids from a vocabulary that this file learns.
 
-DESIGN DECISION — character vocabulary or byte vocabulary?
-  A character vocabulary is smaller for English but explodes for Unicode, and needs an
-  [UNK] token, which silently maps unseen characters into a placeholder the model can
-  never recover.
-  CHOSEN: bytes. All 256 are always in vocabulary, so every string is representable and
-  there is no [UNK]. The cost is that non-English text starts longer, which is exactly
-  the trade real tokenizers make.
+DESIGN DECISION — start from characters or from bytes?
+  Characters need an [UNK] token for anything unseen, and [UNK] cannot be undone.
+  CHOSEN: bytes. All 256 are always in the vocabulary, so any string round-trips.
 
-DESIGN DECISION — what order do merges apply at encode time?
-  A left-to-right sweep that merges whenever it sees a known pair is simple and wrong:
-  which pair is present first depends on ordinary text order, so the tokenization stops
-  matching the rank order training produced.
-  CHOSEN: always apply the LOWEST-RANK applicable merge anywhere in the sequence, repeat
-  until no known pair remains. The rank is the merge id; lower id wins. This is what makes
-  training and encoding agree.
+DESIGN DECISION — which merge goes first when encoding?
+  Sweeping left to right merges whatever comes first in the text.
+  CHOSEN: the lowest id first, because that is the order training learned them in.
 
-DESIGN DECISION — how to break ties in pair frequency?
-  Ties are common on small corpora and a set/dict iteration order would make training
-  irreproducible.
-  CHOSEN: highest count first, then smallest pair tuple. Deterministic, documented, and
-  the same corpus always yields the same tokenizer.
+DESIGN DECISION — what if two pairs are equally common?
+  Leaving it to dict order makes the tokenizer depend on an accident.
+  CHOSEN: the smallest pair wins.
 """
 
-from collections import Counter
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
+
+Pair = Tuple[int, int]
 
 
-def bytes_to_symbols(data: bytes) -> List[int]:
-    """Provided, not an exercise: bytes are already the initial symbols."""
-    return list(data)
+def text_to_ids(text: str) -> List[int]:
+    """The UTF-8 bytes of `text`, as a list of ints from 0 to 255."""
+    # TODO: stage 1: Text becomes numbers
+    raise NotImplementedError("text_to_ids")
 
 
-def get_pair_counts(symbols: List[int]) -> "Counter[Tuple[int, int]]":
-    """Count every adjacent pair in the sequence."""
-    raise NotImplementedError
+def count_pairs(ids: List[int]) -> Dict[Pair, int]:
+    """How often each pair of neighbours appears: {(left, right): count}."""
+    # TODO: stage 2: Count neighbours
+    raise NotImplementedError("count_pairs")
 
 
-def merge_pair(symbols: List[int], pair: Tuple[int, int], new_id: int) -> List[int]:
-    """Replace every non-overlapping occurrence of `pair` with `new_id`.
+def best_pair(counts: Dict[Pair, int]) -> Optional[Pair]:
+    """The most frequent pair; the smallest pair on a tie; None if there are none."""
+    # TODO: stage 3: Choose the pair to merge
+    raise NotImplementedError("best_pair")
 
-    `aa` in `aaa` becomes `(new, a)`, never two overlapping merges — scan with an
-    index, not a `zip`-and-rebuild.
+
+def merge(ids: List[int], pair: Pair, new_id: int) -> List[int]:
+    """A copy of `ids` where each `pair`, found left to right, becomes `new_id`."""
+    # TODO: stage 4: Merge one pair
+    raise NotImplementedError("merge")
+
+
+def train_bpe(text: str, num_merges: int) -> Dict[Pair, int]:
+    """Learn up to `num_merges` merges: {pair: new_id}, with ids from 256 up.
+
+    Stops early when no pairs are left.
     """
-    raise NotImplementedError
+    # TODO: stage 5: Learn a vocabulary
+    raise NotImplementedError("train_bpe")
 
 
-def train_bpe(data: bytes, num_merges: int) -> Dict[Tuple[int, int], int]:
-    """Learn `num_merges` merges; return {pair: new_id}.
-
-    New ids start at 256 and increase. At each step merge the most frequent pair,
-    break ties by the smallest pair tuple, and stop early if no pairs remain.
-    """
-    raise NotImplementedError
+def encode(text: str, merges: Dict[Pair, int]) -> List[int]:
+    """Tokenize `text`: keep applying the known merge with the lowest id."""
+    # TODO: stage 6: Tokenize new text
+    raise NotImplementedError("encode")
 
 
-def encode(text: str, merges: Dict[Tuple[int, int], int]) -> List[int]:
-    """Tokenize `text` with a trained merge table.
-
-    Apply the lowest-id applicable merge anywhere in the sequence, repeatedly, until
-    no known pair is left. A left-to-right sweep gives different tokens on the same
-    text and is the bug this function exists to avoid.
-    """
-    raise NotImplementedError
+def expand(token: int, merges: Dict[Pair, int]) -> bytes:
+    """The bytes one token stands for."""
+    # TODO: stage 7: Open one token
+    raise NotImplementedError("expand")
 
 
-def decode(ids: List[int], merges: Dict[Tuple[int, int], int]) -> bytes:
-    """Invert `encode`: expand every id >= 256 back into its two children.
+def decode(ids: List[int], merges: Dict[Pair, int]) -> str:
+    """The text of `ids`. Bytes that are not valid UTF-8 become U+FFFD."""
+    # TODO: stage 8: Numbers become text
+    raise NotImplementedError("decode")
 
-    Byte ids (< 256) are appended directly; a merge id is expanded recursively. The
-    result must be the original bytes for any text whose bytes were in vocabulary.
-    """
-    raise NotImplementedError
+
+if __name__ == "__main__":
+    import corpus
+    merges = train_bpe(corpus.TRAIN_TEXT, 64)
+    ids = encode(corpus.VAL_TEXT, merges)
+    print(f"{len(merges)} merges; {len(corpus.VAL_TEXT)} bytes -> {len(ids)} tokens")
+    print("round trip exact:", decode(ids, merges) == corpus.VAL_TEXT)

@@ -141,7 +141,8 @@ def _render_micro_stage(course: dict, stage_id: int, meta: dict) -> str:
         lines.extend(f"- {item}" for item in out_of_scope)
         lines.append("")
     if meta.get("example"):
-        lines.extend(["## Example edit", "", "```python", meta["example"], "```", ""])
+        heading = "## Example" if meta["example"].startswith(">>>") else "## Example edit"
+        lines.extend([heading, "", "```python", meta["example"], "```", ""])
     lines.extend([
         "## Predict",
         "",

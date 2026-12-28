@@ -28,7 +28,7 @@ from . import contract
 # author a new course that ships stubs; a course with no entry falls back to its
 # current marker count, which reads as 0% written rather than inventing progress.
 BASELINE = {
-    "llm-from-scratch": 26,
+    "llm-from-scratch": 48,
     "context-caching": 94,
     "contextcite": 42,
     "dynamo-paper": 70,

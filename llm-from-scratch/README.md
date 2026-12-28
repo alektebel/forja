@@ -1,117 +1,74 @@
 # LLM From Scratch
 
-Build the parts of a language model that people wave at — the tokenizer, attention,
-sampling, the KV cache, rotary positions — in pure standard-library Python, and see the
-numbers each one produces.
+One program that grows. At stage 1 it splits text into bytes. At stage 18 it writes its
+first words, badly. At stage 43 you train a GPT, and at stage 44 it answers you:
 
-## Scope, honestly
+```
+$ python3 llm.py
+  bigram says  '... mia still has the red boat.'       counts pairs, cannot look back
+  training     loss on new text 5.92 -> 0.58
+  GPT says     '... mia still has the red kite.'       read it two sentences ago
+  with cache   19x less work
+```
 
-A frontier model is a datacenter. A model worth **understanding** is a few hundred lines
-of arithmetic with the right shape. This directory implements the five mechanisms that
-everything else in an LLM is assembled from, on tiny inputs, with no dependencies:
+Each stage asks for **one function**. `python3 llm.py` runs as much as you have written.
 
-| File | The mechanism | The thing people get wrong |
-|---|---|---|
-| `tokenizer.py` | Byte-pair encoding | The merge order is a *rank*, not a left-to-right pass |
-| `attention.py` | Scaled dot-product attention | Softmax must subtract the max or it overflows |
-| `sampling.py` | Temperature, top-k, top-p | top-p keeps the token that crosses the threshold |
-| `kv_cache.py` | Incremental decoding | The cached path must be bit-identical to the full one |
-| `rope.py` | Rotary position embeddings | Rotation is what makes attention depend on *relative* position |
-
-No PyTorch, no NumPy, no GPU. If a directory cannot run with `python3 file.py`, the
-lesson gets buried under an install.
-
----
-
-## How to use this directory
-
-Templates are at the top level. Complete versions are in `solutions/`.
+## How to work
 
 ```bash
-cd llm-from-scratch
-python3 check.py            # what to build next
-python3 check.py            # re-run after each function
+python3 check.py          # grade up to the first stage that is not done
+python3 check.py 12       # grade one stage
+python3 llm.py            # see what your program can do now
 ```
 
-**13 graded checks** against **your** code. A red `✗` names the likely cause:
+The pages say `forja test …`. That command is `./forja`, in the root of the repository,
+and `python3 check.py N` here does the same.
 
+The page for each stage is in `stages/`. You need Python 3 and, from stage 25,
+NumPy (`pip install numpy`). In the browser both are already there.
+
+## The path
+
+| Stages | File | When you finish |
+|---|---|---|
+| 1-8 | `tokenizer.py` | Text becomes tokens and back |
+| 9-15 | `sampling.py` | Scores become a choice |
+| 16-18 | `bigram.py` | **It writes.** One token of memory |
+| 19-22 | `attention.py` | A token can look back |
+| 23-24 | `rope.py` | It knows how far back |
+| 25-33 | `model.py` | A whole transformer, with random weights |
+| 34-43 | `train.py` | **It learns**, and beats the bigram on new text |
+| 44-48 | `generate.py` | **It answers**, then does so with 19x less work |
+
+Given, not exercises: `corpus.py` (the text), `engine.py` (arrays with gradients) and
+`llm.py` (the program). To build the engine too, take `autograd-from-scratch`.
+
+## Decisions
+
+- **Lists first, NumPy later.** On lists you can print every number of attention.
+  Training on them would take hours, so stage 25 switches to arrays.
+- **Gradients are given.** Writing them is a course of its own.
+- **A made-up text.** Each scene says who has what and asks again two sentences later.
+  You can tell at once if the model looks back, which a loss number does not show.
+- **The seed is fixed.** With other seeds training sometimes needs more steps: in our
+  runs 9 of 11 learned to look back within 600.
+
+## Where it stops
+
+The model has 30,880 weights and knows one tiny world. It has no chat training, no GPU
+and no large text. Next: `context-caching` for caches shared between users,
+`distributed-training-from-scratch` for many machines.
+
+## For authors
+
+Text and metadata live in `lessons.json`, code in `solutions/`. Templates and `stages/`
+are generated. After any change:
+
+```bash
+python3 .claude/skills/graded-module/scripts/make_templates.py llm-from-scratch llm-from-scratch/_build/hints.py
+python3 codecraft/cli.py guides --write --force      # then keep only this course's changes
+python3 llm-from-scratch/validate_course.py
+python3 .claude/skills/stage-critic/scripts/critic.py llm-from-scratch
 ```
-  ✗  5. attention.py         softmax: stable, sums to one
-      softmax([1000, 1001]) overflowed. exp(1000) is larger than a float
-      can hold, so you must subtract the row max first: exp(x - max).
-      The result is identical, the overflow is gone.
-```
 
----
-
-## The five mechanisms
-
-### `tokenizer.py` — the merge is a rank
-
-BPE starts from raw bytes (so every string is representable, no `[UNK]`), counts adjacent
-pairs, and repeatedly merges the most frequent one into a new symbol.
-
-**The limit case:** when two pairs tie, the choice must be deterministic, or the same
-corpus trains a different tokenizer every run and nothing downstream is reproducible. And
-at encode time you must apply the **lowest-rank merge first**, in rank order — not sweep
-left to right. Those two rules are the whole difference between a tokenizer and a
-plausible-looking one that splits text differently than it was trained.
-
-### `attention.py` — subtract the max
-
-Attention is `softmax(QKᵀ/√d)·V`. The only numerically interesting line is the softmax:
-compute `exp(xᵢ - max(x))`, not `exp(xᵢ)`. With logits of 1000 the naive version returns
-`inf/inf = nan`, and the bug only appears once your inputs get large — which is why it
-survives small tests.
-
-**The limit case:** the causal mask. Position 0 must not be able to see position 1.
-Masking to `-inf` *before* the softmax (not after) is what makes each row ignore the
-future and still sum to 1.
-
-### `sampling.py` — the crossing token counts
-
-Temperature divides the logits. top-k keeps the `k` largest. top-p (nucleus) keeps the
-smallest set of tokens whose cumulative probability reaches `p` — **including the token
-that crosses the threshold**, which is the one people drop by using `>` instead of `≥`.
-
-**The limit case:** temperature 0 must be exactly greedy (argmax), not "very sharp". And
-a seeded RNG must give the same sample twice, or evals are noise.
-
-### `kv_cache.py` — exactness, then the cost model
-
-An autoregressive model at step *t* only needs the new query against all past keys and
-values. Caching them turns per-step attention from O(t·d) recompute into O(d) work plus a
-cache append.
-
-**The limit case:** the cached result must be **bit-identical** to recomputing attention
-over the full sequence. A cache that is merely close is a cache that changes your model's
-output, and you will chase that difference for a day. Once it is exact, the cost model
-shows why prefill is quadratic and decode is linear — the reason batching and paging exist.
-
-### `rope.py` — relative, not absolute
-
-Rotary embeddings rotate each `(x₂ᵢ, x₂ᵢ₊₁)` pair by an angle proportional to position.
-The point is a single identity: the dot product of a query at position *p* with a key at
-position *p+d* depends only on *d*, never on *p*.
-
-**The limit case:** check the norm is preserved (rotation, so it must be) and that the
-relative dot product is invariant across positions. If it drifts with *p*, your frequencies
-are wrong and long-context behaviour degrades in a way short tests will not show.
-
----
-
-## Where this stops
-
-Deliberately left out, so you know the boundary:
-
-- **No training.** These are the forward-pass mechanisms. Backprop, optimizers and data
-  pipelines are a different directory (`distributed-training/`, `world-models/`).
-- **No real weights.** Inputs are small hand-built vectors so the arithmetic is visible.
-- **No multi-head, no RMSNorm, no SwiGLU, no residual stream.** One head, one block, one
-  mechanism at a time. `context-caching/` builds the full stack on top of these ideas.
-- **O(n²) on purpose.** The naive attention is the readable one; `vllm-engine/` is where
-  PagedAttention and continuous batching live.
-
-When these thirteen checks pass, the next step is `context-caching/`, which wires a KV
-cache into a real (tiny) transformer and makes you keep the output bit-identical while you
-page, prefix-share and evict.
+The critic plants 169 bugs, and each must be caught by its own stage.

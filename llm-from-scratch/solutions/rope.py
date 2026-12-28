@@ -1,48 +1,34 @@
 """
-Rotary position embeddings — complete solution.
+Rotary positions: tell attention where each token is by rotating it.
 
-DESIGN DECISION — rotate, don't add; relative position falls out of the identity.
-DESIGN DECISION — apply after projecting, so cached keys need no re-rotation.
+Attention alone cannot tell "dog bites man" from "man bites dog". Rotating queries and
+keys by an angle that grows with position fixes that, and the dot product of two
+rotated vectors depends only on how far apart they are.
+
+DESIGN DECISION — add a position vector, or rotate?
+  CHOSEN: rotate. The length of the vector does not change, and distance is what the
+  score sees. Pairs are neighbours: (0, 1), (2, 3), ...
 """
 
 import math
-from typing import List, Tuple
+from typing import List
 
 
-def rope_freqs(dim: int, seq_len: int, base: float = 10000.0) -> List[List[float]]:
-    half = dim // 2
-    inv = [base ** (-2.0 * i / dim) for i in range(half)]
-    return [[pos * inv[i] for i in range(half)] for pos in range(seq_len)]
+def angles(pos: int, size: int, base: float = 10000.0) -> List[float]:
+    """One angle per pair: pair i turns by pos * base ** (-2 * i / size)."""
+    return [pos * base ** (-2 * i / size) for i in range(size // 2)]
 
 
-def rotate_pair(x_even: float, x_odd: float, angle: float) -> Tuple[float, float]:
-    c = math.cos(angle)
-    s = math.sin(angle)
-    return x_even * c - x_odd * s, x_even * s + x_odd * c
-
-
-def apply_rope(vec: List[float], pos: int, freqs: List[List[float]]) -> List[float]:
-    angles = freqs[pos]
-    out: List[float] = []
-    for i in range(len(vec) // 2):
-        e, o = rotate_pair(vec[2 * i], vec[2 * i + 1], angles[i])
-        out.extend((e, o))
+def rotate(vec: List[float], pos: int) -> List[float]:
+    """Turn each pair (x, y) of `vec` counter-clockwise by its angle at `pos`."""
+    out = []
+    for i, a in enumerate(angles(pos, len(vec))):
+        x, y = vec[2 * i], vec[2 * i + 1]
+        out += [x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)]
     return out
 
 
 if __name__ == "__main__":
-    dim, seq = 8, 32
-    freqs = rope_freqs(dim, seq)
-    q = [math.sin(j + 1) for j in range(dim)]
-    k = [math.cos(2 * j + 1) for j in range(dim)]
-
-    norms = [abs(sum(x * x for x in apply_rope(q, p, freqs)) - sum(x * x for x in q))
-             for p in range(seq)]
-    print(f"max norm drift over {seq} positions: {max(norms):.2e} (rotation preserves norm)")
-
-    d = 7
-    dots = [sum(a * b for a, b in zip(apply_rope(q, p, freqs), apply_rope(k, p + d, freqs)))
-            for p in range(seq - d)]
-    spread = max(dots) - min(dots)
-    print(f"dot(q@p, k@(p+{d})) spread over p: {spread:.2e} (depends only on distance, not p)")
-    print(f"example dot at p=0: {dots[0]:.6f}, at p=10: {dots[10]:.6f}")
+    q, k = [1.0, 2.0, 3.0, 4.0], [0.5, -1.0, 2.0, 0.0]
+    for p in (0, 10, 100):
+        print(p, round(sum(a * b for a, b in zip(rotate(q, p), rotate(k, p + 3))), 6))

@@ -1,0 +1,81 @@
+"""Provided, not an exercise: your language model, as far as you have built it.
+
+    python3 llm.py                     # runs everything you have written so far
+    python3 llm.py "leo has the"      # with your own prompt (use words from corpus.py)
+
+Every group of stages adds a line. It stops at the first function you have not written.
+"""
+
+import sys
+from random import Random
+
+import corpus
+
+MERGES = 64
+VOCAB = 256 + MERGES
+
+
+def show(label, value):
+    print(f"  {label:<12} {value}", flush=True)
+
+
+def run(prompt):
+    from tokenizer import decode, encode, text_to_ids, train_bpe
+    show("bytes", text_to_ids(prompt))
+    merges = train_bpe(corpus.TRAIN_TEXT, MERGES)
+    show("vocabulary", f"{256 + len(merges)} tokens after {len(merges)} merges")
+    show("tokens", encode(prompt, merges))
+    show("pieces", [decode([i], merges) for i in encode(prompt, merges)])
+
+    from sampling import sample
+    show("ten rolls", [sample([2.0, 1.0, 0.0], Random(i)) for i in range(10)])
+
+    from bigram import bigram_logits, count_next, generate
+    ids = encode(corpus.TRAIN_TEXT, merges)
+    table = count_next(ids, VOCAB)
+    start = encode(prompt, merges)
+    rng = Random(1)
+    pick = lambda logits: sample(logits, rng, temperature=0.8, k=20)
+    show("bigram says", repr(decode(generate(lambda x: bigram_logits(table, x), start, 24,
+                                             lambda s: sample(s, rng, k=3)), merges)))
+
+    from attention import attention
+    square = [[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]
+    show("attention", [[round(x, 2) for x in row] for row in attention(square, square, square)])
+    from rope import rotate
+    show("rotation", [round(x, 2) for x in rotate([1.0, 0.0], 1)])
+
+    import numpy as np
+    from engine import WORK, Config, init_params, leaves
+    from model import forward
+    cfg = Config(vocab=VOCAB)
+    params = init_params(cfg)
+    forward(params, cfg, np.array([start[-cfg.context:]]))
+    show("model", f"{sum(t.data.size for _, t in leaves(params)):,} weights, all random")
+
+    from train import evaluate, train
+    val = encode(corpus.VAL_TEXT, merges)
+    before = evaluate(params, cfg, val, cfg.context)
+    train(params, cfg, ids, 600)
+    show("training", f"loss on new text {before:.2f} -> {evaluate(params, cfg, val, cfg.context):.2f}")
+
+    from generate import generate_cached, next_logits
+    room = max(1, min(24, cfg.context - len(start)))
+    start = start[-(cfg.context - room):]
+    WORK[0] = 0
+    out = generate(lambda x: next_logits(params, cfg, x), start, room, pick)
+    slow = WORK[0]
+    show("GPT says", repr(decode(out, merges)))
+    WORK[0], rng = 0, Random(1)
+    generate_cached(params, cfg, start, room, lambda s: sample(s, rng, temperature=0.8, k=20))
+    show("with cache", f"{slow / WORK[0]:.0f}x less work")
+
+
+if __name__ == "__main__":
+    # The space after a word belongs to its token, so a prompt must end with one.
+    prompt = (" ".join(sys.argv[1:]) or "mia has the red kite. leo is in the park. mia still has the").strip() + " "
+    print(f"\n  prompt       {prompt!r}")
+    try:
+        run(prompt)
+    except NotImplementedError as stub:
+        print(f"\n  next: write {stub}   (python3 check.py shows its stage)\n")

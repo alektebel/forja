@@ -27,7 +27,8 @@ PHASES = [
                 "first course: no dependencies, every stage is a real failure mode."},
         {"id": "A2", "title": "LLM From Scratch", "course": "llm-from-scratch",
          "kind": "ready", "prereq": [],
-         "why": "BPE, attention, sampling, KV cache, RoPE. 13 checks, pure Python."},
+         "why": "One program from bytes to a small GPT you train and talk to. 48 "
+                "one-function stages; lists first, NumPy from stage 25."},
         {"id": "A3", "title": "Context Caching From Scratch", "course": "context-caching",
          "kind": "ready", "prereq": ["A2"],
          "why": "The direct continuation of A2: page, prefix-share, evict the KV "

@@ -1,36 +1,29 @@
 # LLM From Scratch
 
-The five forward-pass mechanisms of a language model in plain Python: BPE, attention, sampling, the KV cache, RoPE.
+Build one program that grows from splitting text into bytes to a small GPT you train in seconds: BPE tokenizer, sampling, a bigram baseline, attention, rotary positions, a transformer, AdamW, and generation with a KV cache.
 
-**13 stages.** Code in your editor. Run tests locally. No toy IDE.
+**48 short stages.** Build one behavior at a time in your editor.
 
-## Stage 0 — smoke (under 30 seconds)
-
-Confirm the course is runnable before you write anything:
+## Check the setup
 
 ```bash
 forja smoke llm-from-scratch
 ```
 
-You should see `smoke OK`. That is your first green — the same dopamine CodeCrafters buys with 'uncomment and push', without pretending uncommenting taught you IAM.
+## Your first stage
 
-## Stage 1 — first real work
+A language model only handles numbers. Every string is already a row of bytes, each from 0 to 255.
 
-**File:** `tokenizer.py` — pair counts and non-overlapping merges
+Return the UTF-8 bytes of the text as a list of ints.
 
-Write get_pair_counts as a dict of adjacent pairs, then merge_pair with an index that SKIPS PAST each merge, so [1,1,1] becomes [9,1] and not two overlapping merges.
-
-```bash
-forja guide llm-from-scratch 1     # the full stage page
-forja test llm-from-scratch --stage 1
+```python
+>>> text_to_ids('hi')
+[104, 105]
 ```
 
-## The loop
+Predict: How many ids does 'é' give?
 
-1. Read the stage guide
-2. Edit the file in your IDE
-3. `forja test` (alias of `cz run`)
-4. Read the cause / mentor nudge
-5. Predict, then re-run
-
-Stuck: `forja hint llm-from-scratch` · `forja explain llm-from-scratch`
+```bash
+forja guide llm-from-scratch 1
+forja test llm-from-scratch --stage 1
+```
