@@ -303,10 +303,10 @@ def _item_view(item, course, checks, repo, dir_exists=False) -> dict:
         "logo": logos.key_for(item["course"]),
         "logo_url": logos.url_for(item["course"]),
             "command": (
-                f"forja test {item['course']}" if (
+                f"./forja test {item['course']}" if (
                     item["course"] and course
                     and showcase.is_showcase(item["course"]))
-                else (f"cz run {item['course']}" if (item["course"] and course)
+                else (f"./cz run {item['course']}" if (item["course"] and course)
                       else None)),
             "showcase": bool(item["course"] and showcase.is_showcase(item["course"])),
             "checks": checks and {"passed": passed, "total": total,
@@ -326,8 +326,8 @@ def _next_action(phases) -> dict:
             course = item["course"]
             step = item["next_step"] or 1
             meta = next((s for s in item["stages"] if s["id"] == step), None)
-            cmd = (f"forja test {course}" if showcase.is_showcase(course)
-                   else f"cz run {course}")
+            cmd = (f"./forja test {course}" if showcase.is_showcase(course)
+                   else f"./cz run {course}")
             return {
                 "id": item["id"], "title": item["title"], "course": course,
                 "command": cmd,
@@ -423,7 +423,7 @@ def build_state(profile=None, courses=None) -> dict:
             "state": (item or {}).get("state", "ready" if row["ready"] else "missing"),
             "checks": checks,
             "stages_detail": (item or {}).get("stages") or [],
-            "command": f"forja test {row['slug']}" if row["ready"] else None,
+            "command": f"./forja test {row['slug']}" if row["ready"] else None,
             "smoke": f"forja smoke {row['slug']}" if row["ready"] else None,
             "guide": f"forja guide {row['slug']} 1" if row["ready"] else None,
         })

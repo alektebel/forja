@@ -168,6 +168,7 @@ function loadPersonalDone() {
 }
 
 function importPersonalCompletion() {
+  try { window.forjaStore?.migrate(localStorage); } catch { /* private mode */ }
   PERSONAL_DONE = loadPersonalDone();
   try { BROWSER_DONE = JSON.parse(localStorage.getItem(BROWSER_KEY) || "{}"); }
   catch { BROWSER_DONE = {}; }
@@ -212,7 +213,7 @@ function applyPersonalDone() {
       const stage = item.stages.find((s) => s.id === item.next_step);
       STATE.next.stage = stage.id;
       STATE.next.action = stage.action || stage.title;
-      STATE.next.command = `forja test ${item.course} --stage ${stage.id}`;
+      STATE.next.command = `./forja test ${item.course} --stage ${stage.id}`;
     }
   }
 }
@@ -404,7 +405,7 @@ const HOME_TRACK = [
   { course: "infrastructure-from-scratch", id: "A5", title: "Build your own Infrastructure",
     blurb: "Learn about caching, rate limits, queues, capacity and more", logo: "logos/infra.svg", cat: "Distributed" },
   { course: "llm-from-scratch", id: "A2", title: "Build your own LLM",
-    blurb: "Learn about tokenization, attention, sampling, KV cache and more", logo: "logos/llm.svg", cat: "AI" },
+    blurb: "Train a small GPT: tokenizer, attention, AdamW, KV cache and more", logo: "logos/llm.svg", cat: "AI" },
   { course: "evals-from-scratch", id: "C1", title: "Build your own Evals",
     blurb: "Learn about metrics, judges, significance, the gate and more", logo: "logos/evals.svg", cat: "AI" },
   { course: "agents-from-scratch", id: "C2", title: "Build your own Agents",
@@ -476,7 +477,7 @@ function homeRow(def, node, checks, stages, rawState) {
   const { done, total } = homeProgress(stages, checks);
   const state = homeState(done, total, rawState);
   const next = node?.next_step && done < total ? node.next_step : null;
-  const baseCmd = `forja test ${def.course}`;
+  const baseCmd = `./forja test ${def.course}`;
   return {
     slug: def.course || def.slug,
     id: def.id,
@@ -567,7 +568,7 @@ function renderHome() {
   const nextRow = next ? (all.find((r) => r.slug === next.course) || null) : null;
   const continueLogo = nextRow?.logo || asset(next ? `logos/${next.logo || "forge"}.svg` : "logos/forge.svg");
   const continueTitle = next?.headline || next?.title || next?.course || "";
-  const continueCmd = next?.command || (nextRow ? `forja test ${nextRow.slug}` : "");
+  const continueCmd = next?.command || (nextRow ? `./forja test ${nextRow.slug}` : "");
   const continueStage = next?.stage ? `Stage ${String(next.stage).padStart(2, "0")} · ${next.file || ""}` : nextRow?.stageLabel || "";
   const completed = tracks.filter((r) => r.state === "complete").length;
   const doing = tracks.filter((r) => r.state === "doing").length;
@@ -579,7 +580,7 @@ function renderHome() {
   root.innerHTML = `
   <section class="zj-hero">
     <div>
-      <p class="zj-eyebrow">$ forja test --stage 1</p>
+      <p class="zj-eyebrow">$ ./forja test --stage 1</p>
       <h1>Forge the systems<br>you use every day.</h1>
       <p class="zj-lede">Rebuild AWS, an LLM, a shell, Git — from scratch, in your own editor, graded locally stage by stage. <a href="#how">New here? See how it works.</a></p>
       <dl class="zj-stats">
@@ -619,11 +620,11 @@ function renderHome() {
 
   <section class="zj-how" id="how">
     <h2>Simple by design</h2>
-    <p>Pick a challenge, open your editor, <code>forja test</code>. That’s it.</p>
+    <p>Pick a challenge, write one function, run the check. No account needed.</p>
     <ol>
       <li><span>1</span><div><h3>Choose your challenge</h3><p>AWS, Infrastructure, LLM, Evals, Agents — real systems, not toy drills.</p></div></li>
-      <li><span>2</span><div><h3>Code in your own setup</h3><p>Your IDE, your extensions, your terminal. No toy editors.</p></div></li>
-      <li><span>3</span><div><h3>Test and get feedback</h3><p><code>forja test</code> runs the grader. Causes and hints in seconds.</p></div></li>
+      <li><span>2</span><div><h3>Code in your own setup</h3><p>Right here in the browser, with nothing to install. Or in your own editor: <code>git clone https://github.com/alektebel/forja</code>, then <code>cd forja</code>.</p></div></li>
+      <li><span>3</span><div><h3>Test and get feedback</h3><p><code>./forja test</code> runs the grader. Causes and hints in seconds.</p></div></li>
     </ol>
   </section>
 
@@ -732,6 +733,14 @@ function openWorkEditor() {
   if (!WORK_COURSE || !WORK_STAGE) return;
   setWorkMode("browser");
   return window.forjaEditor?.open(WORK_COURSE, WORK_STAGE);
+}
+
+/* A visitor needs no account and no fork: open the next stage, ready to type. */
+function startBuilding() {
+  const course = STATE?.next?.course || trackRows().find((row) => row.ready)?.slug;
+  if (!course) { go("home"); return; }
+  homeOpen(course);
+  openWorkEditor();
 }
 
 function resetWorkMode() {
@@ -1181,7 +1190,7 @@ function prepareWorkShell() {
   if (navHome) navHome.onclick = () => go("home");
   if (navWork) navWork.onclick = () => { if (VIEW !== "work") go("work"); };
   if (navDeps) navDeps.onclick = () => go("map");
-  if (start) start.onclick = () => $("#gh-signin")?.click();
+  if (start) start.onclick = startBuilding;
 }
 
 window.forjaWorkspace = {
@@ -1259,6 +1268,13 @@ function renderWork() {
   }
 
   /* v2 stage brief */
+  $("#w-v2-task-text").textContent = stage?.action || "";
+  // Only input/output examples: in some courses `example` is the edit itself.
+  const example = stage?.example?.startsWith(">>>") ? stage.example : "";
+  $("#w-v2-task-example").textContent = example;
+  $("#w-v2-task-example").hidden = !example;
+  $("#w-v2-task-predict").textContent = stage?.predict ? `Before you run it: ${stage.predict}` : "";
+  $("#w-v2-task").hidden = !stage?.action;
   const spec = stage ? window.forjaEditor?.specFor?.(stage.id, course, stage) : null;
   const ifaceCode = $("#w-v2-interface-code");
   ifaceCode.textContent = (spec?.signatures || []).join("\n");
@@ -1318,17 +1334,19 @@ function renderWork() {
 
   const hintsRoot = $("#w-v2-hint-list");
   hintsRoot.replaceChildren();
-  for (const text of stage?.hints || []) {
+  for (const [i, text] of (stage?.hints || []).entries()) {
     const box = document.createElement("div");
     box.className = "v2-hint";
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.innerHTML = `<span>${text}</span><span class="h-sym">+</span>`;
+    btn.innerHTML = `<span>Hint ${i + 1}</span><span class="h-sym">+</span>`;
+    btn.setAttribute("aria-expanded", "false");
     const body = document.createElement("p");
     body.hidden = true;
-    body.textContent = stage?.action || stage?.why || "";
+    body.textContent = text;
     btn.onclick = () => {
       body.hidden = !body.hidden;
+      btn.setAttribute("aria-expanded", String(!body.hidden));
       btn.querySelector(".h-sym").textContent = body.hidden ? "+" : "−";
     };
     box.append(btn, body);
@@ -1371,8 +1389,8 @@ function renderWork() {
   renderSource(course, stage);
 
   /* commands */
-  const cmd = course && stage ? `forja test ${course} --stage ${stage.id}`
-    : (item?.command || track?.command || `forja test ${course}`);
+  const cmd = course && stage ? `./forja test ${course} --stage ${stage.id}`
+    : (item?.command || track?.command || `./forja test ${course}`);
   const cmdEl = $("#w-cmd");
   if (cmdEl) cmdEl.textContent = cmd;
   const cmdHint = $("#w-cmd-hint");
@@ -1579,7 +1597,7 @@ function renderStageBar(logo, title, checks, stages, current, course) {
       run.type = "button";
       run.className = "stage-run";
       run.textContent = "Run";
-      run.title = `Run the grader for stage ${s.id}: forja test ${course} --stage ${s.id}`;
+      run.title = `Run the grader for stage ${s.id}: ./forja test ${course} --stage ${s.id}`;
       run.setAttribute("aria-label", `Run the grader for stage ${s.id}`);
       run.onclick = (event) => {
         event.stopPropagation();
@@ -2382,7 +2400,7 @@ async function copyText(text) {
 }
 
 async function runStage(course, stage, button) {
-  const command = `forja test ${course} --stage ${stage}`;
+  const command = `./forja test ${course} --stage ${stage}`;
   if (VIEW === "work" && STAGE !== stage) openStage(course, stage);
   const original = button ? button.textContent : "Run";
   if (button) {
@@ -2462,9 +2480,9 @@ document.addEventListener("click", async (event) => {
 });
 
 /* ---------------------------------------------------------------- github */
-/* "Sign in" here means connecting a public fork, not OAuth. The page reads
+/* Connecting a fork is not a login: anyone can type any username. The page reads
    only public data — the fork, its commits, and the diff against upstream.
-   No token, no client secret, no server. Progress is what those commits touch. */
+   No token, no client secret, no server, so nothing private may depend on it. Progress is what those commits touch. */
 const GH_KEY = "forja.github";
 const GH_UPSTREAM = { owner: "alektebel", repo: "forja", branch: "main" };
 const GH_API = "https://api.github.com";
@@ -2573,13 +2591,17 @@ async function ghFindFork(login) {
   }
   // The fork may have been renamed; GitHub keeps parent.full_name.
   const repos = await ghApi(`/users/${encodeURIComponent(login)}/repos?per_page=100&sort=updated`);
-  const found = repos.find((r) => r.fork && r.parent && r.parent.full_name === upstream);
-  if (!found) {
-    const err = new Error("no_fork");
-    err.code = "no_fork";
-    throw err;
+  // This list leaves `parent` out, so each candidate has to be read on its own. A few
+  // only: visitors without a token share 60 requests an hour.
+  const forks = repos.filter((r) => r.fork && r.name !== GH_UPSTREAM.repo);
+  forks.sort((a, b) => b.name.includes(GH_UPSTREAM.repo) - a.name.includes(GH_UPSTREAM.repo));
+  for (const candidate of forks.slice(0, 5)) {
+    const repo = await ghApi(`/repos/${encodeURIComponent(login)}/${encodeURIComponent(candidate.name)}`);
+    if (repo.parent?.full_name === upstream) return repo;
   }
-  return found;
+  const err = new Error("no_fork");
+  err.code = "no_fork";
+  throw err;
 }
 async function ghConnect() {
   if (GH_BUSY) return;
@@ -2754,7 +2776,7 @@ function renderGhStats() {
       <a href="https://github.com/${ghEsc(GH.login)}/${ghEsc(GH.repo)}" target="_blank" rel="noopener">@${ghEsc(GH.login)}/${ghEsc(GH.repo)}</a>
       · ${ahead}${behind} · ${p.files} file${p.files === 1 ? "" : "s"} changed.
     </p>
-    <p class="auth-lead dim">Progress is what your commits touch, not a server-side test result. Run <code>forja test</code> locally to prove a stage.</p>
+    <p class="auth-lead dim">Progress is what your commits touch, not a server-side test result. Run <code>./forja test</code> locally to prove a stage.</p>
     ${p.warning ? `<p class="auth-status mono" data-kind="error">${ghEsc(p.warning)}</p>` : ""}
     ${rows || `<p class="auth-lead dim">No commits yet — fork, solve, commit.</p>`}
   `;
@@ -2805,12 +2827,47 @@ $$(".zj-nav-btn[data-view]").forEach((b) => b.addEventListener("click", () => {
 }));
 addEventListener("popstate", () => applyRoute(false));
 
-/* GitHub account and the fork dialog. */
-$("#gh-signin").addEventListener("click", () => {
+/* Saving: the backup file and the fork. */
+function openSave() {
+  closeGhMenu();
   $("#gh-username").value = GH?.login || "";
   ghStatus("");
+  saveStatus("");
   $("#gh-modal").hidden = false;
-  $("#gh-username").focus();
+  $("#save-download").focus();
+}
+function saveStatus(message, kind = "") {
+  const el = $("#save-status");
+  el.textContent = message;
+  if (kind) el.dataset.kind = kind; else delete el.dataset.kind;
+}
+$("#start").addEventListener("click", startBuilding);
+$("#gh-signin").addEventListener("click", openSave);
+$("#gh-backup").addEventListener("click", openSave);
+$("#v2-save").addEventListener("click", openSave);
+$("#save-download").addEventListener("click", () => {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([window.forjaStore.backup(localStorage)], { type: "application/json" }));
+  link.download = `forja-progress-${new Date().toISOString().slice(0, 10)}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  saveStatus("Backup downloaded.");
+});
+$("#save-restore").addEventListener("click", () => $("#save-file").click());
+$("#save-file").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  try {
+    const plan = window.forjaStore.inspect(localStorage, await file.text());
+    const n = plan.replaces.length;
+    if (n && !confirm(`This replaces ${n} file${n === 1 ? "" : "s"} you have edited in this browser. Continue?`)) return;
+    window.forjaStore.restore(localStorage, plan);
+    saveStatus(`Restored ${plan.stages} stages and ${Object.keys(plan.drafts).length} files. Reloading…`);
+    setTimeout(() => location.reload(), 900);
+  } catch (error) {
+    saveStatus(error.message || "Could not read this file.", "error");
+  }
 });
 $("#gh-check").addEventListener("click", ghConnect);
 $("#gh-username").addEventListener("keydown", (event) => {

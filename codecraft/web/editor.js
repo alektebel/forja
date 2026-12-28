@@ -463,12 +463,12 @@
   }
   function workerRequest(payload) {
     return new Promise((resolve, reject) => {
-      const worker = new Worker(asset("py-worker.mjs") + "?v=20261109e", { type: "module" });
+      const worker = new Worker(asset("py-worker.mjs") + "?v=20261228a", { type: "module" });
       const id = Date.now();
       const timeout = setTimeout(() => {
         worker.terminate();
-        reject(new Error("Python took too long to load. Check your connection and try again."));
-      }, 90000);
+        reject(new Error("No answer after 4 minutes. Look for a loop that never ends, or check your connection."));
+      }, 240000);
       worker.onmessage = ({ data }) => {
         if (data.id !== id) return;
         clearTimeout(timeout);
@@ -845,8 +845,13 @@
     },
   });
   try {
-    vimEnabled = localStorage.getItem(VIM_KEY) !== "off";
-  } catch { vimEnabled = true; }
+    const chosen = localStorage.getItem(VIM_KEY);
+    // Someone new would type in NORMAL mode and see nothing happen. Vim stays on for
+    // people who chose it, or who already have code here from when it was the default.
+    vimEnabled = chosen ? chosen === "on"
+      : Object.keys(localStorage).some((key) => /^forja\.(code|old)\./.test(key));
+    if (!chosen) localStorage.setItem(VIM_KEY, vimEnabled ? "on" : "off");
+  } catch { vimEnabled = false; }
   if (!vimEnabled) cm.setOption("keyMap", "default");
   cm.on("change", () => {
     if (!settingCode) clearErrorLines();

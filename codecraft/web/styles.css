@@ -900,7 +900,6 @@ button.chip {
   .topbar-in { gap: 12px; padding: 0 16px; }
   .topnav { gap: 14px; }
   /* keep the account control visible without the long labels */
-  .gh-signin span { display: none; }
   .gh-signin { padding: 8px 10px; }
   .gh-login, .gh-caret { display: none; }
   .gh-user { padding: 3px; }
@@ -1146,6 +1145,18 @@ button.chip {
   cursor: pointer; white-space: nowrap;
 }
 .zj-actions .gh-signin:hover { opacity: .92; }
+.zj-actions .gh-save {
+  background: transparent; color: var(--ink); border: 1px solid rgba(255, 255, 255, .16);
+  border-radius: 8px; padding: 8px 14px; font: 500 13px/1.55 "Instrument Sans", system-ui, sans-serif;
+  cursor: pointer; white-space: nowrap;
+}
+.zj-actions .gh-save:hover { background: var(--sunk); }
+.zj-actions .auth { display: flex; align-items: center; gap: 8px; }
+.zj-actions .gh-save[hidden] { display: none; }
+.save-part { display: grid; gap: 10px; }
+.save-part + .save-part { border-top: 1px solid rgba(255, 255, 255, .1); padding-top: 16px; }
+.save-part h3 { font-size: 14px; }
+.save-part .auth-status:empty { display: none; }
 .zj-actions .gh-user { color: #E8EAEB; background: transparent; border-color: rgba(255,255,255,.07); }
 .zj-actions .gh-avatar { background: #162027; color: #E8EAEB; }
 
@@ -1519,6 +1530,10 @@ button.chip {
   display: flex; flex-direction: column; gap: 6px;
   font-family: var(--mono); font-size: 13px; color: #C9CED2;
 }
+.v2-task { color: var(--ink); font-size: 16px; line-height: 1.6; }
+.v2-predict { color: var(--muted); font-size: 14px; line-height: 1.55; }
+#w-v2-task { display: grid; gap: 14px; }
+#w-v2-task[hidden], #w-v2-task-example[hidden], .v2-predict:empty { display: none; }
 .v2-hints { display: flex; flex-direction: column; gap: 10px; }
 .v2-hint { border: 1px solid rgba(255, 255, 255, .07); border-radius: 10px; overflow: hidden; }
 .v2-hint > button {
@@ -1867,6 +1882,11 @@ body:has(#view-work:not([hidden])) .v2-workbar {
   font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
 }
 .v2-start:hover { opacity: .92; }
+.v2-save {
+  background: transparent; color: inherit; border: 0; padding: 8px 4px;
+  font: 500 13px/1.5 "Instrument Sans", system-ui, sans-serif; cursor: pointer; white-space: nowrap;
+}
+.v2-save:hover { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 760px) {
   .v2-workbar-in { gap: 14px; padding: 0 16px; }
   .v2-brand span { display: none; }

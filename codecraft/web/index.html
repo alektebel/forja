@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="vendor/codemirror/codemirror.css">
   <link rel="stylesheet" href="vendor/codemirror/dialog.css">
-  <link rel="stylesheet" href="styles.css?v=20261109e">
+  <link rel="stylesheet" href="styles.css?v=20261228a">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -27,7 +27,8 @@
         <button type="button" id="v2-nav-work" class="is-active">Workspace</button>
         <button type="button" id="v2-nav-deps">Dependencies</button>
       </nav>
-      <code class="v2-pip">pip install forja</code>
+      <code class="v2-pip">git clone https://github.com/alektebel/forja</code>
+      <button type="button" class="v2-save" id="v2-save">Save progress</button>
       <button type="button" class="v2-start" id="v2-start">Start building</button>
     </div>
   </header>
@@ -44,11 +45,10 @@
         <button type="button" class="zj-nav-btn" id="nav-how">How it works</button>
       </nav>
       <div class="zj-actions">
-        <code class="pip">pip install forja</code>
+        <code class="pip">git clone https://github.com/alektebel/forja</code>
         <div class="auth" id="auth">
-          <button type="button" class="gh-signin" id="gh-signin" aria-label="Start building">
-            <span>Start building</span>
-          </button>
+          <button type="button" class="gh-save" id="gh-signin">Save progress</button>
+          <button type="button" class="gh-signin" id="start">Start building</button>
           <div class="gh-account" id="gh-account" hidden>
             <button type="button" class="gh-user" id="gh-user" aria-haspopup="menu" aria-expanded="false" aria-controls="gh-menu">
               <span class="gh-avatar" id="gh-avatar" aria-hidden="true"></span>
@@ -64,8 +64,9 @@
                 </span>
               </div>
               <button type="button" class="gh-item" role="menuitem" id="gh-progress">Progress &amp; stats</button>
-              <button type="button" class="gh-item" role="menuitem" id="gh-repos">Linked repos</button>
-              <button type="button" class="gh-item gh-signout" role="menuitem" id="gh-signout">Sign out</button>
+              <button type="button" class="gh-item" role="menuitem" id="gh-backup">Back up or restore</button>
+              <button type="button" class="gh-item" role="menuitem" id="gh-repos">Open my fork</button>
+              <button type="button" class="gh-item gh-signout" role="menuitem" id="gh-signout">Disconnect fork</button>
             </div>
           </div>
         </div>
@@ -105,6 +106,13 @@
               <button type="button" class="deps-jump" id="w-deps-jump" hidden>Dependencies across all projects ↓</button>
               <button type="button" class="deps-jump" id="w-tree" hidden>Stage tree ↑</button>
             </div>
+
+            <section class="v2-section" id="w-v2-task">
+              <h2 class="v2-label">Your task</h2>
+              <p class="v2-task" id="w-v2-task-text"></p>
+              <pre class="v2-code" id="w-v2-task-example"></pre>
+              <p class="v2-predict" id="w-v2-task-predict"></p>
+            </section>
 
             <section class="v2-section" id="w-v2-interface">
               <h2 class="v2-label">Interface</h2>
@@ -290,7 +298,7 @@
                 <span class="mono dim w-run-s" id="w-cmd-hint"></span>
               </div>
               <div class="cmd">
-                <code id="w-cmd">forja test</code>
+                <code id="w-cmd">./forja test</code>
                 <button type="button" class="copy primary-btn" data-copy="#w-cmd">Copy</button>
                 <span class="copied" role="status" aria-live="polite"></span>
               </div>
@@ -441,17 +449,29 @@
     </div>
   </div>
 
-  <!-- GitHub "sign in": connect a public fork. Progress is read from the
-       fork's commits via the public GitHub API; no OAuth, token, or server. -->
+  <!-- No accounts: the site has no server that could check who you are. Work is kept
+       in this browser, moves with a backup file, and a public fork can show commits. -->
   <div class="auth-modal" id="gh-modal" hidden>
     <div class="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="gh-title">
       <div class="auth-head">
-        <h2 id="gh-title">Sign in with GitHub</h2>
+        <h2 id="gh-title">Save your progress</h2>
         <button type="button" class="auth-x" id="gh-x" aria-label="Close">×</button>
       </div>
 
-      <div id="gh-connect">
-        <p class="auth-lead">forja reads your progress from the commits in your fork. It never asks for access to your GitHub account.</p>
+      <section class="save-part" aria-labelledby="save-here">
+        <h3 id="save-here">In this browser</h3>
+        <p class="auth-lead">You do not need an account. Your code and your passed stages are saved in this browser, and nobody else can see them. Clearing the browser's data deletes them, so keep a backup.</p>
+        <div class="auth-code-row">
+          <button type="button" class="auth-check" id="save-download">Download backup</button>
+          <button type="button" class="auth-cancel" id="save-restore">Restore backup</button>
+          <input type="file" id="save-file" accept=".json,application/json" hidden>
+        </div>
+        <p class="auth-status mono" id="save-status" role="status"></p>
+      </section>
+
+      <section class="save-part" id="gh-connect" aria-labelledby="save-fork">
+        <h3 id="save-fork">In your GitHub fork</h3>
+        <p class="auth-lead">If you work on your own computer, forja can read the commits in your public fork. It never asks for a password, and this does not prove who you are.</p>
         <label class="auth-label" for="gh-username">GitHub username</label>
         <div class="auth-code-row">
           <input class="auth-input mono" id="gh-username" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="octocat" maxlength="39">
@@ -459,10 +479,10 @@
         </div>
         <p class="auth-lead dim">No fork yet? <a id="gh-fork" href="https://github.com/alektebel/forja/fork" target="_blank" rel="noopener">Fork alektebel/forja</a>, commit your work, then connect.</p>
         <p class="auth-status mono" id="gh-status" role="status"></p>
-      </div>
+      </section>
 
       <div class="auth-foot">
-        <button type="button" class="auth-cancel" id="gh-cancel">Cancel</button>
+        <button type="button" class="auth-cancel" id="gh-cancel">Close</button>
       </div>
     </div>
   </div>
@@ -483,6 +503,7 @@
   </div>
 
   <script src="learning.js?v=20261109e"></script>
+  <script src="store.js?v=20261228a"></script>
   <script src="vendor/codemirror/codemirror.js"></script>
   <script src="vendor/codemirror/searchcursor.js"></script>
   <script src="vendor/codemirror/dialog.js"></script>
@@ -491,7 +512,7 @@
   <script src="vendor/codemirror/python.js"></script>
   <script src="vendor/codemirror/sas.js?v=20261111a"></script>
   <script src="review.js?v=20261109e"></script>
-  <script src="editor.js?v=20261111b"></script>
-  <script src="app.js?v=20261111b"></script>
+  <script src="editor.js?v=20261228a"></script>
+  <script src="app.js?v=20261228a"></script>
 </body>
 </html>

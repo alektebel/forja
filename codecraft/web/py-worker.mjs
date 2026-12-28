@@ -182,6 +182,9 @@ self.onmessage = async ({ data }) => {
     const specific = mode === "tests" ? TEST_SCRIPTS[`${course}:${stage}`] : null;
     const script = specific || (mode === "tests" ? GENERIC_TEST_SCRIPT : STAGE_SCRIPT);
     const pyodide = await ready;
+    const usesNumpy = Object.entries(files || {}).some(([name, source]) =>
+      name.endsWith(".py") && /^\s*(import|from) numpy\b/m.test(source));
+    if (usesNumpy) await pyodide.loadPackage("numpy", { messageCallback: () => {} });
     pyodide.FS.mkdirTree(root);
     for (const [name, source] of Object.entries(files || {})) {
       if (typeof source !== "string") continue;
