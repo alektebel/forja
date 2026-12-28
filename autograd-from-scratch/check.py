@@ -41,12 +41,15 @@ def run_one(check: Callable[[], None]) -> Tuple[str, str]:
     timed = hasattr(signal, "SIGALRM")      # not on Windows
     if timed:
         signal.signal(signal.SIGALRM, _too_long)
-        signal.alarm(SECONDS.get(check.__name__, 15))
+        # Again every 5 seconds: an error that comes while Python prints a warning gets lost.
+        signal.setitimer(signal.ITIMER_REAL, SECONDS.get(check.__name__, 15), 5)
     try:
         return _run(check)
+    except AssertionError as exc:           # the timer rang again while the first time was handled
+        return FAIL, str(exc)
     finally:
         if timed:
-            signal.alarm(0)
+            signal.setitimer(signal.ITIMER_REAL, 0)
 
 
 def _run(check: Callable[[], None]) -> Tuple[str, str]:

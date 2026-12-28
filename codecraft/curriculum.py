@@ -373,6 +373,14 @@ COURSE_INFO = {
         "level": "advanced",
         "order": 10,
     },
+    "concurrent-servers-from-scratch": {
+        "title": "Concurrent Servers From Scratch",
+        "blurb": "A server that speaks the language of Redis, built four times: for "
+                 "one client after the other, with threads, on an event loop, and "
+                 "with async and await made by hand. The real redis-cli talks to it.",
+        "level": "intermediate",
+        "order": 11,
+    },
     "infrastructure-from-scratch": {
         "title": "Infrastructure From Scratch",
         "blurb": "One link shortener that grows until it survives a dead database and "

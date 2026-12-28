@@ -1012,20 +1012,13 @@ PHASES = [
         {"id": "L2", "title": "Concurrent Servers",
          "course": "concurrent-servers-from-scratch", "kind": "ready",
          "prereq": ["J1", "J3"],
-         "why": "Four models for one server, from the second series: a blocking "
-                "server and the one slow client that stops everyone, "
-                "thread-per-connection over J1's scheduler with the interleaving "
-                "the check chooses, a reactor whose readiness is a set and whose "
-                "poll loop never busy-waits, the event loop with a monotonic "
-                "timer queue, callbacks as a handle table with cancellation, "
-                "futures and async/await as a desugaring, backpressure and "
-                "head-of-line blocking, the Redis case study as a command loop, "
-                "and one workload through all four models with identical answers "
-                "and a counted number of scheduler steps. Ten stages against a "
-                "provided `link.py` — the world whose own log every claim of "
-                "every model is held against, and which no model writes — over "
-                "J1's `fleet.py` copied byte for byte; J1 is the queueing half "
-                "and J3 is the durability half of the same problem."},
+         "why": "The second series, as one server that is built four times in "
+                "56 one-function stages: the language of Redis and its store "
+                "first, then one client after the other, a thread for each "
+                "client, an event loop, and async and await made by hand. The "
+                "order of the threads is chosen by the check, and slow or "
+                "silent clients get limits. The same code runs on real sockets, "
+                "and gives the same answers as the real Redis."},
         {"id": "L3", "title": "MQTT Broker", "course": "mqtt-broker-from-scratch",
          "kind": "ready", "prereq": ["L1", "J4"],
          "why": "The wire format itself, from the third series: the fixed header "

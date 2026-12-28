@@ -244,8 +244,8 @@ def _spec(entry):
     return ("spec",
             "no contract document yet \u2014 the row's own words in "
             "`codecraft/path.py` are the spec until one exists, and the document "
-            "is written before stage 1, never after. `concurrent-servers-from-scratch`'s "
-            "(`../%s`) is the model: %s." % (CONTRACTS["L2"], shape))
+            "is written before stage 1, never after. `mqtt-broker-from-scratch`'s "
+            "(`../%s`) is the model: %s." % (CONTRACTS["L3"], shape))
 
 
 def _resources(entry, letter, g):

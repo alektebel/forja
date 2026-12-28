@@ -1,0 +1,1013 @@
+[
+  {
+    "id": 1,
+    "file": "messages.py",
+    "title": "Is the line complete?",
+    "target": "take_line",
+    "optional": false,
+    "tags": [
+      "messages"
+    ],
+    "context": "You will build a server that understands the language of Redis, a famous store of keys and values. A client sends lines, but the network cuts them anywhere. So the first question is always: is all of it here?",
+    "task": "A line ends with b\"\\r\\n\". Return the first line without its end, and everything after it. If the end has not come yet, return None. If the line, complete or not, has more than LINE bytes, raise ValueError.",
+    "example": ">>> take_line(b\"PING\\r\\nmore\")\n(b'PING', b'more')\n>>> take_line(b\"PING\\r\") is None\nTrue",
+    "predict": "What could somebody do to your server if there were no LINE?",
+    "hints": [
+      "data.partition(b\"\\r\\n\") returns three parts. The middle one is empty if there is no end.",
+      "Without an end, the first part is all of the data. So one test of the length is enough."
+    ]
+  },
+  {
+    "id": 2,
+    "file": "messages.py",
+    "title": "Only digits",
+    "target": "read_number",
+    "optional": false,
+    "tags": [
+      "messages"
+    ],
+    "context": "Python's int() is friendly: it also takes spaces, +5 and 1_000. In a language between machines, being friendly causes trouble, because another program understands something else.",
+    "task": "Return the number in these bytes, as an int. Only 1 to DIGITS digits are fine, perhaps with one minus before them. For everything else raise ValueError.",
+    "example": ">>> read_number(b\"-12\")\n-12\n>>> read_number(b\"1_000\")\nTraceback (most recent call last):\nValueError: not a number",
+    "predict": "Python can count as far as you like. Why is there a limit of DIGITS?",
+    "hints": [
+      "text.removeprefix(b\"-\") takes away one minus, if there is one.",
+      "isdigit() is False for empty bytes too."
+    ]
+  },
+  {
+    "id": 3,
+    "file": "messages.py",
+    "title": "A word with its length",
+    "target": "take_word",
+    "optional": false,
+    "tags": [
+      "messages"
+    ],
+    "context": "How do you send a word that contains spaces, or the end of a line? Redis says first how long it is: $5, then exactly 5 bytes. So a word can hold everything, also a picture.",
+    "task": "data begins with `$`, the length, \\r\\n, then so many bytes, and \\r\\n again. Return the word and the rest, or None if it is not complete. Raise ValueError if the first byte is not `$`, if the length is below 0 or above WORD, or if \\r\\n is missing after the word.",
+    "example": ">>> take_word(b\"$5\\r\\na\\r\\nbc\\r\\n$1\")\n(b'a\\r\\nbc', b'$1')\n>>> take_word(b\"$5\\r\\na\\r\\nb\") is None\nTrue",
+    "predict": "Why must a wrong first byte raise an error at once, and not return None?",
+    "hints": [
+      "take_line gives you `$5` and the rest. read_number reads the 5.",
+      "You need size + 2 bytes. With fewer, it is not complete."
+    ]
+  },
+  {
+    "id": 4,
+    "file": "messages.py",
+    "title": "A whole command",
+    "target": "take_command",
+    "optional": false,
+    "tags": [
+      "messages"
+    ],
+    "context": "`GET a` is sent as *2 and two words. A person with telnet does not want to count, so Redis also takes a plain line with spaces.",
+    "task": "Return the list of words and the rest, or None if it is not complete. If the first line does not begin with `*`, its words are line.split(). Otherwise the number after `*` says how many words follow, at most WORDS. With more, raise ValueError. 0 or less means an empty list.",
+    "example": ">>> take_command(b\"*2\\r\\n$3\\r\\nGET\\r\\n$1\\r\\na\\r\\nPI\")\n([b'GET', b'a'], b'PI')\n>>> take_command(b\"GET a\\r\\nPI\")\n([b'GET', b'a'], b'PI')\n>>> take_command(b\"*2\\r\\n$3\\r\\nGET\\r\\n\") is None\nTrue",
+    "predict": "When the second word is missing, you forget the first one again. When would that be too slow?",
+    "hints": [
+      "Call take_word again and again. Each time, begin with the rest of the last time.",
+      "If one take_word returns None, the whole command is not complete."
+    ]
+  },
+  {
+    "id": 5,
+    "file": "messages.py",
+    "title": "A word as an answer",
+    "target": "write_word",
+    "optional": false,
+    "tags": [
+      "messages"
+    ],
+    "context": "Now the other direction. An answer can be a word, and it can be: there is nothing. An empty word is something else, so nothing needs its own sign.",
+    "task": "Return the bytes for a word: `$`, the length, \\r\\n, the word, \\r\\n. For None return b\"$-1\\r\\n\".",
+    "example": ">>> write_word(b\"hello\")\nb'$5\\r\\nhello\\r\\n'\n>>> write_word(None)\nb'$-1\\r\\n'",
+    "predict": "What would a client see if you sent an empty word for a key that does not exist?",
+    "hints": [
+      "b\"$%d\\r\\n\" % 5 puts a number into bytes.",
+      "`if word:` is wrong for an empty word."
+    ]
+  },
+  {
+    "id": 6,
+    "file": "messages.py",
+    "title": "Five kinds of answers",
+    "target": "write_reply",
+    "optional": false,
+    "tags": [
+      "messages"
+    ],
+    "context": "Redis marks each answer with its first byte: + for a short text, : for a number, - for an error, $ for a word, and $-1 for nothing. So the client knows what it gets before it reads it.",
+    "task": "Return the bytes for value. A str: `+` and the text. An int: `:` and the number. An Exception: `-ERR `, and its text. Each ends with \\r\\n. Bytes and None: use write_word.",
+    "example": ">>> write_reply(\"OK\"), write_reply(42), write_reply(b\"42\")\n(b'+OK\\r\\n', b':42\\r\\n', b'$2\\r\\n42\\r\\n')\n>>> write_reply(ValueError(\"not a number\"))\nb'-ERR not a number\\r\\n'",
+    "predict": "Why are 42 and b\"42\" different answers?",
+    "hints": [
+      "isinstance(value, str) tells you what it is.",
+      "str(error) is the text of an error. .encode() makes bytes."
+    ]
+  },
+  {
+    "id": 7,
+    "file": "store.py",
+    "title": "Remember",
+    "target": "Store.set",
+    "optional": false,
+    "tags": [
+      "store"
+    ],
+    "context": "The store is a dict, and a second dict says when a key has to die. Most keys live for ever, so they are only in the first one.",
+    "task": "Put the value into self.values. If the key had an end in self.ends, take it away: a new value lives for ever. Return \"OK\".",
+    "example": ">>> store = Store(lambda: 0)\n>>> store.ends[b\"a\"] = 5\n>>> store.set(b\"a\", b\"1\"), store.values, store.ends\n('OK', {b'a': b'1'}, {})",
+    "predict": "Somebody forgets to remove the old end. When would they notice?",
+    "hints": [
+      "self.ends.pop(key, None) removes it if it is there.",
+      "\"OK\" is a str, so write_reply will send +OK."
+    ]
+  },
+  {
+    "id": 8,
+    "file": "store.py",
+    "title": "Is it still alive?",
+    "target": "Store.fresh",
+    "optional": false,
+    "tags": [
+      "store"
+    ],
+    "context": "A key should disappear at 5 o'clock. Must somebody wake up at 5? No: it is enough that nobody sees it afterwards. So each function asks here first.",
+    "task": "Return True if the key has a value that is still alive, otherwise False. If its end is in self.ends, and self.clock() has reached it, remove the key from both dicts first.",
+    "example": ">>> now = [0]\n>>> store = Store(lambda: now[0])\n>>> store.values[b\"a\"], store.ends[b\"a\"] = b\"1\", 5\n>>> store.fresh(b\"a\")\nTrue\n>>> now[0] = 5\n>>> store.fresh(b\"a\"), store.values\n(False, {})",
+    "predict": "A million keys die at the same moment. How long does the server stop for it?",
+    "hints": [
+      "First remove it if it is dead. Then look if it is there.",
+      "It dies at 5, not after 5: use >=."
+    ]
+  },
+  {
+    "id": 9,
+    "file": "store.py",
+    "title": "What was it?",
+    "target": "Store.get",
+    "optional": false,
+    "tags": [
+      "store"
+    ],
+    "context": "The most frequent question to a store. A dead key must look exactly like one that never existed.",
+    "task": "Return the value of the key, or None if there is none that is alive.",
+    "example": ">>> store = Store(lambda: 7)\n>>> store.values.update({b\"a\": b\"1\", b\"b\": b\"2\"})\n>>> store.ends[b\"b\"] = 5\n>>> store.get(b\"a\"), store.get(b\"b\"), store.get(b\"c\")\n(b'1', None, None)",
+    "predict": "get changes the dict when a key is dead. When could that be dangerous?",
+    "hints": [
+      "self.fresh(key) answers the difficult part.",
+      "One line is enough."
+    ]
+  },
+  {
+    "id": 10,
+    "file": "store.py",
+    "title": "Forget",
+    "target": "Store.delete",
+    "optional": false,
+    "tags": [
+      "store"
+    ],
+    "context": "The client wants to know if there was something to delete. With several keys, a number says more than yes or no.",
+    "task": "Remove these keys from both dicts. Return how many of them were alive.",
+    "example": ">>> store = Store(lambda: 0)\n>>> store.values.update({b\"a\": b\"1\", b\"b\": b\"2\"})\n>>> store.delete(b\"a\", b\"x\", b\"b\", b\"b\")\n2",
+    "predict": "Two clients delete the same key at the same time, and each looks at the number. What can they build with that?",
+    "hints": [
+      "keys is a tuple. Go through it, and count.",
+      "Do not count a dead key: ask fresh."
+    ]
+  },
+  {
+    "id": 11,
+    "file": "store.py",
+    "title": "Counting",
+    "target": "Store.add",
+    "optional": false,
+    "tags": [
+      "store"
+    ],
+    "context": "Many clients count visitors: read the number, add 1, write it. If each client did this alone, two could read the same number. So the store does it in one step.",
+    "task": "Add amount to the value. Both are digits in bytes. A key that is not there counts as 0. Store the new number as bytes, keep the end of the key, and return it as an int. If one of them is not a number, raise ValueError and change nothing.",
+    "example": ">>> store = Store(lambda: 0)\n>>> store.values[b\"n\"] = b\"41\"\n>>> store.add(b\"n\"), store.add(b\"n\", b\"-2\"), store.values\n(42, 40, {b'n': b'40'})",
+    "predict": "Why not use self.set for the new number?",
+    "hints": [
+      "read_number raises the ValueError for you.",
+      "b\"%d\" % 42 is b\"42\"."
+    ]
+  },
+  {
+    "id": 12,
+    "file": "store.py",
+    "title": "You have 60 seconds",
+    "target": "Store.expire",
+    "optional": false,
+    "tags": [
+      "store"
+    ],
+    "context": "A login should end after an hour, a copy of a page after a minute. The client says it once, and then nobody has to think of it.",
+    "task": "Let the key die `seconds` from now. seconds is digits in bytes. Return 1, or 0 if there is no such key. Raise ValueError if seconds is not a number, also when there is no such key.",
+    "example": ">>> store = Store(lambda: 100)\n>>> store.values[b\"a\"] = b\"1\"\n>>> store.expire(b\"a\", b\"60\"), store.ends\n(1, {b'a': 160})\n>>> store.expire(b\"x\", b\"60\")\n0",
+    "predict": "What happens to a key with expire(key, b\"-1\")?",
+    "hints": [
+      "Call read_number first, before you look for the key.",
+      "self.ends holds a time on the clock, not a number of seconds."
+    ]
+  },
+  {
+    "id": 13,
+    "file": "store.py",
+    "title": "How much longer?",
+    "target": "Store.left",
+    "optional": false,
+    "tags": [
+      "store"
+    ],
+    "context": "Redis calls this TTL, time to live. The answer is one number, so two special cases need numbers that cannot be a time.",
+    "task": "Return how many seconds the key still lives, rounded with round(). -1 if it lives for ever, -2 if there is no such key.",
+    "example": ">>> store = Store(lambda: 100)\n>>> store.values.update({b\"a\": b\"1\", b\"b\": b\"2\"})\n>>> store.ends[b\"a\"] = 107.2\n>>> store.left(b\"a\"), store.left(b\"b\"), store.left(b\"x\")\n(7, -1, -2)",
+    "predict": "left returned 7. Can you be sure that the key is there in 6 seconds?",
+    "hints": [
+      "Three cases. Begin with the one that has no key.",
+      "round(7.2) is an int."
+    ]
+  },
+  {
+    "id": 14,
+    "file": "store.py",
+    "title": "The keys that nobody asks for",
+    "target": "Store.sweep",
+    "optional": false,
+    "tags": [
+      "store"
+    ],
+    "context": "A dead key that nobody asks for stays in memory for ever. A server that runs for months gets fuller and fuller. So sometimes somebody has to look at all of them.",
+    "task": "Remove all dead keys. Return how many there were.",
+    "example": ">>> store = Store(lambda: 7)\n>>> store.values.update({b\"a\": b\"1\", b\"b\": b\"2\", b\"c\": b\"3\"})\n>>> store.ends.update({b\"a\": 5, b\"b\": 9})\n>>> store.sweep(), store.values\n(1, {b'b': b'2', b'c': b'3'})",
+    "predict": "Redis looks only at a few keys at a time. Why not at all of them?",
+    "hints": [
+      "self.fresh(key) removes a dead key, and tells you.",
+      "A dict must not change while you walk through it. Walk through list(self.ends)."
+    ]
+  },
+  {
+    "id": 15,
+    "file": "store.py",
+    "title": "From words to an answer",
+    "target": "Store.run",
+    "optional": false,
+    "tags": [
+      "store"
+    ],
+    "context": "COMMANDS, below the class, says for each name how many words must follow, and what to do. A mistake of the client is no reason to stop the server: the client gets it as an answer.",
+    "task": "The first word is the name, in large or small letters. Do the work from COMMANDS with the other words, and return its result. Return, do not raise, a ValueError: \"unknown command\", \"wrong number of arguments\", or the one that the work raised.",
+    "example": ">>> store = Store(lambda: 0)\n>>> store.run([b\"set\", b\"a\", b\"1\"]), store.run([b\"GET\", b\"a\"])\n('OK', b'1')\n>>> store.run([b\"GET\"])\nValueError('wrong number of arguments')",
+    "predict": "Why catch only ValueError, and not every Exception?",
+    "hints": [
+      "words[0].upper() makes large letters.",
+      "COMMANDS[name] is (least, most, work). Call work(self, *words[1:])."
+    ]
+  },
+  {
+    "id": 16,
+    "file": "visit.py",
+    "title": "One answer",
+    "target": "Visit.reply",
+    "optional": false,
+    "tags": [
+      "visit"
+    ],
+    "context": "A Visit is one conversation. It knows no network: answers are only collected in `out`, and others send them. So each server in this course can use it.",
+    "task": "Add the answer to these words to self.out, as bytes from write_reply. self.store.run(words) finds the answer. Only QUIT, in large or small letters, is for us: answer \"OK\" and set self.over to True.",
+    "example": ">>> visit = Visit(Store(lambda: 0))\n>>> visit.reply([b\"PING\"]); visit.reply([b\"quit\"])\n>>> visit.out, visit.over\n(b'+PONG\\r\\n+OK\\r\\n', True)",
+    "predict": "Why does the store not know QUIT?",
+    "hints": [
+      "Add to self.out. There may be earlier answers in it.",
+      "The store finds the answer, and write_reply makes the bytes."
+    ]
+  },
+  {
+    "id": 17,
+    "file": "visit.py",
+    "title": "Whatever comes in",
+    "target": "Visit.hear",
+    "optional": false,
+    "tags": [
+      "visit"
+    ],
+    "context": "A piece from the network can hold half a command, or three. What is not complete has to wait for the next piece, and each visit needs its own place for it.",
+    "task": "Add data to self.came. While the visit is not over and take_command finds a command, keep the rest in self.came, and reply. Skip empty lists. If take_command raises ValueError, write it into self.out as an answer, and set self.over.",
+    "example": ">>> visit = Visit(Store(lambda: 0))\n>>> visit.hear(b\"PING\\r\\nPING\\r\\nPI\"); visit.out, visit.came\n(b'+PONG\\r\\n+PONG\\r\\n', b'PI')\n>>> visit.hear(b\"NG\\r\\n\"); visit.out\nb'+PONG\\r\\n+PONG\\r\\n+PONG\\r\\n'",
+    "predict": "After a mistake in the language the visit is over. Why not go on with the next command?",
+    "hints": [
+      "take_command returns None or (words, rest). None ends the loop.",
+      "Put the `while` inside of the `try`."
+    ]
+  },
+  {
+    "id": 18,
+    "file": "blocking.py",
+    "title": "send takes what it can",
+    "target": "send_all",
+    "optional": false,
+    "tags": [
+      "blocking"
+    ],
+    "context": "Now the network. sock.send(data) puts bytes into a buffer of the system. It may take only a part of them, and tells you how much. If you do not look, the rest is lost.",
+    "task": "Send all of data with sock.send, which returns how many bytes it took. Go on until nothing is left. Do not use sendall: that is what you write here.",
+    "example": ">>> class Small:\n...     def send(self, data):\n...         print(data[:3]); return min(3, len(data))\n>>> send_all(Small(), b\"12345678\")\nb'123'\nb'456'\nb'78'",
+    "predict": "If there is no room at all, this send waits. Who else waits then?",
+    "hints": [
+      "data[count:] is what is left.",
+      "An empty data is False in a `while`."
+    ]
+  },
+  {
+    "id": 19,
+    "file": "blocking.py",
+    "title": "Serve one client",
+    "target": "talk",
+    "optional": false,
+    "tags": [
+      "blocking"
+    ],
+    "context": "sock.recv(4096) waits until something comes, and returns up to 4096 bytes. b\"\" means: the client will not say anything more. If the connection broke, recv and send raise an OSError.",
+    "task": "Make a Visit. Until recv returns b\"\" or the visit is over: hear what comes, send visit.out, and empty it. An OSError ends the talk quietly. Always close the socket at the end.",
+    "example": ">>> world = World(); door = Listener(world)\n>>> ann = Client(world, door, \"ann\", [b\"PI\", 5, b\"NG\\r\\n\"])\n>>> talk(ann.socket, Store(lambda: 0)); world.wait(lambda: ann.closed)\nTrue\n>>> ann.got, ann.closed > 5\n(b'+PONG\\r\\n', True)",
+    "predict": "What does this function do during the 5 seconds?",
+    "hints": [
+      "finally: sock.close() happens in every case.",
+      "(data := sock.recv(4096)) gives the data a name, and you can test it in the same line."
+    ]
+  },
+  {
+    "id": 20,
+    "file": "blocking.py",
+    "title": "Your first server",
+    "target": "serve",
+    "optional": false,
+    "tags": [
+      "blocking"
+    ],
+    "context": "listener.accept() waits for the next client, and returns its socket and its address. After this stage you have a real server: `python3 real.py blocking`, and in another window redis-cli -p 7000, or telnet.",
+    "task": "For each client that accept() gives you: talk to it. When accept() raises OSError, the door is closed, and you return.",
+    "example": ">>> world = World(); door = Listener(world)\n>>> ann = Client(world, door, \"ann\", [b\"PING\\r\\n\", 30])\n>>> bob = Client(world, door, \"bob\", [b\"PING\\r\\n\"], start=1)\n>>> world.at(60, door.close); serve(door, Store(lambda: 0))\n>>> round(ann.log[0][0]), round(bob.log[0][0])\n(0, 30)",
+    "predict": "bob asked after 1 second and waited until 30. What did ann do wrong?",
+    "hints": [
+      "sock, address = listener.accept()",
+      "Only accept belongs into the `try`. talk looks after its own errors."
+    ]
+  },
+  {
+    "id": 21,
+    "file": "threads.py",
+    "title": "Who can go on?",
+    "target": "Threads.ready",
+    "optional": false,
+    "tags": [
+      "threads"
+    ],
+    "context": "One slow client must not stop the others. So each one gets a thread. Here a thread is a generator: it runs until `yield`, and says there what it waits for.",
+    "task": "self.threads is a list of entries [generator, wait]. Return the entries that can go on now, in the same order: those with wait None, and those whose wait() is true.",
+    "example": ">>> threads = Threads(World())\n>>> threads.threads = [[\"a\", None], [\"b\", lambda: False], [\"c\", lambda: True]]\n>>> [name for name, wait in threads.ready()]\n['a', 'c']",
+    "predict": "With 10000 clients, how much work is one call of ready?",
+    "hints": [
+      "Return the entries themselves. The next stage changes them.",
+      "wait is a function. Call it."
+    ]
+  },
+  {
+    "id": 22,
+    "file": "threads.py",
+    "title": "One step of one thread",
+    "target": "Threads.step",
+    "optional": false,
+    "tags": [
+      "threads"
+    ],
+    "context": "The system decides which thread goes on, and you never know which. Here `choose` decides. So a mistake that needs a special order can be repeated.",
+    "task": "If no entry is ready, return False. Otherwise choose(ready) gives you one. Let its generator go on with next(), and store what it yields as its new wait. If it raises StopIteration, remove the entry. Return True.",
+    "example": ">>> def count(name):\n...     for i in range(2): print(name, i); yield\n>>> threads = Threads(World())\n>>> threads.start(count(\"a\")); threads.start(count(\"b\"))\n>>> while threads.step(lambda ready: ready[-1]): pass\nb 0\nb 1\na 0\na 1",
+    "predict": "What happens to the others if a thread never yields?",
+    "hints": [
+      "thread[1] = next(thread[0])",
+      "Only StopIteration is the normal end. Other errors must be seen."
+    ]
+  },
+  {
+    "id": 23,
+    "file": "threads.py",
+    "title": "When nobody can go on",
+    "target": "Threads.run",
+    "optional": false,
+    "tags": [
+      "threads"
+    ],
+    "context": "If all threads wait, the computer can rest until something happens: bytes come, or time is over. In our world, world.step() goes to the next event, and returns False if there is none.",
+    "task": "Step until no threads are left, then return True. If a step returns False, call self.world.step(). If that returns False too, nothing will ever happen: return False.",
+    "example": ">>> world = World(); world.at(5, lambda: None)\n>>> def sleeper():\n...     yield lambda: world.now >= 5\n...     print(\"awake at\", world.now)\n>>> threads = Threads(world); threads.start(sleeper()); threads.run()\nawake at 5.0\nTrue",
+    "predict": "Two threads wait for each other. What does run return?",
+    "hints": [
+      "First try a step. Only if nobody is ready may time pass.",
+      "`choose` already has a value that takes the first one."
+    ]
+  },
+  {
+    "id": 24,
+    "file": "threads.py",
+    "title": "A thread for one client",
+    "target": "talk",
+    "optional": false,
+    "tags": [
+      "threads"
+    ],
+    "context": "Compare this with blocking.talk. It is the same code, but before each recv and each send it yields. So the others work while this one waits.",
+    "task": "Do what blocking.talk does, as a generator. Before each recv: yield sock.can_read. Before each send: yield sock.can_write. send takes only a part, so go on until visit.out is empty.",
+    "example": ">>> world = World(); door = Listener(world)\n>>> ann = Client(world, door, \"ann\", [b\"PING\\r\\n\"])\n>>> threads = Threads(world); threads.start(talk(ann.socket, Store(lambda: 0)))\n>>> threads.run(), ann.socket.closed\n(True, True)",
+    "predict": "Why can you not call send_all from blocking.py here?",
+    "hints": [
+      "Yield the function, without brackets: the scheduler calls it.",
+      "visit.out = visit.out[count:] keeps what is left."
+    ],
+    "out_of_scope": [
+      "With real threads the code has no yield. The system stops a thread wherever it wants."
+    ]
+  },
+  {
+    "id": 25,
+    "file": "threads.py",
+    "title": "A thread at the door",
+    "target": "serve",
+    "optional": false,
+    "tags": [
+      "threads"
+    ],
+    "context": "The door gets its own thread, and that starts a new one for each client. `python3 real.py threads` does the same with the real threads of your system.",
+    "task": "A generator: yield listener.can_accept, then accept. Start a thread for the client with threads.start(talk(sock, store)), and go on. When accept() raises OSError, return.",
+    "example": ">>> world = World(); door = Listener(world); world.at(60, door.close)\n>>> ann = Client(world, door, \"ann\", [b\"PING\\r\\n\", 30])\n>>> bob = Client(world, door, \"bob\", [b\"PING\\r\\n\"], start=1)\n>>> threads = Threads(world); threads.start(serve(threads, door, Store(lambda: 0)))\n>>> threads.run(), round(ann.log[0][0]), round(bob.log[0][0])\n(True, 0, 1)",
+    "predict": "A real thread needs memory, perhaps 100 kilobytes. What do 100000 silent clients cost?",
+    "hints": [
+      "talk(...) runs nothing yet. It only makes the generator.",
+      "Only accept belongs into the `try`."
+    ]
+  },
+  {
+    "id": 26,
+    "file": "threads.py",
+    "title": "One at a time",
+    "target": "Lock.take",
+    "optional": false,
+    "tags": [
+      "threads"
+    ],
+    "context": "Between reading a number and writing it, another thread can come. Then one of two visitors is not counted. A lock helps: only one thread can have it, and the others wait.",
+    "task": "A generator: while self.taken is true, yield a function that returns True when the lock is free. Then set self.taken to True.",
+    "example": ">>> lock = Lock()\n>>> list(lock.take()), lock.taken\n([], True)\n>>> wait = next(lock.take())\n>>> wait(); lock.give(); wait()\nFalse\nTrue",
+    "predict": "Two threads wait for this lock, and it becomes free. Can both of them get it?",
+    "hints": [
+      "ready() asks your function again before each step. With real threads, look again yourself: somebody else may have been faster.",
+      "The function that you yield needs no arguments. A lambda is enough."
+    ]
+  },
+  {
+    "id": 27,
+    "file": "threads.py",
+    "title": "Give it back",
+    "target": "add_safely",
+    "optional": false,
+    "tags": [
+      "threads"
+    ],
+    "context": "A thread that takes a lock and never gives it back stops everybody. This happens when an error comes in between. So the way back has to be safe.",
+    "task": "A generator: take the lock with `yield from`, then `yield from add_slowly(store, key)`. Give the lock back at the end, also after an error. But never give back a lock that you did not get.",
+    "example": ">>> store = Store(lambda: 0); lock = Lock(); threads = Threads(World())\n>>> for i in range(3): threads.start(add_safely(lock, store, b\"n\"))\n>>> threads.run(lambda ready: ready[-1]), store.values, lock.taken\n(True, {b'n': b'3'}, False)",
+    "predict": "A thread needs two locks, and another one needs the same two. How can both wait for ever?",
+    "hints": [
+      "try ... finally gives it back in every case.",
+      "Take the lock before the `try`."
+    ]
+  },
+  {
+    "id": 28,
+    "file": "loop.py",
+    "title": "A list of alarms",
+    "target": "Loop.later",
+    "optional": false,
+    "tags": [
+      "loop"
+    ],
+    "context": "Now without threads. One loop serves everybody: it waits until some socket is ready, or until a time has come. For the times it needs a list, and always the next one first.",
+    "task": "Make a Timer for `seconds` from now, with work. Count up self.count, and use it as the number of the timer. Put the timer into self.timers with heapq.heappush, and return it.",
+    "example": ">>> loop = Loop(None, lambda: 100)\n>>> late, soon = loop.later(5, print), loop.later(1, print)\n>>> loop.timers[0] is soon, soon.when, soon.number\n(True, 101, 2)",
+    "predict": "Why does a timer need a number too?",
+    "hints": [
+      "self.clock() is now.",
+      "heapq.heappush(self.timers, timer) keeps the smallest one at place 0."
+    ]
+  },
+  {
+    "id": 29,
+    "file": "loop.py",
+    "title": "Never mind",
+    "target": "Loop.cancel",
+    "optional": false,
+    "tags": [
+      "loop"
+    ],
+    "context": "Most alarms are set for something that should not happen, and are cancelled. To search one in the middle of a heap takes time. It is quicker to leave it there, without work.",
+    "task": "Set timer.work to None. The timer stays in the heap. If timer is None, do nothing.",
+    "example": ">>> loop = Loop(None, lambda: 100)\n>>> timer = loop.later(5, print)\n>>> loop.cancel(timer); timer.work is None, len(loop.timers)\n(True, 1)\n>>> loop.cancel(None)",
+    "predict": "A server sets and cancels 1000 alarms of 60 seconds each second. How many are in the heap?",
+    "hints": [
+      "timer can be None, for somebody who never had one.",
+      "Do not touch self.timers."
+    ]
+  },
+  {
+    "id": 30,
+    "file": "loop.py",
+    "title": "Ring",
+    "target": "Loop.ring",
+    "optional": false,
+    "tags": [
+      "loop"
+    ],
+    "context": "Alarms never ring early, but they can be late: while the loop does something else, it cannot look at the clock.",
+    "task": "First take all timers out of the heap whose time has come. Then call their work, the earliest first. Skip a timer without work. It may have been cancelled by an earlier one just now. Timers that they set now must wait for the next ring.",
+    "example": ">>> now = [0]\n>>> loop = Loop(None, lambda: now[0])\n>>> for s in (3, 1, 2, 9): timer = loop.later(s, lambda s=s: print(\"ring\", s))\n>>> loop.cancel(timer); now[0] = 3; loop.ring()\nring 1\nring 2\nring 3",
+    "predict": "What would happen with a function that sets a timer for 0 seconds again each time?",
+    "hints": [
+      "while self.timers and self.timers[0].when <= now: heapq.heappop(self.timers)",
+      "Test timer.work directly before you call it, not when you take it out."
+    ]
+  },
+  {
+    "id": 31,
+    "file": "loop.py",
+    "title": "Not now, but soon",
+    "target": "Loop.run_soon",
+    "optional": false,
+    "tags": [
+      "loop"
+    ],
+    "context": "Sometimes a function should be called, but not in the middle of another one. Then it waits in a row until the next turn.",
+    "task": "Call the functions in self.waiting, the first one first, and remove them. If they add new ones, those wait for the next turn.",
+    "example": ">>> loop = Loop(None, lambda: 0)\n>>> def again(): print(\"again\"); loop.soon(again)\n>>> loop.soon(again); loop.soon(lambda: print(\"b\"))\n>>> loop.run_soon()\nagain\nb\n>>> len(loop.waiting)\n1",
+    "predict": "What would happen to the clients if you went on until self.waiting is empty?",
+    "hints": [
+      "self.waiting.popleft() takes the first one.",
+      "Count before you begin: range(len(self.waiting))."
+    ]
+  },
+  {
+    "id": 32,
+    "file": "loop.py",
+    "title": "How long may we sleep?",
+    "target": "Loop.patience",
+    "optional": false,
+    "tags": [
+      "loop"
+    ],
+    "context": "A bad loop asks again and again: is there something? It needs a whole processor to do nothing. A good one sleeps exactly until the next thing can happen.",
+    "task": "Return 0 if something is in self.waiting. Otherwise the seconds until the next timer that has work, at least 0. If there is none, None: a socket will wake us. Timers without work at the top of the heap can be thrown away.",
+    "example": ">>> loop = Loop(None, lambda: 100)\n>>> loop.patience() is None\nTrue\n>>> first, second = loop.later(2, print), loop.later(5, print)\n>>> loop.patience(); loop.cancel(first); loop.patience()\n2\n5",
+    "predict": "What happens if you return 0 in place of None?",
+    "hints": [
+      "First clean the top: as long as timers[0] has no work, heapq.heappop it.",
+      "max(0, ...) is for a timer that is late already."
+    ]
+  },
+  {
+    "id": 33,
+    "file": "loop.py",
+    "title": "One turn",
+    "target": "Loop.turn",
+    "optional": false,
+    "tags": [
+      "loop"
+    ],
+    "context": "self.poll(readers, writers, seconds) sleeps until one of these sockets is ready, or the time is over. It returns two lists: who can be read, and who can be written. The real one is called select.",
+    "task": "Poll with the sockets in self.readers and self.writers, as lists, and with self.patience(). Call the function of each socket that is ready, first the readers. Skip a socket that is not in the table any more. Then ring, then run_soon.",
+    "example": ">>> loop = Loop(lambda r, w, s: (r, w), lambda: 0)\n>>> loop.readers[\"ann\"] = lambda: print(\"read ann\")\n>>> loop.writers[\"bob\"] = lambda: print(\"write bob\")\n>>> loop.turn()\nread ann\nwrite bob",
+    "predict": "How can a socket be ready and not in the table any more?",
+    "hints": [
+      "self.readers[sock]() calls the function of this socket.",
+      "Test `if sock in self.readers` directly before each call."
+    ]
+  },
+  {
+    "id": 34,
+    "file": "loop.py",
+    "title": "Turn, turn, turn",
+    "target": "Loop.run",
+    "optional": false,
+    "tags": [
+      "loop"
+    ],
+    "context": "This is the heart of nginx, Redis and Node.js. One loop, and everything else is a function that it calls.",
+    "task": "Turn as long as anything can still happen: there are readers, writers, or functions in self.waiting, or patience() is not None. Then return.",
+    "example": ">>> now = [0]\n>>> def poll(readers, writers, seconds): now[0] += seconds; return [], []\n>>> loop = Loop(poll, lambda: now[0])\n>>> timer = loop.later(5, lambda: loop.later(2, lambda: print(\"the end\")))\n>>> loop.run(); now[0]\nthe end\n7",
+    "predict": "One function needs 3 seconds for a calculation. Who notices it?",
+    "hints": [
+      "patience() returns None if no timer has work.",
+      "0 is not None: it means that a timer is due just now."
+    ]
+  },
+  {
+    "id": 35,
+    "file": "events.py",
+    "title": "Try, but do not wait",
+    "target": "attempt",
+    "optional": false,
+    "tags": [
+      "events"
+    ],
+    "context": "A function that the loop calls must never wait. setblocking(False) makes a socket impatient: in place of waiting, recv, send and accept raise BlockingIOError.",
+    "task": "Return work(*args). If it raises BlockingIOError, return None. Let all other errors through.",
+    "example": ">>> def busy(): raise BlockingIOError\n>>> attempt(busy) is None, attempt(max, 3, 5)\n(True, 5)",
+    "predict": "recv can return b\"\" or attempt can return None. What does each mean?",
+    "hints": [
+      "This is a `try` with two returns.",
+      "All other errors must go through: a broken connection is something else."
+    ]
+  },
+  {
+    "id": 36,
+    "file": "events.py",
+    "title": "Goodbye",
+    "target": "Guest.close",
+    "optional": false,
+    "tags": [
+      "events"
+    ],
+    "context": "A Guest is a client of this server. It stands in several lists: the tables of the loop, the guests, and one timer. A guest who goes must disappear from all of them.",
+    "task": "Remove self.sock from loop.readers and loop.writers, cancel self.timer, remove self from self.server.guests, and close the socket. It must do no harm if something is not there, or if close is called twice.",
+    "example": ">>> world = World(); loop = Loop(poll_in(world), lambda: world.now)\n>>> server = Server(loop, Listener(world), Store(loop.clock))\n>>> guest = Guest(server, Client(world, server.listener, \"ann\", []).socket)\n>>> loop.readers[guest.sock] = print; guest.close()\n>>> guest.sock in loop.readers, guest.sock.closed\n(False, True)",
+    "predict": "What could happen if the timer still rang after the guest has gone?",
+    "hints": [
+      "dict.pop(key, None) and set.discard(x) do not complain.",
+      "self.loop.cancel(None) is fine."
+    ]
+  },
+  {
+    "id": 37,
+    "file": "events.py",
+    "title": "Send what fits",
+    "target": "Guest.push",
+    "optional": false,
+    "tags": [
+      "events"
+    ],
+    "context": "blocking.send_all waits until everything is out. Here nobody may wait. So send what fits now, and keep the rest for later.",
+    "task": "If visit.out is not empty, attempt one sock.send, and take away what went out. If that was more than nothing, call if_written(self.touch). Return True. On another OSError the guest is gone: close, and return False.",
+    "example": ">>> world = World(); loop = Loop(poll_in(world), lambda: world.now)\n>>> server = Server(loop, Listener(world), Store(loop.clock))\n>>> guest = Guest(server, Client(world, server.listener, \"ann\", [99]).socket)\n>>> guest.visit.out = b\"x\" * 9000; guest.sock.setblocking(False)\n>>> guest.push(), len(guest.visit.out), guest.push(), len(guest.visit.out)\n(True, 5000, True, 5000)",
+    "predict": "The second push sent nothing. Is that a mistake?",
+    "hints": [
+      "attempt gives a number, or None if there is no room.",
+      "if_written(work) calls a function that a later stage asks for. Until then it does nothing."
+    ]
+  },
+  {
+    "id": 38,
+    "file": "events.py",
+    "title": "And the rest?",
+    "target": "Guest.write",
+    "optional": false,
+    "tags": [
+      "events"
+    ],
+    "context": "After a push, something may be left. Then the loop has to call us again when there is room. And a guest whose visit is over can go only when the whole answer is out.",
+    "task": "Push. If the guest is gone, return. If something is left, put self.write into loop.writers. If not, remove it from there, and if the visit is over, close and return. At the end call if_written(self.balance).",
+    "example": ">>> world = World(); loop = Loop(poll_in(world), lambda: world.now)\n>>> server = Server(loop, Listener(world), Store(loop.clock))\n>>> guest = Guest(server, Client(world, server.listener, \"ann\", [99]).socket)\n>>> guest.visit.out = b\"x\" * 9000; guest.sock.setblocking(False)\n>>> guest.write(); guest.sock in loop.writers\nTrue",
+    "predict": "A socket almost always has room. Why not leave it in loop.writers all the time?",
+    "hints": [
+      "loop.writers[self.sock] = self.write, without brackets.",
+      "The visit can be over while something is left. Then do not close yet."
+    ]
+  },
+  {
+    "id": 39,
+    "file": "events.py",
+    "title": "Hear, and answer",
+    "target": "Guest.read",
+    "optional": false,
+    "tags": [
+      "events"
+    ],
+    "context": "The loop calls this when something has come. It is the old talk, cut into pieces: what was a `while` there is the loop now.",
+    "task": "Attempt recv(4096). On OSError: close, return. On None: return. If data came: visit.hear(data), then if_written(self.touch). If b\"\" came, set visit.over. If the visit is over now, remove the socket from loop.readers. Then call self.write().",
+    "example": ">>> world = World(); loop = Loop(poll_in(world), lambda: world.now)\n>>> server = Server(loop, Listener(world), Store(loop.clock))\n>>> ann = Client(world, Listener(world), \"ann\", [b\"PING\\r\\n\", 9])\n>>> guest = Guest(server, ann.socket); loop.readers[ann.socket] = guest.read\n>>> loop.turn(); world.wait(lambda: ann.got); ann.got\nTrue\nb'+PONG\\r\\n'",
+    "predict": "After b\"\" the socket can always be read. What would the loop do if it stayed in loop.readers?",
+    "hints": [
+      "Do not close here when the visit is over. write does it when everything is out.",
+      "`if data is None` comes before `if data`."
+    ]
+  },
+  {
+    "id": 40,
+    "file": "events.py",
+    "title": "Open the door",
+    "target": "Server.welcome",
+    "optional": false,
+    "tags": [
+      "events"
+    ],
+    "context": "The door is a socket too: it can be read when somebody knocks. Perhaps it is more than one. Now `python3 real.py events` is a real server.",
+    "task": "As long as attempt(self.listener.accept) finds somebody: call sock.setblocking(False), make a Guest(self, sock), add it to self.guests, put guest.read into loop.readers, and call if_written(guest.touch).",
+    "example": ">>> world = World(); loop = Loop(poll_in(world), lambda: world.now)\n>>> server = Server(loop, Listener(world), Store(loop.clock))\n>>> for name in (\"ann\", \"bob\"): client = Client(world, server.listener, name, [99])\n>>> world.step(), world.step(); server.welcome(); len(server.guests)\n(True, True)\n2",
+    "predict": "What happens if you forget setblocking(False), and everything seems to work?",
+    "hints": [
+      "accept returns (sock, address). attempt returns None if nobody is there.",
+      "loop.readers[sock] = guest.read, without brackets."
+    ]
+  },
+  {
+    "id": 41,
+    "file": "events.py",
+    "title": "First read, then ask",
+    "target": "Guest.balance",
+    "optional": false,
+    "tags": [
+      "events"
+    ],
+    "context": "A client asks a thousand questions and never reads the answers. They all wait in your memory. So stop listening to it: then its own questions get stuck, and it has to slow down.",
+    "task": "If more than FULL bytes are in visit.out, remove the socket from loop.readers. If at most half of FULL are left, and the visit is not over, put self.read into loop.readers. In between, change nothing.",
+    "example": ">>> world = World(); loop = Loop(poll_in(world), lambda: world.now)\n>>> server = Server(loop, Listener(world), Store(loop.clock))\n>>> guest = Guest(server, Client(world, server.listener, \"ann\", [99]).socket)\n>>> guest.balance(); guest.sock in loop.readers\nTrue\n>>> guest.visit.out = b\"x\" * (FULL + 1); guest.balance(); guest.sock in loop.readers\nFalse",
+    "predict": "Why not listen again as soon as there is one byte less than FULL?",
+    "hints": [
+      "Remove with pop(self.sock, None): perhaps it is not there.",
+      "If the visit is over, nobody listens any more, also when out is empty."
+    ]
+  },
+  {
+    "id": 42,
+    "file": "events.py",
+    "title": "Are you still there?",
+    "target": "Guest.touch",
+    "optional": false,
+    "tags": [
+      "events"
+    ],
+    "context": "Some clients never say goodbye: a laptop is closed, a phone is in a tunnel. Without a limit they stay for ever, and one day the server is full of them.",
+    "task": "The guest has done something just now. Cancel self.timer, and set a new one: after IDLE seconds, call self.close.",
+    "example": ">>> world = World(); loop = Loop(poll_in(world), lambda: world.now)\n>>> server = Server(loop, Listener(world), Store(loop.clock))\n>>> guest = Guest(server, Client(world, server.listener, \"ann\", [99]).socket)\n>>> guest.touch(); world.now = 20.0; guest.touch(); guest.timer.when\n80.0",
+    "predict": "A client reads a long answer for 5 minutes and says nothing. Why does it stay?",
+    "hints": [
+      "self.loop.later(IDLE, self.close) returns the Timer.",
+      "Cancel the old one first. None is fine for cancel."
+    ]
+  },
+  {
+    "id": 43,
+    "file": "events.py",
+    "title": "Every second",
+    "target": "Server.clean",
+    "optional": false,
+    "tags": [
+      "events"
+    ],
+    "context": "Dead keys that nobody asks for must go, too. There is no second thread for it. But the loop can call a function again and again, if that sets its own next alarm.",
+    "task": "Call self.store.sweep(). Then let the loop call self.clean again after CLEAN seconds, and keep that Timer in self.cleaning.",
+    "example": ">>> world = World(); loop = Loop(poll_in(world), lambda: world.now)\n>>> server = Server(loop, Listener(world), Store(loop.clock))\n>>> server.store.values[b\"a\"], server.store.ends[b\"a\"] = b\"1\", 0.5\n>>> loop.turn(); round(world.now), server.store.values\n(1, {})",
+    "predict": "sweep needs half a second for a million keys. What do the clients see?",
+    "hints": [
+      "A function can give itself to loop.later.",
+      "Server calls clean once at the start. After that it goes by itself."
+    ]
+  },
+  {
+    "id": 44,
+    "file": "events.py",
+    "title": "The last guests",
+    "target": "Server.stop",
+    "optional": false,
+    "tags": [
+      "events"
+    ],
+    "context": "A new version of the server is ready. Ctrl-C in `real.py events` calls this. If you simply stop the old one, answers are cut in the middle. Better: nobody comes in, and everybody inside still gets the whole answer.",
+    "task": "Remove the listener from loop.readers, and close it. Cancel self.cleaning. For each guest: set visit.over, and call guest.write(). Then the loop ends by itself.",
+    "example": ">>> world = World(); loop = Loop(poll_in(world), lambda: world.now)\n>>> server = Server(loop, Listener(world), Store(loop.clock))\n>>> ann = Client(world, server.listener, \"ann\", [99])\n>>> loop.turn(); server.stop(); loop.run()\n>>> len(server.guests), ann.socket.closed, world.now < 1\n(0, True, True)",
+    "predict": "One guest reads very slowly. How long does the server need to stop?",
+    "hints": [
+      "write closes a guest who has everything. So self.guests changes while you walk: use list(self.guests).",
+      "Without cleaning cancelled, the loop would never end."
+    ]
+  },
+  {
+    "id": 45,
+    "file": "future.py",
+    "title": "A value that will come",
+    "target": "Future.settle",
+    "optional": false,
+    "tags": [
+      "future"
+    ],
+    "context": "With functions that call functions, a simple story is cut into pieces. async and await put it together again. The base is a Future: a box for a value that comes later.",
+    "task": "If self.done is true, do nothing. Otherwise set done, value and error. Give each function in self.friends to loop.soon, and empty the list.",
+    "example": ">>> loop = Loop(None, lambda: 0); box = Future(loop)\n>>> box.friends.append(lambda: print(\"it is here\"))\n>>> box.settle(5); box.settle(6); box.done, box.value\n(True, 5)\n>>> loop.run_soon()\nit is here",
+    "predict": "An answer comes at the same moment as the timeout, and both call settle. Who wins?",
+    "hints": [
+      "loop.soon(work) only puts it in the row.",
+      "None can be a value. So only `done` says if it is settled."
+    ]
+  },
+  {
+    "id": 46,
+    "file": "future.py",
+    "title": "Tell me when it is here",
+    "target": "Future.then",
+    "optional": false,
+    "tags": [
+      "future"
+    ],
+    "context": "Somebody wants to know when the value comes. Perhaps it is here already. Then nobody will call settle again, and they would wait for ever.",
+    "task": "If this is settled, give work to loop.soon. Otherwise add it to self.friends.",
+    "example": ">>> loop = Loop(None, lambda: 0); box = Future(loop)\n>>> box.then(lambda: print(\"first\")); box.settle(5)\n>>> box.then(lambda: print(\"second\")); loop.run_soon()\nfirst\nsecond",
+    "predict": "Why not call work() at once if the value is here?",
+    "hints": [
+      "self.done tells you which case it is.",
+      "Two lines each."
+    ]
+  },
+  {
+    "id": 47,
+    "file": "future.py",
+    "title": "What await does",
+    "target": "Future.__await__",
+    "optional": false,
+    "tags": [
+      "future"
+    ],
+    "context": "`await box` calls box.__await__(), which has to be a generator. What it yields comes out of coro.send(None): so the code stops here. When it goes on, it goes on here.",
+    "task": "A generator. If the value is not here, `yield self` once. After that, raise self.error if there is one, otherwise return self.value.",
+    "example": ">>> box = Future(Loop(None, lambda: 0))\n>>> async def double(): return 2 * await box\n>>> coro = double(); coro.send(None) is box\nTrue\n>>> box.settle(21)\n>>> try: coro.send(None)\n... except StopIteration as end: print(end.value)\n42",
+    "predict": "Who has to call coro.send(None) again, and when?",
+    "hints": [
+      "The value of `return` in a generator is the value of `await`.",
+      "If it is settled already, do not yield at all."
+    ]
+  },
+  {
+    "id": 48,
+    "file": "future.py",
+    "title": "Run the code",
+    "target": "Task.step",
+    "optional": false,
+    "tags": [
+      "future"
+    ],
+    "context": "A Task runs an async function. coro.send(None) lets it go on until its next await, and returns the Future it waits for. At the end it raises StopIteration.",
+    "task": "Send None, or throw(error) if there is one. What comes back is self.wants: with then(), call self.step() when it is settled, but only if self.wants is still the same Future. On StopIteration, settle with end.value. On another Exception, settle with this error.",
+    "example": ">>> loop = Loop(None, lambda: 0); box = Future(loop)\n>>> async def double(): return 2 * await box\n>>> task = Task(loop, double()); loop.run_soon(); task.done, task.wants is box\n(False, True)\n>>> box.settle(21); loop.run_soon(); task.value\n42",
+    "predict": "A Task is a Future too. What can you do because of that?",
+    "hints": [
+      "except StopIteration as end: end.value is what the code returned.",
+      "Keep the Future in a variable of its own. When it is settled, self.wants may be another one: compare them with `is`."
+    ]
+  },
+  {
+    "id": 49,
+    "file": "future.py",
+    "title": "Stop, please",
+    "target": "Task.cancel",
+    "optional": false,
+    "tags": [
+      "future"
+    ],
+    "context": "To stop code from outside is dangerous: it may hold a file, or a lock. So we raise an error where it waits. Then its `finally` can clean up.",
+    "task": "If the task is not done, forget what it wants: self.wants = None. Soon, and only if it is not done by then, call self.step(Cancelled()).",
+    "example": ">>> loop = Loop(None, lambda: 0)\n>>> async def wait():\n...     try: await Future(loop)\n...     finally: print(\"clean up\")\n>>> task = Task(loop, wait()); loop.run_soon(); task.cancel(); loop.run_soon()\nclean up\n>>> task.error\nCancelled()",
+    "predict": "Real threads cannot be stopped like this. Why not?",
+    "hints": [
+      "self.loop.soon(lambda: ...) with a test of self.done inside.",
+      "With wants = None, the old Future cannot wake the code a second time."
+    ]
+  },
+  {
+    "id": 50,
+    "file": "future.py",
+    "title": "Sleep without stopping others",
+    "target": "sleep",
+    "optional": false,
+    "tags": [
+      "future"
+    ],
+    "context": "time.sleep(5) stops the whole loop, with all clients. This one stops only the code that calls it.",
+    "task": "Make a Future, and let loop.later settle it after `seconds`. Await it. If an error comes while you wait, cancel the timer.",
+    "example": ">>> world = World(); loop = Loop(poll_in(world), lambda: world.now)\n>>> async def work(name, s): await sleep(loop, s); print(name, world.now)\n>>> a, b = Task(loop, work(\"a\", 3)), Task(loop, work(\"b\", 1)); loop.run()\nb 1.0\na 3.0",
+    "predict": "A thousand tasks sleep at the same time. How many threads is that?",
+    "hints": [
+      "future.settle is a function without arguments that you need. Give it to later.",
+      "try: await future, finally: loop.cancel(timer)."
+    ]
+  },
+  {
+    "id": 51,
+    "file": "future.py",
+    "title": "Wait for a socket",
+    "target": "ready",
+    "optional": false,
+    "tags": [
+      "future"
+    ],
+    "context": "The same idea for a socket: the loop calls a function when it is ready. This time that function settles a Future.",
+    "task": "Put a function into table[sock] that settles a Future. Await the Future. Afterwards, and also after an error, remove sock from the table.",
+    "example": ">>> world = World(); loop = Loop(poll_in(world), lambda: world.now)\n>>> ann = Client(world, Listener(world), \"ann\", [5, b\"hi\"])\n>>> async def work():\n...     await ready(loop, loop.readers, ann.socket); print(ann.socket.recv(9))\n>>> task = Task(loop, work()); loop.run()\nb'hi'",
+    "predict": "What happens if two tasks wait to read from the same socket?",
+    "hints": [
+      "It looks almost like sleep.",
+      "table.pop(sock, None)"
+    ]
+  },
+  {
+    "id": 52,
+    "file": "future.py",
+    "title": "Not longer than that",
+    "target": "within",
+    "optional": false,
+    "tags": [
+      "future"
+    ],
+    "context": "Everything that waits for others needs a limit. With threads that is hard. Here it is a timer that cancels a task.",
+    "task": "Run coro as a Task. After `seconds`, a timer cancels it. Return what the task returns. If the time was over, and the Cancelled that comes is task.error, raise TimeoutError. Let every other Cancelled through: then somebody cancelled us. At the end, always cancel the timer and the task.",
+    "example": ">>> world = World(); loop = Loop(poll_in(world), lambda: world.now)\n>>> async def work():\n...     try: await within(loop, 2, sleep(loop, 5))\n...     except TimeoutError: print(\"too late\", world.now)\n>>> task = Task(loop, work()); loop.run()\ntoo late 2.0",
+    "predict": "Somebody cancels the code that called within. Why must the inner task be cancelled too?",
+    "hints": [
+      "Let the timer also write down that it rang, for example in a list.",
+      "To cancel a task that is done does nothing. So it can stay in `finally`."
+    ]
+  },
+  {
+    "id": 53,
+    "file": "waiting.py",
+    "title": "recv with patience",
+    "target": "receive",
+    "optional": false,
+    "tags": [
+      "waiting"
+    ],
+    "context": "Now you write the server for the last time. attempt and ready together make a recv that waits, while all others go on. Only an await that really waits gives the others their turn.",
+    "task": "First wait until the socket can be read: `ready` with loop.readers, inside of `within`, at most IDLE seconds. Then attempt sock.recv(4096), and return the data. If it gives None, begin again. Wait first in every case, also if data is there already.",
+    "example": ">>> world = World(); loop = Loop(poll_in(world), lambda: world.now)\n>>> ann = Client(world, Listener(world), \"ann\", [5, b\"hi\"]); ann.socket.setblocking(False)\n>>> task = Task(loop, receive(loop, ann.socket)); loop.run(); task.value\nb'hi'",
+    "predict": "If you tried first, and waited only for None: what could a client do that sends without a pause?",
+    "hints": [
+      "ready(...) is a coroutine. Give it to within, and await that.",
+      "b\"\" is an answer too. Only None means: not now."
+    ]
+  },
+  {
+    "id": 54,
+    "file": "waiting.py",
+    "title": "send with patience",
+    "target": "send_all",
+    "optional": false,
+    "tags": [
+      "waiting"
+    ],
+    "context": "The same for sending. Compare it with send_all in blocking.py. This one also has a limit for somebody who never reads.",
+    "task": "Send all of data. Attempt sock.send. If it gives None, wait with ready and loop.writers, at most IDLE seconds, and try again. The limit begins again each time that something went out.",
+    "example": ">>> world = World(); loop = Loop(poll_in(world), lambda: world.now)\n>>> ann = Client(world, Listener(world), \"ann\", [99], speed=1000); ann.socket.setblocking(False)\n>>> task = Task(loop, send_all(loop, ann.socket, b\"x\" * 9000)); loop.run()\n>>> task.done, len(ann.got) + len(ann.socket.outside), 4 < world.now < 6\n(True, 9000, True)",
+    "predict": "In events.py, `balance` stops a guest who does not read. Why does this server not need it?",
+    "hints": [
+      "while data: count = attempt(sock.send, data)",
+      "Only None means that there is no room."
+    ]
+  },
+  {
+    "id": 55,
+    "file": "waiting.py",
+    "title": "It looks like the first one",
+    "target": "talk",
+    "optional": false,
+    "tags": [
+      "waiting"
+    ],
+    "context": "Put it next to blocking.talk. Only `await` is new. But there one client stopped all the others, and here hundreds can wait at the same time.",
+    "task": "Do what blocking.talk does, with await receive(loop, sock) and await send_all(loop, sock, visit.out). An OSError ends the talk quietly. A TimeoutError is one too. Always close the socket.",
+    "example": ">>> world = World(); loop = Loop(poll_in(world), lambda: world.now)\n>>> ann = Client(world, Listener(world), \"ann\", [b\"PING\\r\\n\", 1000]); ann.socket.setblocking(False)\n>>> task = Task(loop, talk(loop, ann.socket, Store(loop.clock))); loop.run()\n>>> ann.got, round(world.now)\n(b'+PONG\\r\\n', 60)",
+    "predict": "Between which two lines can another client change the store? With threads, where?",
+    "hints": [
+      "(data := await receive(loop, sock)) works inside of a `while`.",
+      "Close in `finally`: somebody may cancel this task."
+    ]
+  },
+  {
+    "id": 56,
+    "file": "waiting.py",
+    "title": "The last server",
+    "target": "serve",
+    "optional": false,
+    "tags": [
+      "waiting"
+    ],
+    "context": "Four servers, one language. Run `python3 run.py` to compare them, and `python3 real.py waiting` for the real network.",
+    "task": "Call listener.setblocking(False). Then again and again: attempt accept. On OSError, return. On None, wait with ready until somebody knocks, without a limit. Otherwise call sock.setblocking(False), and start a Task with talk for this client.",
+    "example": ">>> world = World(); loop = Loop(poll_in(world), lambda: world.now)\n>>> door = Listener(world); world.at(60, door.close)\n>>> ann = Client(world, door, \"ann\", [b\"PING\\r\\n\", 30])\n>>> bob = Client(world, door, \"bob\", [b\"PING\\r\\n\"], start=1)\n>>> task = Task(loop, serve(loop, door, Store(loop.clock))); loop.run()\n>>> round(ann.log[0][0]), round(bob.log[0][0])\n(0, 1)",
+    "predict": "You write `await talk(...)` in place of `Task(loop, talk(...))`. Which old server do you get?",
+    "hints": [
+      "Do not await the Task. Then the next client could not come in.",
+      "accept returns (sock, address)."
+    ]
+  }
+]

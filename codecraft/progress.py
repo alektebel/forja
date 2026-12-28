@@ -38,6 +38,7 @@ BASELINE = {
     "blockchain-from-scratch": 52,
     "autograd-from-scratch": 32,
     "tcp-ip-from-scratch": 54,
+    "concurrent-servers-from-scratch": 56,
 }
 
 # Suffix -> (primary marker that cannot lie, fallback comment marker). The

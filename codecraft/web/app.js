@@ -446,7 +446,7 @@ const HOME_MORE = [
   ["tcp-ip", "tcp-ip-from-scratch", "TCP/IP", "Networking", "From bytes on a cable to a page for the real curl", "tcp"],
   ["websocket", "websocket-from-scratch", "WebSocket", "Networking", "Framing, masking, the upgrade", "websocket"],
   ["mqtt-broker", "mqtt-broker-from-scratch", "MQTT broker", "Networking", "Topics, QoS and retained messages", "mqtt"],
-  ["concurrent-servers", "concurrent-servers-from-scratch", "Concurrent servers", "Networking", "Threads, event loops, backpressure", "servers"],
+  ["concurrent-servers", "concurrent-servers-from-scratch", "Concurrent servers", "Networking", "One Redis server, built four times: threads, events, async", "servers"],
   ["blockchain", "blockchain-from-scratch", "Blockchain", "Networking", "Coins, proof of work, nodes that agree, and a thief", "chain"],
   ["credit-origination", "credit-origination-from-scratch", "Credit origination", "Finance", "Policy rules and decisioning", "credit"],
   ["irb-capital", "irb-capital-from-scratch", "IRB capital", "Finance", "PD, LGD, EAD and RWA", "capital"],
