@@ -15,7 +15,7 @@
 
   /* Raise a course's number when its stages are renumbered or its files replaced.
      Old passes would mark the wrong stages, and old drafts would shadow new files. */
-  const COURSE_LAYOUT = { "llm-from-scratch": 2 };
+  const COURSE_LAYOUT = { "llm-from-scratch": 2, "infrastructure-from-scratch": 2 };
 
   function keys(storage) {
     return Array.from({ length: storage.length }, (_, i) => storage.key(i));

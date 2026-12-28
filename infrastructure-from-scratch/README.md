@@ -1,100 +1,81 @@
-# Infrastructure From Scratch — Graded Course
+# Infrastructure From Scratch
 
-Eighteen graded stages, one per building block of distributed systems. Each
-stage is one topic module:
+One program that grows: a link shortener. At stage 4 it answers its first visit. Then the
+database dies for 70 seconds while one client asks for 300 codes a second. At the end it
+serves almost everybody anyway:
 
-- `templates/<module>.py` — stub (methods raise `NotImplementedError`) with a
-  working `_test()` that exercises the intended behaviour
-- `solutions/<module>.py` — the shipped answer; its `_test()` passes
-- `check_NN.py` — the grader, delegating to `course.check_NN`: the module's
-  surface, a behaviour probe, and the module's own `_test()`
-- `mutate_NN.py` — anchored mutation battery: exact once-occurring solution
-  lines replaced with wrong-behaviour variants, each verified caught by the
-  shipped grader
+```
+$ python3 run.py
+  bad minutes    without protection, 6.2% got their link (0.0% while the database was down)
+  cache          1000 visits cost 20 database reads
+  pool           500 reads through 8 connections
+  ring           a 4th server moves 24% of the codes (with a plain remainder: 75%)
+  bad minutes    your service, 99.3% got their link (98.8% while the database was down)
+```
 
-## Stages
+Each stage asks for **one function**. `python3 run.py` runs as much as you have written.
 
-| # | Module | What you build |
+## How to work
+
+```bash
+python3 check.py          # grade up to the first stage that is not done
+python3 check.py 12       # grade one stage
+python3 run.py            # see what your service can do now
+```
+
+The pages say `forja test …`. That command is `./forja`, in the root of the repository,
+and `python3 check.py N` here does the same. You need Python 3 and nothing else. The page
+for each stage is in `stages/`.
+
+## The path
+
+| Stages | File | When you finish |
 |---|---|---|
-| 1 | `url_shortener.py` | base62 codes, TTL store, hit counting |
-| 2 | `consistent_hash.py` | hash ring with virtual nodes, rendezvous hashing |
-| 3 | `cache.py` | LRU, TTL, cache-aside, stampede protection |
-| 4 | `cdn_caching.py` | edge cache, origin shield, key normalisation |
-| 5 | `rate_limiter.py` | fixed window, token bucket, sliding log/counter |
-| 6 | `throttling.py` | leaky bucket, delay throttler, paced worker |
-| 7 | `request_batching.py` | size/time batchers, DataLoader, pipelining |
-| 8 | `connection_pooling.py` | pool, exhaustion, idle eviction |
-| 9 | `session_stickiness.py` | sticky router, load balancer, session store |
-| 10 | `circuit_breaker.py` | breaker states, bulkhead, bounded queue, retry/timeout |
-| 11 | `message_queue.py` | enqueue/ack, dedup, retry with backoff, DLQ |
-| 12 | `leaderboard.py` | sorted set, ranks, deltas, windowed boards |
-| 13 | `hot_partition_mitigation.py` | scattered writes, hot-key detection, time buckets |
-| 14 | `data_locality.py` | shard routing, co-located groups, denormalised views |
-| 15 | `eventual_consistency.py` | G-Counter, LWW, vector clocks, read-repair |
-| 16 | `idempotency_keys.py` | idempotent store/handler, payment processor |
-| 17 | `edge_computing.py` | latency routing, middleware pipeline, A/B, edge runtime |
-| 18 | `capacity_planner.py` | QPS/storage/bandwidth math, cache impact, server sizing |
+| 1-4 | `links.py` | **It answers a visit** |
+| 5-11 | `cache.py` | It hardly asks the database |
+| 12-14 | `pool.py` | It asks through a few connections |
+| 15-21 | `limits.py` | One client cannot take everything |
+| 22-27 | `balance.py` | It can run on many servers |
+| 28-35 | `faults.py` | It behaves when others fail |
+| 36-40 | `clicks.py` | It counts clicks, and does nothing twice |
+| 41-46 | `copies.py` | The data survives a dead machine |
+| 47-50 | `service.py` | **It survives two bad minutes** |
+| 51 | `threads.py` | Optional: the same with real threads |
 
-## Status
+Given, not exercises: `world.py` (the clock, the database, the machines), `traffic.py`
+(the bad minutes) and `run.py` (the program).
 
-The course is graded: `python3 codecraft/cli.py run infrastructure-from-scratch`
-drives `course.py`. The stubs in `templates/` report TODO for all 18 stages;
-the solutions in `solutions/` pass all 18 checks and every mutation battery
-catches 100% of its mutants (run `python3 mutate_all.py` for the measured
-counts).
+## What each part is worth
 
-Difficulty ramps with the list: stages 1–5 are the read/write-path basics,
-6–12 the traffic-management layer, 13–18 partitioning, consistency and
-capacity. `docs/` holds the tier reading notes (simple → extremely-complex);
-they are topic essays, not one-per-stage, and the module docstrings carry the
-working spec.
+The same two minutes, with one part taken out:
 
-## How grading works
+| Without | All visitors | While the database is down |
+|---|---|---|
+| nothing | 99.3% | 98.8% |
+| the cache | 40.7% | 0% |
+| the pool | 54.5% | 56.1% |
+| old answers (34) | 61.8% | 37.2% |
+| the limiter | 78.6% | 70.1% |
+| the breaker | 99.3% | 98.8%, but the slowest 1% wait 0.5 s and not 0.05 s |
+| single flight, retries, early refusal | 99.3% | 98.8% |
 
-`course._tested(filename, surface, probe)`:
+The last row is not a mistake. In **this** scenario those three do not change how many
+visitors are served: they help with other troubles. Early refusal, for example, shows when
+300 people ask for 300 different links in 1.2 seconds. With it 225 get an answer. Without
+it 160 do, and the breaker opens although the database is healthy.
 
-1. loads `templates/<filename>` under a collision-safe module name,
-2. asserts every public name the stage title promises (`surface`),
-3. runs a small deterministic behaviour `probe`,
-4. runs the module's own `_test()`.
+## Decisions
 
-A stub hits `NotImplementedError` at step 3 or 4 → the harness classifies
-TODO. A renamed-away class fails step 2 → FAIL. The solution passes all four
-→ PASS. Exit codes for `check_NN.py`: `0` pass, `2` stub, `1` failure.
+- **Time is simulated.** Two minutes take about a second, a test never depends on how
+  fast your computer is, and everything works in the browser.
+- **Tasks, not threads.** A task can only stop at an `await`. That hides a whole family of
+  bugs, where two threads change one number at once. Stage 51 shows it, on your own computer.
+- **One question per stage.** Queues with leases, dead letters and ordering are not here:
+  `aws-from-scratch` builds them.
 
-## How mutate batteries work
+## Where it stops
 
-Each `mutate_NN.py` holds `(anchor, replacement, label)` triples where the
-anchor is an exact, once-occurring line of `solutions/<module>.py`. The
-battery first proves the baseline (unmutated solution) passes the shipped
-grader, then replants each mutant into a temp `templates/` copy and re-runs
-`course.check_N` with a per-mutant time budget. A survivor, an anchor that
-lost its uniqueness, or a hang is reported MISSED/SKIP and the file exits
-non-zero — never a silent 100%.
-
-```bash
-python3 mutate_all.py        # all 18 batteries
-python3 mutate_all.py 6 12   # specific stages
-```
-
-## Verification
-
-```bash
-cd infrastructure-from-scratch
-
-python3 check.py             # solutions: 18/18 _test() green
-python3 run_all.py           # templates: 18/18 graded as stubs (rc 2)
-python3 mutate_all.py        # mutation batteries, caught/total per stage
-python3 check_01.py          # one stage, exit 0/2/1
-```
-
-## Inventory
-
-- `course.py` — the manifest: 18 `stage()` entries, the only grader
-- `check_01.py` … `check_18.py` — thin wrappers delegating to `course.check_N`
-- `mutate_01.py` … `mutate_18.py` — anchored batteries, one per module
-- `run_all.py`, `mutate_all.py`, `check.py` — shell harnesses around the above
-- `templates/`, `solutions/` — 18 modules each
-- `docs/` — 20 tier reading essays (topic background; titles predate the
-  18-module renumbering)
-- `contract.md` — course laws
+`balance.py`, `clicks.py` and `copies.py` are tested alone; the final service runs on one
+server with one database, and never forgets quiet clients. There is no real network, no disk and no agreement between machines
+(consensus). Next: `dynamo-paper` for copies in depth, `deploy-and-debug` for running it.
+The essays in `docs/` are extra reading on the bigger design questions.

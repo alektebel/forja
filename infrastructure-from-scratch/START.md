@@ -1,36 +1,31 @@
 # Infrastructure From Scratch
 
-The building blocks of distributed systems, one module each: consistent hashing, caching, CDN and rate limiting, batching, pooling, stickiness, circuit breaking, queues, leaderboards, hot partitions, locality, eventual consistency, idempotency, edge computing, capacity math.
 
-**18 stages.** Code in your editor. Run tests locally. No toy IDE.
 
-## Stage 0 — smoke (under 30 seconds)
+**51 short stages.** Build one behavior at a time in your editor.
 
-Confirm the course is runnable before you write anything:
+## Check the setup
 
 ```bash
 forja smoke infrastructure-from-scratch
 ```
 
-You should see `smoke OK`. That is your first green — the same dopamine CodeCrafters buys with 'uncomment and push', without pretending uncommenting taught you IAM.
+## Your first stage
 
-## Stage 1 — first real work
+A link shortener gives each address a number. Written with 62 characters instead of 10, the number becomes a short code.
 
-**File:** `url_shortener.py` — URL shortener — base62 codes, TTL store, click stats
+Return `number` in base 62 as text, using the digits in LETTERS. The most important digit comes first, as in normal numbers.
 
-Implement base62 encode/decode, a URLStore with TTL expiry and hit stats, and a URLShortener that mints codes and resolves them.
-
-```bash
-forja guide infrastructure-from-scratch 1     # the full stage page
-forja test infrastructure-from-scratch --stage 1
+```python
+>>> encode(61)
+'Z'
+>>> encode(62)
+'10'
 ```
 
-## The loop
+Predict: How many different texts of 3 characters can you write with these 62?
 
-1. Read the stage guide
-2. Edit the file in your IDE
-3. `forja test` (alias of `cz run`)
-4. Read the cause / mentor nudge
-5. Predict, then re-run
-
-Stuck: `forja hint infrastructure-from-scratch` · `forja explain infrastructure-from-scratch`
+```bash
+forja guide infrastructure-from-scratch 1
+forja test infrastructure-from-scratch --stage 1
+```

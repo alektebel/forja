@@ -1,0 +1,938 @@
+[
+  {
+    "id": 1,
+    "file": "links.py",
+    "title": "A short name for a number",
+    "target": "encode",
+    "optional": false,
+    "tags": [
+      "links"
+    ],
+    "context": "A link shortener gives each address a number. Written with 62 characters instead of 10, the number becomes a short code.",
+    "task": "Return `number` in base 62 as text, using the digits in LETTERS. The most important digit comes first, as in normal numbers.",
+    "example": ">>> encode(61)\n'Z'\n>>> encode(62)\n'10'",
+    "predict": "How many different texts of 3 characters can you write with these 62?",
+    "hints": [
+      "The rest of a division by 62 is the last digit. What is left over for the others?",
+      "The number 0 has one digit too."
+    ]
+  },
+  {
+    "id": 2,
+    "file": "links.py",
+    "title": "The next free code",
+    "target": "Shortener.next_code",
+    "optional": false,
+    "tags": [
+      "links"
+    ],
+    "context": "Codes come from a counter. But people can also choose their own code, and one day the counter arrives at it.",
+    "task": "Add 1 to self.count and encode it. If that code is already in self.links, go on to the next number. Return the first free code.",
+    "example": ">>> s = Shortener(count=9)\n>>> s.next_code()\n'a'",
+    "predict": "The count is 9 and somebody already owns 'a'. What do you return?",
+    "hints": [
+      "You do not know how many are taken, so repeat until one is free.",
+      "Keep the new count in self, or the next call gives the same code."
+    ]
+  },
+  {
+    "id": 3,
+    "file": "links.py",
+    "title": "Create a link",
+    "target": "Shortener.create",
+    "optional": false,
+    "tags": [
+      "links"
+    ],
+    "context": "Now store something. Printed codes live for years, so a code that was used once must never point to another place, even after it expires.",
+    "task": "Store Link(url, expires) in self.links and return its code. Use `code` if given, but raise ValueError if it was ever used. Otherwise take the next free code. The link expires `seconds` after `now`, or never if seconds is None.",
+    "example": ">>> s.create('https://x.example', now=0, code='sale', seconds=60)\n'sale'",
+    "predict": "What should happen with a link that is made to live for 0 seconds?",
+    "hints": [
+      "0 is a number of seconds. None is not.",
+      "Two separate questions: which code, and when does it expire?"
+    ]
+  },
+  {
+    "id": 4,
+    "file": "links.py",
+    "title": "Answer a visit",
+    "target": "respond",
+    "optional": false,
+    "tags": [
+      "links"
+    ],
+    "context": "A browser visits a code. The answer has a status: 302 sends it on, 404 means there is no such link, 410 means there was one.",
+    "task": "Return (302, url) for a link that works, (404, None) if link is None, and (410, None) if it has expired. At the exact second when it expires, it is over.",
+    "example": ">>> respond(Link('https://x.example', expires=60), now=59)\n(302, 'https://x.example')",
+    "predict": "A link expired a year ago. Why is it better to answer 410 than 404?",
+    "hints": [
+      "A link may never expire. Check that before you compare times.",
+      "There are three cases, and the first one needs no link at all."
+    ]
+  },
+  {
+    "id": 5,
+    "file": "cache.py",
+    "title": "Remember what was used",
+    "target": "LRU.get",
+    "optional": false,
+    "tags": [
+      "cache"
+    ],
+    "context": "Links now live in a database, and asking it is slow. So keep some in memory. Memory is limited: you must know which one was used least recently (LRU).",
+    "task": "Return the entry for key, or None if it is not there. Reading an entry makes it the most recently used, so it moves to the end of self.entries.",
+    "example": ">>> lru.entries\n{'a': 1, 'b': 2}\n>>> lru.get('a')\n1\n>>> lru.entries\n{'b': 2, 'a': 1}",
+    "predict": "The entries are a, b, c in that order, and you read b. What is the order now?",
+    "hints": [
+      "A dict keeps the order in which keys were added.",
+      "To move a key to the end, take it out and add it again."
+    ]
+  },
+  {
+    "id": 6,
+    "file": "cache.py",
+    "title": "Make room",
+    "target": "LRU.put",
+    "optional": false,
+    "tags": [
+      "cache"
+    ],
+    "context": "Memory is full and a new entry arrives. Something has to go, and your dict already knows what: the first key is the oldest.",
+    "task": "Store the entry as the most recently used. If there are now more than self.size entries, remove the least recently used one.",
+    "example": ">>> lru = LRU(2)\n>>> for key in 'abc': lru.put(key, 0)\n>>> list(lru.entries)\n['b', 'c']",
+    "predict": "The size is 2, and a and b are inside. You put a again. What leaves?",
+    "hints": [
+      "Giving an existing key a new value does not move it.",
+      "The first key is what you get first when you walk over a dict."
+    ]
+  },
+  {
+    "id": 7,
+    "file": "cache.py",
+    "title": "How long is it true?",
+    "target": "cache_seconds",
+    "optional": false,
+    "tags": [
+      "cache"
+    ],
+    "context": "A copy in memory can become false. An owner may change a link. A code that does not exist may be created in a moment. But an expired link never comes back: its code is not used again.",
+    "task": "Return how long to keep the answer, in seconds: 5.0 if link is None, 600.0 if the link has expired at `now`, and 60.0 for any other link.",
+    "example": ">>> cache_seconds(Link('https://x.example', expires=110), now=100)\n60.0",
+    "predict": "A code does not exist, and visitors ask for it again and again. What happens if you do not keep that answer at all?",
+    "hints": [
+      "What counts as expired is the same as in respond, also at the exact second.",
+      "This link expires in 10 seconds and is kept for 60. That does no harm: respond looks at the clock at every visit."
+    ]
+  },
+  {
+    "id": 8,
+    "file": "cache.py",
+    "title": "Do not expire together",
+    "target": "spread",
+    "optional": false,
+    "tags": [
+      "cache"
+    ],
+    "context": "The service restarts and loads a thousand links in one second. 60 seconds later they all expire in the same second, and the database gets a thousand questions.",
+    "task": "Shorten seconds by a random part, at most a fifth. r is a random number from 0 to 1: with 0 nothing changes, with 1 a fifth is gone.",
+    "example": ">>> spread(60, 0.5)\n54.0",
+    "predict": "Why do we shorten the time and never make it longer?",
+    "hints": [
+      "A fifth is 0.2. How much of it is taken away when r is 0.5?",
+      "You can write the result as seconds times one factor."
+    ]
+  },
+  {
+    "id": 9,
+    "file": "cache.py",
+    "title": "Look in memory first",
+    "target": "read_through",
+    "optional": false,
+    "tags": [
+      "cache"
+    ],
+    "context": "Time to use the cache. Loading takes time, so this function is `async`: `await` gives you the result, and other visits go on meanwhile. The top of world.py explains it.",
+    "task": "If the cache has an entry (link, fresh_until) and sim.now is before fresh_until, return its link. Otherwise await load(code), store it with a new fresh_until and return it. Count from the moment the link arrives. Use cache_seconds, and spread with rng.random().",
+    "example": ">>> await read_through(cache, load, 'a', sim, rng)      # asks load\n>>> await read_through(cache, load, 'a', sim, rng)      # does not",
+    "predict": "load takes 2 seconds. What goes wrong if you read sim.now before it, and not after?",
+    "hints": [
+      "The entry is a pair. Its link can be None, and that is a real answer: there is no such code.",
+      "sim.now changes while you wait. Read it when you need it."
+    ]
+  },
+  {
+    "id": 10,
+    "file": "cache.py",
+    "title": "Change a link",
+    "target": "change_link",
+    "optional": false,
+    "tags": [
+      "cache"
+    ],
+    "context": "The owner of a link changes its address. The database gets the new one, but the cache still has the old one for up to a minute.",
+    "task": "Write the new link to the database. Then remove the code from the cache, so that the next visit loads the new link.",
+    "example": ">>> await change_link(cache, database, 'a', Link('https://new.example'))",
+    "predict": "You remove it from the cache first, and somebody visits while the write is on its way. What does the cache hold afterwards?",
+    "hints": [
+      "database.write is async, so it needs an await.",
+      "Think about which order is safe if a visit comes in the middle."
+    ],
+    "out_of_scope": [
+      "A load that was already running can still store the old link after you removed it. Real systems accept that for a minute, or add version numbers."
+    ]
+  },
+  {
+    "id": 11,
+    "file": "cache.py",
+    "title": "Ask once for everybody",
+    "target": "SingleFlight.run",
+    "optional": false,
+    "tags": [
+      "cache"
+    ],
+    "context": "A popular link expires. 200 visitors arrive before the new copy does, and each of them asks the database for the same thing.",
+    "task": "If work for this key is already running, wait for that task and return its result. Otherwise start it with self.sim.start(work()), keep the task in self.running, wait for it, and remove it at the end, even if it failed.",
+    "example": ">>> await flights.run('a', load_a)      # called by 200 tasks, load_a runs once",
+    "predict": "The work fails. What do the 199 others get, and what does visitor 201 get?",
+    "hints": [
+      "Several tasks can await the same task. Each gets the result, or the error.",
+      "try and finally: one part runs whatever happens."
+    ]
+  },
+  {
+    "id": 12,
+    "file": "pool.py",
+    "title": "Borrow a connection",
+    "target": "Pool.acquire",
+    "optional": false,
+    "tags": [
+      "pool"
+    ],
+    "context": "Before you can ask a database you open a connection. That takes 0.1 seconds, twice as long as the question, and the database allows only ten.",
+    "task": "Return a connection. First choice: one from self.idle. Second: open one with await self.connect(), if self.opened is still below self.size; count it before you wait. Otherwise add a new self.sim.event() to self.waiting and return what it gives you.",
+    "example": ">>> connection = await pool.acquire()",
+    "predict": "The size is 2 and both are lent out. How many connections does the third caller open?",
+    "hints": [
+      "Three cases in order, and each one ends with a return.",
+      "Other callers run while you wait for connect. They must already see that a place is taken."
+    ],
+    "out_of_scope": [
+      "If connect() fails, its place stays counted and is lost. A real pool gives it back."
+    ]
+  },
+  {
+    "id": 13,
+    "file": "pool.py",
+    "title": "Give it back",
+    "target": "Pool.release",
+    "optional": false,
+    "tags": [
+      "pool"
+    ],
+    "context": "Somebody has finished with a connection. There may be people in the queue, and they do not look by themselves: you have to wake them.",
+    "task": "If somebody is in self.waiting, take out the one who waited longest and call .set(connection) on it. If nobody waits, add the connection to self.idle.",
+    "example": ">>> pool.release(connection)",
+    "predict": "Someone is waiting, and you put the connection with the idle ones. Who wakes the one who waits?",
+    "hints": [
+      "The queue is a deque: people join on the right.",
+      "It goes to one place only. In both places, two people would use it at once."
+    ]
+  },
+  {
+    "id": 14,
+    "file": "pool.py",
+    "title": "Always give it back",
+    "target": "Pool.use",
+    "optional": false,
+    "tags": [
+      "pool"
+    ],
+    "context": "A read fails, the function ends early, and the connection is never returned. With a pool of eight, eight such errors are enough to empty it.",
+    "task": "Acquire a connection, await work(connection) and return its result. Release the connection in every case, also when work fails. The error still goes to the caller.",
+    "example": ">>> link = await pool.use(lambda connection: connection.read('a'))",
+    "predict": "The size is 2 and two reads fail. What happens to the third if nothing was released?",
+    "hints": [
+      "There is a Python keyword for what must happen in every case.",
+      "If acquire itself fails, there is nothing to give back."
+    ]
+  },
+  {
+    "id": 15,
+    "file": "limits.py",
+    "title": "Count per minute",
+    "target": "fixed_window",
+    "optional": false,
+    "tags": [
+      "limits"
+    ],
+    "context": "One client asks for 300 codes a second, and everybody else gets slower. Give each client a limit, for example 100 requests in each minute.",
+    "task": "Cut time into windows of `seconds`. If this client already has `limit` requests in the current window, return False. Otherwise count this one in counts, under the key (client, window number), and return True.",
+    "example": ">>> counts = {}\n>>> [fixed_window(counts, 'ann', now=5, limit=2, seconds=60) for _ in range(3)]\n[True, True, False]",
+    "predict": "The limit is 100 per minute. How many can pass between second 59 and second 61?",
+    "hints": [
+      "Whole-number division gives the number of the window.",
+      "A key that is not in the dict yet counts as 0."
+    ]
+  },
+  {
+    "id": 16,
+    "file": "limits.py",
+    "title": "Count without an edge",
+    "target": "sliding_count",
+    "optional": false,
+    "tags": [
+      "limits"
+    ],
+    "context": "With windows, a client can send 100 requests at second 59 and 100 more at second 61. Remembering every request would fix that, but costs memory. An estimate is enough.",
+    "task": "Estimate the requests in the last `seconds` seconds. This window counts fully. The previous one counts only for the part of it that is still inside: all of it when a window begins, half of it halfway, almost nothing at the end.",
+    "example": ">>> sliding_count(before=100, current=20, now=90, seconds=60)\n70.0",
+    "predict": "At second 61, with 100 before and 1 now: does the client look calm or busy?",
+    "hints": [
+      "How far into its window is second 90, as a number from 0 to 1?",
+      "The rest of a division tells you how many seconds of this window have passed."
+    ]
+  },
+  {
+    "id": 17,
+    "file": "limits.py",
+    "title": "Tokens come back",
+    "target": "refill",
+    "optional": false,
+    "tags": [
+      "limits"
+    ],
+    "context": "A better idea: each client has a bucket of tokens, and a request costs one. Tokens come back at a steady rate, so a short burst is fine and a long one is not.",
+    "task": "Return the tokens at `now`. There were `tokens` at the time `last`, and `rate` more come each second. The bucket holds at most `size`.",
+    "example": ">>> refill(tokens=1, last=10, now=12, rate=3, size=5)\n5",
+    "predict": "A client sleeps for a week. How many requests can it send at once when it wakes up?",
+    "hints": [
+      "How many seconds have passed, and how many tokens is that?",
+      "More than the size does not fit."
+    ]
+  },
+  {
+    "id": 18,
+    "file": "limits.py",
+    "title": "Pay with a token",
+    "target": "Bucket.take",
+    "optional": false,
+    "tags": [
+      "limits"
+    ],
+    "context": "Nobody has to add tokens every second. It is enough to work out how many there would be when somebody asks.",
+    "task": "Bring self.tokens up to date with refill and set self.last to now. If there is at least one whole token, take one and return True. Otherwise return False.",
+    "example": ">>> bucket = Bucket(rate=1, size=2, now=0)\n>>> [bucket.take(0), bucket.take(0), bucket.take(0)]\n[True, True, False]",
+    "predict": "The rate is 1 per second, and a client asks every 0.5 seconds. If you only update self.last when a request passes, what goes wrong?",
+    "hints": [
+      "Update first, decide afterwards.",
+      "Half a token is kept but does not pay for a request."
+    ]
+  },
+  {
+    "id": 19,
+    "file": "limits.py",
+    "title": "When may I come back?",
+    "target": "Bucket.wait",
+    "optional": false,
+    "tags": [
+      "limits"
+    ],
+    "context": "A client that only hears no will ask again at once. Tell it how long to wait, and most will.",
+    "task": "Return the seconds until there is one whole token, or 0 if there is one now. This is only a question: it must not change the bucket.",
+    "example": ">>> bucket.tokens, bucket.last, bucket.rate\n(0.5, 0, 0.25)\n>>> bucket.wait(0)\n2.0",
+    "predict": "There are 0.5 tokens and the rate is 2 per second. How long?",
+    "hints": [
+      "How much is missing for one token, and how fast does it come?",
+      "The bucket may not be up to date. refill can tell you the tokens without storing them."
+    ],
+    "out_of_scope": [
+      "Computers round. A client that comes back at exactly this moment may be told to wait a tiny bit more."
+    ]
+  },
+  {
+    "id": 20,
+    "file": "limits.py",
+    "title": "One bucket each",
+    "target": "Limiter.check",
+    "optional": false,
+    "tags": [
+      "limits"
+    ],
+    "context": "The bucket works. Now every client needs its own, and nobody tells you beforehand who will come.",
+    "task": "Find the client's bucket in self.buckets, or make a new one at `now` with self.rate and self.size. If a token can be taken, return 0. Otherwise return how long to wait.",
+    "example": ">>> limiter = Limiter(rate=1, size=1)\n>>> limiter.check('ann', 0), limiter.check('ann', 0), limiter.check('bob', 0)\n(0, 1.0, 0)",
+    "predict": "Ann has used all her tokens. Does Bob have to wait?",
+    "hints": [
+      "You wrote both parts: one takes, the other tells the time.",
+      "Make a bucket only for a client you have not seen."
+    ]
+  },
+  {
+    "id": 21,
+    "file": "limits.py",
+    "title": "Forget who is quiet",
+    "target": "Limiter.forget",
+    "optional": false,
+    "tags": [
+      "limits"
+    ],
+    "context": "A million clients came once and never again. Each left a bucket in memory.",
+    "task": "Remove from self.buckets every bucket that is full at `now`. Keep the others as they are.",
+    "example": ">>> limiter.check('ann', 0)\n0\n>>> limiter.forget(3600)\n>>> limiter.buckets\n{}",
+    "predict": "Why is it safe to forget a full bucket, but not a half empty one?",
+    "hints": [
+      "The number stored in a bucket is old. How many tokens does it have now?",
+      "You cannot remove keys from a dict while you walk over it. You can build a new one."
+    ]
+  },
+  {
+    "id": 22,
+    "file": "balance.py",
+    "title": "Take turns",
+    "target": "take_turns",
+    "optional": false,
+    "tags": [
+      "balance"
+    ],
+    "context": "One server is not enough any more. You have three. The simplest fair way is to go round: a, b, c, a, b, c. But one of them may be down.",
+    "task": "Return the next server after `last` in the list, starting again at the front after the end. Skip servers that are not in `up`. If last is None, start at the first. If none is up, return None.",
+    "example": ">>> take_turns(['a', 'b', 'c'], {'a', 'c'}, last='a')\n'c'",
+    "predict": "Only 'a' is up, and it was the last one. Who is next?",
+    "hints": [
+      "The rest of a division by the number of servers makes a list go round.",
+      "Try each server at most once, or you will turn for ever when all are down."
+    ]
+  },
+  {
+    "id": 23,
+    "file": "balance.py",
+    "title": "Is it really down?",
+    "target": "observe",
+    "optional": false,
+    "tags": [
+      "balance"
+    ],
+    "context": "Every second you ask each server if it is well. One lost answer is not a dead server. If you believe every single answer, servers jump in and out all day.",
+    "task": "health.up is what we believe, and health.streak counts the checks in a row that say the opposite. After 3 bad ones, it is down. After 2 good ones, it is up again. A check that agrees sets the streak to 0, and so does a change.",
+    "example": ">>> health = Health()\n>>> for ok in (False, False, False): observe(health, ok)\n>>> health.up\nFalse",
+    "predict": "The answers are bad, bad, good, bad, bad. Is the server down?",
+    "hints": [
+      "First question: does this check agree with what we believe?",
+      "How many it takes depends on what we believe now."
+    ]
+  },
+  {
+    "id": 24,
+    "file": "balance.py",
+    "title": "Who has time?",
+    "target": "least_busy",
+    "optional": false,
+    "tags": [
+      "balance"
+    ],
+    "context": "Going round gives everyone the same number of requests, but some take a hundred times longer. One unlucky server gets all the slow ones.",
+    "task": "Return the server in `up` with the fewest requests in `busy`. One that is not in busy has 0. On a tie, return the first by name. If none is up, return None.",
+    "example": ">>> least_busy({'a': 5, 'b': 2, 'c': 2}, {'a', 'b', 'c'})\n'b'",
+    "predict": "Two servers have 3 requests each, but one of them has the slow ones. Does this rule see that?",
+    "hints": [
+      "min can compare by two things if you give it a pair.",
+      "A set has no order, so without the name a tie could end differently each time."
+    ]
+  },
+  {
+    "id": 25,
+    "file": "balance.py",
+    "title": "Put servers on a ring",
+    "target": "build_ring",
+    "optional": false,
+    "tags": [
+      "balance"
+    ],
+    "context": "Each server has its own cache. If a code goes to any server, all of them load the same link. Better: one code, one server. Imagine the numbers up to 2**32 as a circle.",
+    "task": "Return a sorted list of (position, server). Every server has `copies` positions: place(\"a-0\"), place(\"a-1\") and so on for server \"a\".",
+    "example": ">>> build_ring(['a', 'b'], copies=1)\n[(888299375, 'b'), (2707812305, 'a')]",
+    "predict": "With one position each, would 5 servers get equal parts of the circle?",
+    "hints": [
+      "place is in world.py. It turns any text into a position.",
+      "Two loops: over the servers, and over the copies."
+    ]
+  },
+  {
+    "id": 26,
+    "file": "balance.py",
+    "title": "Whose code is it?",
+    "target": "owner",
+    "optional": false,
+    "tags": [
+      "balance"
+    ],
+    "context": "A code also has a place on the circle. Walk forward from there: the first server you meet is responsible for it.",
+    "task": "Return the server at the first position that is not before place(key). If there is none until the end of the list, it is the first of the list, because a circle has no end.",
+    "example": ">>> ring = [(100, 'a'), (4294967295, 'b')]\n>>> owner(ring, 'x')\n'b'",
+    "predict": "A 4th server joins 3 others. About what share of the codes changes server?",
+    "hints": [
+      "The list is sorted. The bisect module finds a place in a sorted list quickly.",
+      "Compare with a pair, because the list holds pairs. An empty text comes before every name."
+    ]
+  },
+  {
+    "id": 27,
+    "file": "balance.py",
+    "title": "Who else has a copy?",
+    "target": "owners",
+    "optional": false,
+    "tags": [
+      "balance"
+    ],
+    "context": "If only one server knows a link, losing it hurts. Keep each link on several servers. The circle already gives an order: just keep walking.",
+    "task": "Walk forward from place(key) and return the first n different servers, in the order you meet them. If there are fewer than n, return all.",
+    "example": ">>> ring = [(100, 'a'), (200, 'a'), (4294967295, 'b')]\n>>> owners(ring, 'x', 2)\n['b', 'a']",
+    "predict": "The next three positions all belong to server a. How many copies would you have if you took them?",
+    "hints": [
+      "The same server appears many times on the circle. Only its first counts.",
+      "One time round is enough."
+    ]
+  },
+  {
+    "id": 28,
+    "file": "faults.py",
+    "title": "Wait before you try again",
+    "target": "backoff",
+    "optional": false,
+    "tags": [
+      "faults"
+    ],
+    "context": "The database hiccups. A thousand callers fail together, all wait one second, and all come back together. So each must wait a different time, and longer after each failure.",
+    "task": "The longest wait after attempt 0 is 0.1 seconds, and it doubles with each attempt, up to 5. Return a part of it: r is a random number from 0 to 1.",
+    "example": ">>> backoff(2, r=1)\n0.4\n>>> backoff(2, r=0.5)\n0.2",
+    "predict": "Without the limit of 5, how long could attempt 20 wait?",
+    "hints": [
+      "Doubling n times is multiplying by a power of 2.",
+      "First the limit, then the random part. The other way round, many would wait exactly 5."
+    ]
+  },
+  {
+    "id": 29,
+    "file": "faults.py",
+    "title": "Pay for each retry",
+    "target": "Budget.spend",
+    "optional": false,
+    "tags": [
+      "faults"
+    ],
+    "context": "When the database is down for long, everybody tries three times. Three times the traffic is what keeps it down. So retries get a budget, and normal requests fill it.",
+    "task": "A retry costs 1. If self.saved has at least 1, take 1 away and return True. Otherwise return False and leave it as it is.",
+    "example": ">>> budget = Budget(saved=1.5)\n>>> budget.spend(), budget.spend()\n(True, False)",
+    "predict": "Each request saves 0.1, and a retry is paid as soon as there is enough. About how many retries can 1000 requests pay for?",
+    "hints": [
+      "It is the same idea as a bucket of tokens.",
+      "Exactly 1 is enough."
+    ]
+  },
+  {
+    "id": 30,
+    "file": "faults.py",
+    "title": "Try again, but not for ever",
+    "target": "retry",
+    "optional": false,
+    "tags": [
+      "faults"
+    ],
+    "context": "Now put both together. Another try helps if the other side was away for a moment. It does not help if the request itself is wrong.",
+    "task": "Return await work(). If it raises Unavailable, pay one retry from the budget, wait backoff(attempt, rng.random()) with sim.sleep, and try again. Try at most `attempts` times. If you may not try again, let the last error through. Other errors go straight to the caller. Do not call budget.earn(): the service does.",
+    "example": ">>> link = await retry(sim, read, 3, budget, rng)",
+    "predict": "The third of three attempts fails. How long do you wait after it?",
+    "hints": [
+      "attempts counts every try, also the first one.",
+      "Before you pay, ask whether there is a next attempt at all."
+    ]
+  },
+  {
+    "id": 31,
+    "file": "faults.py",
+    "title": "Notice that it is broken",
+    "target": "Breaker.failed",
+    "optional": false,
+    "tags": [
+      "faults"
+    ],
+    "context": "Many failures in a short time mean trouble, so stop calling. Then nobody waits for nothing, and the database gets time to recover. The circuit breaker at home does the same.",
+    "task": "Add `now` to self.failures and drop the times that are self.window seconds old or older. If at least self.limit are left, set self.opened to now.",
+    "example": ">>> b = Breaker(limit=2, window=10)\n>>> b.failed(0); b.failed(3)\n>>> b.opened\n3",
+    "predict": "The limit is 5 in 10 seconds. There is one failure per minute, all day. Does it open?",
+    "hints": [
+      "Two steps: keep the recent ones, then count.",
+      "The failure that happens now counts too."
+    ],
+    "out_of_scope": [
+      "This counts failures and not their share. A very busy service would compare them with the successes."
+    ]
+  },
+  {
+    "id": 32,
+    "file": "faults.py",
+    "title": "Test with one request",
+    "target": "Breaker.allow",
+    "optional": false,
+    "tags": [
+      "faults"
+    ],
+    "context": "The breaker is open and nothing passes. But how will you know that the database is back? Somebody has to try, and one is enough.",
+    "task": "Closed (self.opened is None): return True. Open: return False until self.pause seconds have passed. After that let one request through as a test: set self.testing to True and return True. While the test is out, return False.",
+    "example": ">>> b.opened, b.pause\n(3, 5)\n>>> b.allow(7), b.allow(8), b.allow(8)\n(False, True, False)",
+    "predict": "The pause is over and 1000 requests arrive in the same second. How many reach the database?",
+    "hints": [
+      "The state is in two fields. Which of them says that a test is already out?",
+      "At exactly opened + pause, the pause is over."
+    ]
+  },
+  {
+    "id": 33,
+    "file": "faults.py",
+    "title": "Read the result of the test",
+    "target": "Breaker.tested",
+    "optional": false,
+    "tags": [
+      "faults"
+    ],
+    "context": "The test comes back. Either the database works again, or it needs more time.",
+    "task": "The test is over, so self.testing becomes False. If ok, close: self.opened becomes None and self.failures is emptied. If not, start a new pause from `now`.",
+    "example": ">>> b.tested(True, now=9)\n>>> b.opened, b.failures\n(None, [])",
+    "predict": "You close but keep the old failures. What does the next single failure do?",
+    "hints": [
+      "Both results end the test.",
+      "A new pause needs a new starting time."
+    ]
+  },
+  {
+    "id": 34,
+    "file": "faults.py",
+    "title": "An old answer is better than none",
+    "target": "read_or_stale",
+    "optional": false,
+    "tags": [
+      "faults"
+    ],
+    "context": "The database is down and an entry in the cache is a minute too old. The link almost certainly still works. Most visitors will never know.",
+    "task": "Return await read(). If it raises Unavailable, return the link of the entry in the cache, however old it is. If there is no entry, let the error through.",
+    "example": ">>> link = await read_or_stale(cache, read, 'a')",
+    "predict": "The old entry says that this code does not exist. What do you return?",
+    "hints": [
+      "The entry is a pair, and you want the link.",
+      "A link of None is an answer. A missing entry is not."
+    ]
+  },
+  {
+    "id": 35,
+    "file": "faults.py",
+    "title": "Say no early",
+    "target": "should_refuse",
+    "optional": false,
+    "tags": [
+      "faults"
+    ],
+    "context": "The queue is long. A visitor would wait 30 seconds, but leaves after one. You would do the work for nobody, and the next one waits even longer.",
+    "task": "Work out how long a new request would wait: `waiting` requests are ahead, and `workers` of them are handled at once, each batch in `seconds`. Return True if that is more than `patience`.",
+    "example": ">>> should_refuse(waiting=100, workers=10, seconds=0.05, patience=0.4)\nTrue",
+    "predict": "100 are waiting, 10 are handled at once, and each takes 0.05 seconds. How long is the wait?",
+    "hints": [
+      "How many groups are ahead of you, and how long does one group take?",
+      "A wait of exactly `patience` is still fine."
+    ]
+  },
+  {
+    "id": 36,
+    "file": "clicks.py",
+    "title": "Collect before you write",
+    "target": "Batcher.add",
+    "optional": false,
+    "tags": [
+      "clicks"
+    ],
+    "context": "Every visit is a click to store. 200 visits a second would be 200 writes. One write that says 'plus 50' costs the same as one that says 'plus 1'.",
+    "task": "Add the item to self.items. If it is the first of the group, remember the time in self.since. If the group now has self.size items, return self.flush(). Otherwise return an empty list.",
+    "example": ">>> b = Batcher(size=2, seconds=1)\n>>> b.add('x', 0), b.add('y', 0)\n([], ['x', 'y'])",
+    "predict": "The server dies with 49 clicks collected and a size of 50. What is lost?",
+    "hints": [
+      "flush is given. It returns the group and starts a new one.",
+      "Later items must not change the time of the first one."
+    ]
+  },
+  {
+    "id": 37,
+    "file": "clicks.py",
+    "title": "Do not wait for ever",
+    "target": "Batcher.tick",
+    "optional": false,
+    "tags": [
+      "clicks"
+    ],
+    "context": "At night there is one visit an hour, and the group is never full. So a clock looks at it from time to time.",
+    "task": "If there are items and the first one came at least self.seconds ago, return self.flush(). Otherwise return an empty list.",
+    "example": ">>> b.add('x', now=0)\n[]\n>>> b.tick(now=0.5), b.tick(now=1)\n([], ['x'])",
+    "predict": "Items come every 0.9 seconds and the limit is 1 second. If you measured from the last one, when would the group leave?",
+    "hints": [
+      "add already stored the time you need.",
+      "An empty group has nothing to hand over, however late it is."
+    ]
+  },
+  {
+    "id": 38,
+    "file": "clicks.py",
+    "title": "Split a busy counter",
+    "target": "bump",
+    "optional": false,
+    "tags": [
+      "clicks"
+    ],
+    "context": "One link goes round the world, and all its clicks go to one row. A row accepts one write at a time, so the writes queue up. Use several rows, called shards, for the same counter.",
+    "task": "Choose one of the rows (code, 0) to (code, shards - 1) and add clicks to it. r is a random number from 0 up to 1, never 1 itself. A row that does not exist yet starts at 0.",
+    "example": ">>> rows = {}\n>>> bump(rows, 'a', 5, shards=4, r=0.6)\n>>> rows\n{('a', 2): 5}",
+    "predict": "With 10 rows, how much faster can you write? And what gets slower?",
+    "hints": [
+      "Stretch r to the number of rows and drop the decimals.",
+      "dict.get can give you 0 for a missing row."
+    ]
+  },
+  {
+    "id": 39,
+    "file": "clicks.py",
+    "title": "Add it up again",
+    "target": "total",
+    "optional": false,
+    "tags": [
+      "clicks"
+    ],
+    "context": "The clicks of one link are now in many rows, and the owner wants one number.",
+    "task": "Return the sum of the rows (code, 0) to (code, shards - 1). Rows that were never written count as 0.",
+    "example": ">>> total({('a', 0): 3, ('a', 2): 5, ('b', 0): 9}, 'a', shards=4)\n8",
+    "predict": "Reading now takes 4 reads instead of 1. Why is that a good trade for a counter?",
+    "hints": [
+      "You know the names of all the rows without searching.",
+      "Do not walk over all rows: other links live there too."
+    ]
+  },
+  {
+    "id": 40,
+    "file": "clicks.py",
+    "title": "The same request twice",
+    "target": "Once.run",
+    "optional": false,
+    "tags": [
+      "clicks"
+    ],
+    "context": "A client asks for a new link. The answer gets lost, so it asks again, and now there are two links. For a payment that would be worse. So the client sends a key with each request.",
+    "task": "If the key came before with a different request, raise ValueError. If its work is done, return the kept result. Otherwise do the work with self.flights.run(key, work), keep the result in self.done and return it. A failure is not kept.",
+    "example": ">>> await once.run('key1', 'create x', work)\n'a1'\n>>> await once.run('key1', 'create x', work)      # work does not run again\n'a1'",
+    "predict": "The second request comes while the first is still running. How often does the work run?",
+    "hints": [
+      "self.asked remembers the request of each key. Fill it before you wait for anything.",
+      "SingleFlight already handles two at the same time, and forgets when it is done."
+    ],
+    "out_of_scope": [
+      "Keys are kept for ever here. A real service forgets them after a day or so."
+    ]
+  },
+  {
+    "id": 41,
+    "file": "copies.py",
+    "title": "Which copy is right?",
+    "target": "newest",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "The data now lives on three machines. One was away for a while, and gives an old answer. Every item carries a version, so you can tell.",
+    "task": "Return the item (version, value) with the highest version. Ignore None, which means that a machine does not have it. If nothing is left, return None.",
+    "example": ">>> newest([((1, 'a'), 'old'), None, ((2, 'b'), 'new')])\n((2, 'b'), 'new')",
+    "predict": "Two machines write at the same moment, with versions (5, 'a') and (5, 'b'). Which one wins, and does every reader agree?",
+    "hints": [
+      "Python compares pairs from left to right, which is just what a version needs.",
+      "Compare only the version. The values may be things that cannot be compared."
+    ]
+  },
+  {
+    "id": 42,
+    "file": "copies.py",
+    "title": "When is it saved?",
+    "target": "write_copies",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "Three machines store each item. If you wait for all three, one dead machine stops every write. If you wait for one, that one may die with the only copy.",
+    "task": "Each machine is a replica. Write the item to all of them at the same time with replica.write(key, item). Finish as soon as `need` of them have it: sim.first waits for that (see the top of world.py). If that is not possible, the error is Unavailable.",
+    "example": ">>> await write_copies(sim, replicas, 'a', ((1, 'me'), 'x'), need=2)",
+    "predict": "Three machines answer after 1, 2 and 9 seconds, and you need 2. How long does the write take?",
+    "hints": [
+      "sim.first takes a number and a list of work that is prepared but not awaited yet.",
+      "Calling replica.write only prepares the work. Do it once for each replica."
+    ],
+    "out_of_scope": [
+      "An error means 'not sure', not 'no': one machine may have the item, and may show it later."
+    ]
+  },
+  {
+    "id": 43,
+    "file": "copies.py",
+    "title": "Read from enough of them",
+    "target": "read_copies",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "You wrote to 2 of 3 machines. If you read from 1, it may be the third one. If you read from 2, at least one of them has the new item.",
+    "task": "Ask all replicas at the same time with replica.read(key). Take the first `need` answers and return the newest.",
+    "example": ">>> await read_copies(sim, replicas, 'a', need=2)\n((1, 'me'), 'x')",
+    "predict": "You have 5 machines and write to 3. From how many must you read to be sure?",
+    "hints": [
+      "Two functions you know: one waits for the first few, the other chooses.",
+      "A machine without the item answers None. That is an answer."
+    ]
+  },
+  {
+    "id": 44,
+    "file": "copies.py",
+    "title": "Heal the one that fell behind",
+    "target": "repair",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "A machine was off for an hour. It is back, but it misses everything that happened. Nobody will write those items again, so somebody has to notice.",
+    "task": "Read the key from every replica and find the newest item. Write it to each replica that has something else. Return the names of those, in the order of the list.",
+    "example": ">>> await repair(replicas, 'a')\n['r3']",
+    "predict": "All three machines agree. How many writes do you need?",
+    "hints": [
+      "Collect all the answers before you compare.",
+      "zip walks over the replicas and their answers together."
+    ]
+  },
+  {
+    "id": 45,
+    "file": "copies.py",
+    "title": "Two counts of the same clicks",
+    "target": "merge_counts",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "Two data centres count clicks and tell each other their numbers. Messages can arrive twice or in the wrong order, so adding them would count clicks twice.",
+    "task": "a and b map each machine to the clicks it has counted. For each machine in either of them, keep the larger number. Return a new dict.",
+    "example": ">>> merge_counts({'x': 3, 'y': 1}, {'x': 2, 'z': 4}) == {'x': 3, 'y': 1, 'z': 4}\nTrue",
+    "predict": "The same message arrives three times. What changes after the first?",
+    "hints": [
+      "Each machine only raises its own number. So which of two numbers is the later one?",
+      "A machine can be missing on one side."
+    ]
+  },
+  {
+    "id": 46,
+    "file": "copies.py",
+    "title": "Who knew what?",
+    "target": "compare",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "Two machines changed the same link while they could not talk. Is one change newer, or did neither know about the other? A clock cannot say, but counting changes can.",
+    "task": "a and b map each machine to how many of its changes are included. Return \"same\"; \"before\" if b includes all of a and more; \"after\" if a includes all of b and more; \"conflict\" if each has something the other lacks.",
+    "example": ">>> compare({'x': 1}, {'x': 1, 'y': 1})\n'before'\n>>> compare({'x': 2}, {'x': 1, 'y': 1})\n'conflict'",
+    "predict": "a is {x: 1} and b is {y: 1}. Which one came first?",
+    "hints": [
+      "Ask two questions: is a behind anywhere, and is it ahead anywhere?",
+      "A machine that is missing counts as 0."
+    ]
+  },
+  {
+    "id": 47,
+    "file": "service.py",
+    "title": "How many servers?",
+    "target": "servers_needed",
+    "optional": false,
+    "tags": [
+      "service"
+    ],
+    "context": "Before you rent machines, do the sum. 1000 requests a second that take 0.2 seconds each means that 200 are being handled at any moment.",
+    "task": "Work out how many requests are handled at once. Each server has `slots`, but plan to use only 70% of them. Round up to whole servers, then add one, because one may fail.",
+    "example": ">>> servers_needed(rate=1000, seconds=0.2, slots=50)\n7",
+    "predict": "The service becomes twice as slow, with the same traffic. How many servers do you need now?",
+    "hints": [
+      "Half a server does not exist.",
+      "The spare one comes after rounding."
+    ]
+  },
+  {
+    "id": 48,
+    "file": "service.py",
+    "title": "How good must the cache be?",
+    "target": "hits_needed",
+    "optional": false,
+    "tags": [
+      "service"
+    ],
+    "context": "Your database can do 200 reads a second, and visitors ask for 1000. The cache has to answer the rest. That number tells you if the plan works at all.",
+    "task": "Return the share of reads that the cache must answer, from 0 to 1, so that at most database_rate reads per second are left. If the database can do it all alone, return 0.",
+    "example": ">>> hits_needed(rate=1000, database_rate=250)\n0.75",
+    "predict": "The cache answers 95% and falls to 90%. How much more work does the database get?",
+    "hints": [
+      "What share may the database keep?",
+      "There is no such thing as a negative share."
+    ]
+  },
+  {
+    "id": 49,
+    "file": "service.py",
+    "title": "A careful question",
+    "target": "Service.ask_database",
+    "optional": false,
+    "tags": [
+      "service"
+    ],
+    "context": "All your protections meet here, around one read. The order matters: do the cheap checks first, and always tell the breaker how it went.",
+    "task": "Raise Unavailable if should_refuse(len(self.pool.waiting), self.pool.size, 0.05, 0.3), or if the breaker does not allow it. Then read the code through the pool. Waiting for a connection and reading may take 0.5 seconds together. However the read ends, tell the breaker if it worked. Return the link, or let the error through.",
+    "example": ">>> link = await service.ask_database('code1')",
+    "predict": "Visitors may queue for 0.3 seconds, and the limit is 0.5. What would happen if they could queue for 0.5?",
+    "hints": [
+      "sim.within gives up after some seconds. The pool can lend a connection to a small function that reads.",
+      "breaker.record takes two things: did it work, and what time is it. If allow said yes, a record must follow, whatever the error. So ask allow last."
+    ]
+  },
+  {
+    "id": 50,
+    "file": "service.py",
+    "title": "Two bad minutes",
+    "target": "Service.visit",
+    "optional": false,
+    "tags": [
+      "service"
+    ],
+    "context": "The last required stage: a dead database and a client that asks for 300 codes a second. Run `python3 run.py` when it passes, and compare it with the service you had at stage 4.",
+    "task": "If the limiter makes the client wait, return (429, None). Otherwise get the link with read_or_stale around read_through, which uses self.load. If that is Unavailable, return (503, None). Else return respond(link, time).",
+    "example": ">>> await service.visit('ann', 'code1')\n(302, 'https://code1.example')",
+    "predict": "The database is down for 70 seconds. Guess first, then run it: what share of the visitors gets their link?",
+    "hints": [
+      "Each function wants a function: read_or_stale wants one that takes nothing, read_through wants one that takes a code.",
+      "Respond with the time after the wait, not the time before it."
+    ]
+  },
+  {
+    "id": 51,
+    "file": "threads.py",
+    "title": "Real threads",
+    "target": "SafeLimiter.check",
+    "optional": true,
+    "tags": [
+      "threads"
+    ],
+    "context": "Optional, and only on your own computer: Python in a browser usually has no threads. Until now a task could only stop at an `await`. A real thread can stop between reading a number and writing it back.",
+    "task": "Return what self.limiter.check(client, now) returns, but make sure that only one thread is inside at any time. Use self.lock.",
+    "example": ">>> SafeLimiter(Limiter(rate=1, size=1)).check('ann', 0)\n0",
+    "predict": "Two threads read 'one token left' at the same moment. How many requests pass?",
+    "hints": [
+      "A lock works with the `with` keyword.",
+      "If the limiter raises an error, the lock must still be opened again."
+    ]
+  }
+]

@@ -39,17 +39,10 @@ PHASES = [
                 "The eval-flavoured course, and the bridge into RAG. 14 checks."},
         {"id": "A5", "title": "System Design", "course": "infrastructure-from-scratch",
          "kind": "ready", "prereq": [],
-         "why": "Optional but cheap: caching, queues, idempotency, rate limiting. "
-                "Makes sqs/dynamodb in A1 click and underpins the agent half. "
-                "The graded course is `infrastructure-from-scratch/`: eighteen "
-                "topic modules, each a stub whose own `_test()` describes the "
-                "job, graded by `course.py` (surface + behaviour probe + the "
-                "module's `_test()`), with anchored mutation batteries proving "
-                "the grader catches planted mistakes — superseding the "
-                "6,000-line `system-design/` pile. The material still uses "
-                "`time` and floats (TTLs and rate windows are wall-clock), so "
-                "it does not conform to laws 2–3 of its contract; that debt "
-                "is recorded there, not hidden."},
+         "why": "Optional: one link shortener that grows until it survives a dead "
+                "database and an abusive client. Caching, pooling, rate limits, "
+                "hashing, circuit breaking, idempotency, quorums. 51 one-function "
+                "stages on simulated time; the last is optional, with real threads."},
         {"id": "A6", "title": "Dynamo From Scratch", "course": "dynamo-paper",
          "kind": "ready", "prereq": ["A1"],
          "why": "The paper behind DynamoDB, in depth: quorums, hinted handoff, "

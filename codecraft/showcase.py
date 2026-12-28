@@ -7,7 +7,7 @@ diluting the house philosophy (mutations, design decisions, local ownership).
 Order is the Anyformat interview prep set (LLMOps / agent orchestration):
 
   1. aws-from-scratch            — cloud mechanisms (A1)
-  2. infrastructure-from-scratch — queues, cache, rate limits, capacity (A5)
+  2. infrastructure-from-scratch — cache, rate limits, faults, copies (A5)
   3. llm-from-scratch            — tokenizer, attention, sampling, KV cache (A2)
   4. evals-from-scratch          — metrics, judges, significance, the gate (C1)
   5. agents-from-scratch         — tool loop, retries, sandbox, budgets (C2)
@@ -31,7 +31,7 @@ TRACK = (
     (
         "infrastructure-from-scratch", "A5", "Infrastructure",
         "Build your own Infrastructure",
-        "Learn about caching, rate limits, queues, capacity and more",
+        "One link shortener that survives traffic and faults: cache, limits, breaker and more",
         "infra",
     ),
     (

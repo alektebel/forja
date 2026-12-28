@@ -92,9 +92,6 @@ def export_course(slug: str, dest: str, force: bool = False) -> str:
     for name in sorted(os.listdir(src)):
         if _should_skip(name):
             continue
-        # Skip per-stage mutate_NN.py in infrastructure-from-scratch.
-        if name.startswith("mutate_") and name.endswith(".py"):
-            continue
         if name.startswith("check_") and name.endswith(".py") and name != "check.py":
             # infrastructure check_NN.py helpers are part of the grader — keep.
             pass

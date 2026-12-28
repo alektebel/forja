@@ -398,12 +398,23 @@ function render() {
   LAST_VIEW = VIEW;
 }
 
+/* Lesson text: `code` between backticks becomes <code>. Never parsed as HTML. */
+function setProse(el, text) {
+  el.replaceChildren(...text.split(/`([^`\n]+)`/).map((part, i) => {
+    if (i % 2 === 0) return part;
+    const code = document.createElement("code");
+    code.className = "prose-code";
+    code.textContent = part;
+    return code;
+  }));
+}
+
 /* home -------------------------------------------------------------- */
 const HOME_TRACK = [
   { course: "aws-from-scratch", id: "A1", title: "Build your own AWS",
     blurb: "Learn about IAM, S3, leased queues, DynamoDB and more", logo: "logos/aws.svg", cat: "Distributed" },
   { course: "infrastructure-from-scratch", id: "A5", title: "Build your own Infrastructure",
-    blurb: "Learn about caching, rate limits, queues, capacity and more", logo: "logos/infra.svg", cat: "Distributed" },
+    blurb: "One link shortener that survives traffic and faults: cache, limits, breaker and more", logo: "logos/infra.svg", cat: "Distributed" },
   { course: "llm-from-scratch", id: "A2", title: "Build your own LLM",
     blurb: "Train a small GPT: tokenizer, attention, AdamW, KV cache and more", logo: "logos/llm.svg", cat: "AI" },
   { course: "evals-from-scratch", id: "C1", title: "Build your own Evals",
@@ -1236,7 +1247,7 @@ function renderWork() {
     ? `Stage ${String(stage.id).padStart(2, "0")} · ${stage.file}`
     : (item?.id || track?.id || "");
   $("#w-title").textContent = stage?.title || title;
-  $("#w-why").textContent = stage?.why || item?.why || track?.description || "";
+  setProse($("#w-why"), stage?.why || item?.why || track?.description || "");
   $("#w-why").hidden = !($("#w-why").textContent);
 
   /* v2 stage dependency chips */
@@ -1268,12 +1279,12 @@ function renderWork() {
   }
 
   /* v2 stage brief */
-  $("#w-v2-task-text").textContent = stage?.action || "";
+  setProse($("#w-v2-task-text"), stage?.action || "");
   // Only input/output examples: in some courses `example` is the edit itself.
   const example = stage?.example?.startsWith(">>>") ? stage.example : "";
   $("#w-v2-task-example").textContent = example;
   $("#w-v2-task-example").hidden = !example;
-  $("#w-v2-task-predict").textContent = stage?.predict ? `Before you run it: ${stage.predict}` : "";
+  setProse($("#w-v2-task-predict"), stage?.predict ? `Before you run it: ${stage.predict}` : "");
   $("#w-v2-task").hidden = !stage?.action;
   const spec = stage ? window.forjaEditor?.specFor?.(stage.id, course, stage) : null;
   const ifaceCode = $("#w-v2-interface-code");
@@ -1343,7 +1354,7 @@ function renderWork() {
     btn.setAttribute("aria-expanded", "false");
     const body = document.createElement("p");
     body.hidden = true;
-    body.textContent = text;
+    setProse(body, text);
     btn.onclick = () => {
       body.hidden = !body.hidden;
       btn.setAttribute("aria-expanded", String(!body.hidden));

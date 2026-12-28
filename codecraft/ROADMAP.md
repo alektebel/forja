@@ -49,7 +49,7 @@ Thirty-one courses, 349 graded checks between them, no dependencies.
 
 | `agent-metrics-from-scratch` | 10 | A trace is not a metric: the fleet's twelve-field event and the fields its kind carries, a half-open window that makes a tumbling set a partition and refuses an inclusive end, queue depth as a gauge derived from a state machine over the five kinds and never summed, a percentile as a nearest-rank index over exact integers (no float, no interpolation), latency split into the wait, the service and the retry gap with the identity asserted, tokens and micros summed before they are divided and priced by the pool that ran the task, failure and retry rates that name their own denominators and answer floored basis points, windows whose step may not leave a hole, a report recomputed from the events and cross-checked key by key against the fleet's own count of its own run, and a capstone whose budget is spent by the size of an overshoot and whose alert names the window that spent the last of it |
 | `sandbox-capabilities-from-scratch` | 10 | An agent's power as the intersection of declared, granted and affordable, on a world made of data: a capability vocabulary and a per-tool demand that must be a set, a principal's grant whose answer is the missing difference and never a boolean, a path jail that resolves `..` before anything is judged and refuses the sibling root a prefix test would hand over, a network policy of exact `host:port` specs where the port is part of the host's identity, cpu/memory/ticks limits charged all or nothing before the work, secrets that reach the model as a handle, a length and a digest while the leak test knows base64 (padded and stripped), hex (both cases) and the reversed value, an audit line of seven fields always written with a closed reason vocabulary, the six questions — catalogue, grant, jail, host, limit, secret — decided in one order with the line written *before* the act and a denial that reaches the filesystem, the wire, the vault and the meter not at all, a report recomputed from the lines and cross-checked against `VFS.log()`, `Wire.dialled()` and `Vault.reads()` with no denied call allowed in any of them, and a capstone whose answer to "what did it touch" is its audit and not its plan |
-| `infrastructure-from-scratch` | 18 | The building blocks, one module each: URL shortener, consistent hashing, caching (LRU/TTL/aside/stampede), CDN, the four rate limiters, throttling, batching, pooling, stickiness, circuit breaking, queues with DLQ, leaderboards, hot partitions, locality, eventual consistency, idempotency keys, edge computing, capacity math — slot A5, superseding the `system-design/` pile (the 6,000 lines stay as prose material) |
+| `infrastructure-from-scratch` | 51 | One link shortener that grows until it survives two bad minutes: cache, connection pool, rate limits, hash ring, retries and circuit breaker, batching, idempotency, quorums, capacity. One function per stage, simulated time, stage 51 optional with real threads (slot A5; CDN, leaderboards, locality, edge and queues of the former version were dropped, `aws-from-scratch` has the queues) |
 
 ### Legacy — templates and solutions, but no checker (needs a `course.py`)
 
@@ -289,8 +289,8 @@ on it. Start there.
 
 Three adjacent courses deepen it later, and none block it:
 
-- `infrastructure-from-scratch` — queues, idempotency, caching
-  (`system-design`'s built successor). Makes `sqs.py` and `dynamodb.py` click.
+- `infrastructure-from-scratch` — caching, rate limits, faults, idempotency, quorums
+  (`system-design`'s built successor). Makes `dynamodb.py` click.
 - `dynamo-paper` — the paper behind DynamoDB: quorums and partitioning in depth.
 - `deploy-and-debug` — capacity and failure, the operational half.
 

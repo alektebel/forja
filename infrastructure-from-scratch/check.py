@@ -1,99 +1,121 @@
-#!/usr/bin/env python3
-"""Infrastructure From Scratch — solution harness.
+"""Run one small Infrastructure From Scratch stage at a time.
 
-For each of the eighteen stages, load `solutions/<module>.py` and run its
-`_test()`: the shipped answers must pass. Stubs are graded by
-`check_NN.py` / `course.py` (TODO there is expected, not a failure here).
-
-Usage: python3 check.py [N]...  # check specific stages, or all
+    python3 check.py            # stop at the first incomplete stage
+    python3 check.py 1          # run stage 1 only
+    python3 check.py 4 6        # run stages 4 through 6
+    python3 check.py --all      # see every stage
 """
 
-import os
+import json
+import pathlib
+import signal
 import sys
-import shutil
-import tempfile
 import traceback
+from typing import Callable, List, Tuple
 
-COURSE_DIR = os.path.dirname(os.path.abspath(__file__))
-TEMPLATES_DIR = os.path.join(COURSE_DIR, "templates")
-SOLUTIONS_DIR = os.path.join(COURSE_DIR, "solutions")
+sys.dont_write_bytecode = True
+from stage_checks import CHECKS as STAGE_CHECKS
 
-# One stage per topic module, in the order course.py grades them.
-STAGES = [
-    (1, "url_shortener.py"),
-    (2, "consistent_hash.py"),
-    (3, "cache.py"),
-    (4, "cdn_caching.py"),
-    (5, "rate_limiter.py"),
-    (6, "throttling.py"),
-    (7, "request_batching.py"),
-    (8, "connection_pooling.py"),
-    (9, "session_stickiness.py"),
-    (10, "circuit_breaker.py"),
-    (11, "message_queue.py"),
-    (12, "leaderboard.py"),
-    (13, "hot_partition_mitigation.py"),
-    (14, "data_locality.py"),
-    (15, "eventual_consistency.py"),
-    (16, "idempotency_keys.py"),
-    (17, "edge_computing.py"),
-    (18, "capacity_planner.py"),
+ROOT = pathlib.Path(__file__).parent
+LESSONS = json.loads((ROOT / "lessons.json").read_text(encoding="utf-8"))
+assert [lesson["id"] for lesson in LESSONS] == list(range(1, len(STAGE_CHECKS) + 1))
+CHECKS: List[Tuple[str, str, Callable[[], None]]] = [
+    (lesson["file"], lesson["title"], check)
+    for lesson, check in zip(LESSONS, STAGE_CHECKS)
 ]
 
+PASS, FAIL, TODO, ERROR = "PASS", "FAIL", "TODO", "ERROR"
+GREEN, RED, YELLOW, GREY, BOLD, RESET = (
+    "\033[32m", "\033[31m", "\033[33m", "\033[90m", "\033[1m", "\033[0m")
 
-def check_one(stage_num, filename):
-    """Run checks for one stage. Returns True on success."""
-    template_path = os.path.join(TEMPLATES_DIR, filename)
-    solution_path = os.path.join(SOLUTIONS_DIR, filename)
 
-    if not os.path.exists(template_path):
-        print(f"  {stage_num}: SKIP — template not found")
-        return True
+SECONDS = {"s50": 60}      # two simulated minutes: a few seconds, more on a slow machine
 
-    if not os.path.exists(solution_path):
-        print(f"  {stage_num}: SKIP — solution not found")
-        return True
 
-    # Create temp dir with solution
-    tmpdir = tempfile.mkdtemp(prefix=f"infra-stage{stage_num}-")
-    dst = os.path.join(tmpdir, filename)
-    shutil.copy(solution_path, dst)
+def _too_long(*_):
+    raise AssertionError("This did not finish. Is there a loop that never moves on, or a "
+                         "new value that you compute but do not keep?")
 
+
+def run_one(check: Callable[[], None]) -> Tuple[str, str]:
+    timed = hasattr(signal, "SIGALRM")      # not on Windows
+    if timed:
+        signal.signal(signal.SIGALRM, _too_long)
+        signal.alarm(SECONDS.get(check.__name__, 15))
     try:
-        import importlib.util
-        spec = importlib.util.spec_from_file_location(f"module_{stage_num}", dst)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-
-        # Run _test() if present
-        if hasattr(mod, "_test"):
-            mod._test()
-
-        return True
-    except NotImplementedError:
-        print(f"  {stage_num}: TEMPLATE FAIL — stage still stub")
-        return False
-    except Exception:
-        print(f"  {stage_num}: CRASH — {traceback.format_exc()[:200]}")
-        return False
+        return _run(check)
     finally:
-        shutil.rmtree(tmpdir, ignore_errors=True)
+        if timed:
+            signal.alarm(0)
 
 
-def main(argv):
-    stages_to_check = [int(a) for a in argv] if argv else STAGES
-    results = []
+def _run(check: Callable[[], None]) -> Tuple[str, str]:
+    try:
+        check()
+        return PASS, ""
+    except NotImplementedError as exc:
+        return TODO, str(exc)
+    except AssertionError as exc:
+        return FAIL, str(exc) or "assertion failed"
+    except Exception as exc:  # noqa: BLE001
+        where = ""
+        for frame in reversed(traceback.extract_tb(sys.exc_info()[2])):
+            if frame.filename.endswith(".py") and frame.filename != __file__:
+                where = f" at {pathlib.Path(frame.filename).name}:{frame.lineno}"
+                break
+        return ERROR, f"{type(exc).__name__}: {exc}{where}"
 
-    for stage_num, filename in STAGES:
-        if argv and stage_num not in stages_to_check:
+
+def main(argv: List[str]) -> int:
+    keep_going = "--all" in argv
+    wanted = [int(arg) for arg in argv if arg.isdigit()]
+    if len(wanted) > 1:
+        wanted = list(range(min(wanted), max(wanted) + 1))
+    if wanted and (min(wanted) < 1 or max(wanted) > len(CHECKS)):
+        print(f"Stage must be between 1 and {len(CHECKS)}.")
+        return 2
+
+    print(f"\n{BOLD}Infrastructure From Scratch — progress check{RESET}\n")
+    passed = failed = todo = 0
+    first_gap = None
+    for index, (filename, title, check) in enumerate(CHECKS, start=1):
+        if wanted and index not in wanted:
             continue
-        ok = check_one(stage_num, filename)
-        results.append((stage_num, ok))
+        status, detail = run_one(check)
+        optional = " (optional)" if LESSONS[index - 1]["optional"] else ""
+        if status == PASS:
+            passed += 1
+            print(f"  {GREEN}✓{RESET} {index:>2}. {filename:<16} {title}{optional}")
+        elif status == TODO:
+            todo += 1
+            first_gap = first_gap or index
+            print(f"  {GREY}·{RESET} {index:>2}. {filename:<16} {title}{optional}")
+            print(f"      {GREY}not implemented yet{(' — ' + detail) if detail else ''}{RESET}")
+            if not keep_going and not wanted:
+                break
+        else:
+            failed += 1
+            first_gap = first_gap or index
+            color = RED if status == FAIL else YELLOW
+            print(f"  {color}✗{RESET} {index:>2}. {filename:<16} {title}{optional}")
+            print(f"      {color}{detail}{RESET}")
+            if not keep_going and not wanted:
+                break
 
-    passed = sum(1 for _, ok in results if ok)
-    total = len(results)
-    print(f"\n{passed}/{total} stages passed")
-    return 0 if passed == total else 1
+    total = len(wanted) if wanted else len(CHECKS)
+    print(f"\n  {passed}/{total} passing", end="")
+    if failed:
+        print(f", {failed} failing", end="")
+    if todo:
+        print(f", {todo} to write", end="")
+    print()
+    if first_gap:
+        filename, title, _ = CHECKS[first_gap - 1]
+        print(f"\n  Next: stage {first_gap} — {title} ({filename})")
+        print(f"  Read: forja guide infrastructure-from-scratch {first_gap}\n")
+    elif passed == len(CHECKS):
+        print("\n  All Infrastructure From Scratch stages pass.\n")
+    return 1 if failed or (wanted and todo) else 0
 
 
 if __name__ == "__main__":
