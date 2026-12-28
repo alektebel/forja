@@ -40,9 +40,9 @@ them wrong fails in a way that is very hard to see:
    token and what was expected.
 
 The ISA is deliberately the same family as the one in `compiler-and-vgpu`
-(phase G1): 32-bit words, 16 registers, the same field layout, and the same
-`li`/`mov`/`jal` shapes — so a program written in that course's assembler
-assembles here. This course adds the memory sizes (`lb`/`sb`), the compares
+(phase G1): 32-bit words with the operation first, then up to three registers and
+an immediate. The instructions differ, so a program for one machine does not run
+on the other. This course adds the memory sizes (`lb`/`sb`), the compares
 (`slt`/`sltu`), and the flags the ALU reports, because a datapath has to have
 them.
 

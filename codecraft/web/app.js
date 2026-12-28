@@ -429,6 +429,7 @@ const HOME_MORE = [
   ["mcp", "mcp-from-scratch", "MCP server", "AI", "Tools, resources and the protocol wire", "mcp"],
   ["agent-harness", "agent-harness-from-scratch", "Agent harness", "AI", "Environments, rollouts and scoring", "harness"],
   ["context-caching", "context-caching", "KV cache", "AI", "Prefix, paged and radix caches", "kvcache"],
+  ["compiler-and-vgpu", "compiler-and-vgpu", "Compiler and virtual GPU", "Systems", "Two machines, a parser, registers, lanes that disagree", "vgpu"],
   ["cuda", "cuda-from-scratch", "CUDA kernels", "Systems", "Threads, blocks, shared memory", "cuda"],
   ["cpu", "cpu-from-scratch", "CPU", "Systems", "An ISA, a decoder and a pipeline", "cpu"],
   ["os", "os-from-scratch", "Operating system", "Systems", "Processes, paging, syscalls", "os"],

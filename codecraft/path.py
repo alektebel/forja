@@ -250,9 +250,9 @@ PHASES = [
     ("G", "GPU, CPU and the machine stack", [
         {"id": "G1", "title": "Compiler + Virtual GPU", "course": "compiler-and-vgpu",
          "kind": "ready", "prereq": [],
-         "why": "One ISA, two machines: assembler, front end, register allocation "
-                "with spilling, SIMT divergence. 12 checks. The right first systems "
-                "course before real CUDA."},
+         "why": "One ISA, two machines: a CPU, an assembler, a compiler with "
+                "register allocation, and a GPU where lanes disagree. 56 stages, "
+                "one function each. The right first systems course before real CUDA."},
         {"id": "G2", "title": "CUDA From Scratch", "course": "cuda-from-scratch",
          "kind": "legacy", "prereq": ["G1"],
          "why": "Kernels from vector add to a network. Needs a GPU and a checker "
@@ -584,8 +584,8 @@ PHASES = [
                 "distillation."},
         {"id": "I1", "title": "Systems & GPU Foundations", "course": "compiler-and-vgpu",
          "kind": "ready", "prereq": ["G1"],
-         "why": "The silicon half: thread blocks, warps and SIMT divergence are G1's "
-                "12 checks; then author gpu-architecture-from-scratch for the memory "
+         "why": "The silicon half: groups of threads and SIMT divergence are the "
+                "last 8 stages of G1; then author gpu-architecture-from-scratch for the memory "
                 "hierarchy (banks, coalescing, TLB, PCIe vs NVLink) and the matmul "
                 "kernel, as a simulator plus a roofline, with the CUDA/cuBLAS profile "
                 "as the runbook. C++ and Rust belong here too: one kernel each, "

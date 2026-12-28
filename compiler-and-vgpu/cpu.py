@@ -1,108 +1,77 @@
 """
-Step 3 — The scalar CPU. Complete Solution.
+The CPU: one thread, one instruction after the other.
 
-Fetch, decode, execute. One instruction at a time, one thread.
-
-DESIGN DECISION — interpret decoded instructions, or decode every cycle?
-  A real CPU decodes the 32-bit word each fetch. We could keep the decoded
-  Instruction objects and skip that entirely.
-  CHOSEN: decode every cycle, from the encoded words. It is slower and it is
-  the point: the machine's input is MEMORY, not a Python list of objects. Doing
-  it this way means self-modifying code, jumping into data, and a corrupted
-  encoding all behave the way they really would.
+DESIGN DECISION: does the machine run Python objects or numbers?
+  Objects would be faster here.
+  CHOSEN: numbers. A real machine finds 32 bits in its memory and has to work out what
+  they mean, every time.
 """
 
-from typing import Dict, List, Optional
+from bits import decode, divide, wrap
+from isa import MEMORY, REGISTERS, Fault
 
-from isa import BY_NAME, NUM_REGISTERS, Instruction, decode, encode
+
+def alu(op, a, b):
+    """The result of a calculation, wrapped to 32 bits. LT and EQ give 1 or 0."""
+    # TODO: stage 7: The part that calculates
+    raise NotImplementedError("alu")
 
 
-class CPUError(Exception):
-    pass
+class Thread:
+    """What belongs to one thread: its number, its registers and its own slots."""
+
+    def __init__(self, tid):
+        self.tid = tid
+        self.registers = [0] * REGISTERS
+        self.slots = {}
+
+    def compute(self, ins):
+        """Do LI, MOV, TID or a calculation: work out a number and put it into register d."""
+        # TODO: stage 8: Registers
+        raise NotImplementedError("Thread.compute")
+
+    def access(self, ins, memory):
+        """Do LD, ST, GET or PUT. Fault if LD or ST uses an address outside `memory`."""
+        # TODO: stage 9: Memory
+        raise NotImplementedError("Thread.access")
+
+    def do(self, ins, memory):
+        """Given: sends each instruction to the right place."""
+        if ins.op in MEMORY:
+            self.access(ins, memory)
+        else:
+            self.compute(ins)
 
 
 class CPU:
-    """A scalar machine: 16 registers, a flat word-addressed memory, one PC."""
+    def __init__(self, words, memory, tid=0):
+        self.words, self.memory, self.thread = words, memory, Thread(tid)
+        self.pc = 0             # the number of the next instruction
+        self.steps = 0          # how many instructions it has done
+        self.halted = False
 
-    def __init__(self, memory_words: int = 4096, trace: bool = False):
-        self.registers: List[int] = [0] * NUM_REGISTERS
-        self.memory: List[int] = [0] * memory_words
-        self.pc: int = 0
-        self.halted: bool = False
-        self.cycles: int = 0
-        self.trace = trace
-        self.program: List[int] = []
+    def fetch(self):
+        """The instruction at self.pc, decoded. Fault if the program has no such word."""
+        # TODO: stage 10: Which one is next?
+        raise NotImplementedError("CPU.fetch")
 
-    def load(self, words: List[int], data: Optional[Dict[int, int]] = None) -> None:
-        """Load a program and optionally seed data memory.
+    def next_pc(self, ins):
+        """Where to go after `ins`: for JMP and JZ perhaps to imm, else to the next word."""
+        # TODO: stage 11: Jump
+        raise NotImplementedError("CPU.next_pc")
 
-        TODO: store the words, reset pc/halted/cycles/registers, then write any
-        `data` entries into memory.
+    def step(self):
+        """Do one instruction: fetch it, count it, do its work, move self.pc."""
+        # TODO: stage 12: One step
+        raise NotImplementedError("CPU.step")
 
-        DESIGN DECISION — one address space or two?
-          Real machines mostly share one (von Neumann); GPUs and
-          microcontrollers often separate them (Harvard).
-          CHOSEN: separate. Instructions live in self.program, data in
-          self.memory. It removes a class of confusing bugs where a store
-          silently overwrites code — not the lesson here — and it matches the
-          vGPU in step 6, where they really are separate.
-        """
-        raise NotImplementedError
-
-    def step(self) -> Optional[Instruction]:
-        """Execute one instruction. Return it, or None if already halted.
-
-        TODO:
-        1. Return None if halted. Raise CPUError if pc is outside the program —
-           "pc 41 outside 0..12" is a real error message; an IndexError is not.
-        2. decode(self.program[self.pc]).  Decode from the WORD, not from a
-           stored Instruction: the machine's input is memory.
-        3. next_pc = pc + 1, then a branch per opcode:
-             LI/MOV/ADD/SUB/MUL/DIV/MOD/ADDI  arithmetic
-             CMPLT/CMPGT/CMPEQ                write 1 or 0 into rd
-             LD/ST                            address = reg[rs1] + imm
-             JMP/JZ/JNZ                       assign next_pc
-             HALT                             set self.halted
-        4. Guard division and modulo by zero, and bounds-check every memory
-           access through self._address.
-        5. If the opcode is GPU-only, say so explicitly — a scalar CPU has no
-           lanes to diverge. A generic "unknown instruction" would send you
-           looking in the wrong place.
-        6. Set self.pc = next_pc and increment self.cycles.
-        """
-        raise NotImplementedError
-
-    def _address(self, address: int) -> int:
-        """TODO: bounds-check and return the address, or raise CPUError."""
-        raise NotImplementedError
-
-    def run(self, max_cycles: int = 100_000) -> int:
-        """TODO: step until halted; return the cycle count.
-
-        Raise CPUError if max_cycles is exceeded. This is not decoration: the
-        first bug most people hit is an inverted loop condition, and without the
-        cap the machine hangs instead of telling you where it is stuck.
-        """
-        raise NotImplementedError
-
-    def dump(self, registers: int = 8, memory: int = 0) -> str:
-        """TODO: a one-line register (and optional memory) dump for debugging."""
-        raise NotImplementedError
+    def run(self, most=1_000_000):
+        """Step until HALT. Fault after `most` steps: the program probably never ends."""
+        # TODO: stage 13: Run to the end
+        raise NotImplementedError("CPU.run")
 
 
-def _demo() -> None:
-    """Once implemented, verify:
-
-    1. SUM_TO_N with n=5 leaves 15 in r2. Trace it and watch the loop.
-    2. Cycles grow linearly with n — 5 instructions per iteration, which you
-       can read straight off the source.
-    3. A load/store program doubles [3, 7, 11, 13] into memory at 100.
-    4. Every error is reported, not guessed at: out-of-range address, division
-       by zero, an infinite loop hitting the cycle cap, and a GPU instruction
-       on the CPU.
-    """
-    raise NotImplementedError
-
-
-if __name__ == "__main__":
-    _demo()
+def run_threads(words, memory, threads):
+    """Run the program once for each thread, 0 to threads - 1. Returns the steps of all."""
+    # TODO: stage 14: One program, many threads
+    raise NotImplementedError("run_threads")

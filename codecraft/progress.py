@@ -34,7 +34,7 @@ BASELINE = {
     "dynamo-paper": 70,
     "aws-from-scratch": 69,
     "deploy-and-debug": 34,
-    "compiler-and-vgpu": 53,
+    "compiler-and-vgpu": 56,
 }
 
 # Suffix -> (primary marker that cannot lie, fallback comment marker). The

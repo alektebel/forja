@@ -1,0 +1,1016 @@
+[
+  {
+    "id": 1,
+    "file": "bits.py",
+    "title": "Only 32 bits",
+    "target": "wrap",
+    "optional": false,
+    "tags": [
+      "bits"
+    ],
+    "context": "You will build two machines, and a compiler that writes programs for them. Their numbers have 32 bits. When a result is too large, the machine keeps the lowest 32 bits, and no error appears.",
+    "task": "Return what is left of `number` in 32 bits. After the largest value, 2**31 - 1, comes the smallest, -2**31, as on a clock.",
+    "example": ">>> wrap(2147483647)\n2147483647\n>>> wrap(2147483648)\n-2147483648",
+    "predict": "A game counts your points on such a machine. What happens to the best player?",
+    "hints": [
+      "A clock counts with a remainder. Here the circle has 2**32 places.",
+      "The circle should begin at -2**31 and not at 0. You can move the number, take the remainder, and move it back."
+    ]
+  },
+  {
+    "id": 2,
+    "file": "bits.py",
+    "title": "Divide like a machine",
+    "target": "divide",
+    "optional": false,
+    "tags": [
+      "bits"
+    ],
+    "context": "In Python, -7 // 2 is -4, because it always rounds down. Almost every processor cuts off the part after the point and gives -3.",
+    "task": "Return a / b without the part after the point, for positive and negative whole numbers. b is never 0.",
+    "example": ">>> divide(7, 2)\n3\n>>> divide(-7, 2)\n-3",
+    "predict": "What is -1 / 5 on a machine, and what is -1 // 5 in Python?",
+    "hints": [
+      "Work without signs first. Then ask what sign the result has.",
+      "abs gives a number without its sign, and // is right as long as nothing is negative."
+    ]
+  },
+  {
+    "id": 3,
+    "file": "bits.py",
+    "title": "Write a field",
+    "target": "put",
+    "optional": false,
+    "tags": [
+      "bits"
+    ],
+    "context": "An instruction must fit into one number of 32 bits. So the number is cut into fields: some bits for the operation, some for each register. Bit 0 is the rightmost.",
+    "task": "Return `word` with `value` written into the field that has `bits` bits and begins at bit `low`. The field is still empty. A value that is too large loses its upper bits. Store a negative one as value + 2**bits.",
+    "example": ">>> bin(put(0, 5, low=4, bits=4))\n'0b1010000'\n>>> bin(put(0, -1, low=0, bits=4))\n'0b1111'",
+    "predict": "A field has 4 bits. What would happen to its neighbour if you wrote 20 into it?",
+    "hints": [
+      "<< moves a number to the left, and | puts two numbers together.",
+      "The remainder by 2**bits is right for negative values too."
+    ]
+  },
+  {
+    "id": 4,
+    "file": "bits.py",
+    "title": "Read a field",
+    "target": "take",
+    "optional": false,
+    "tags": [
+      "bits"
+    ],
+    "context": "The machine finds a word and needs the parts back. A field with -1 in it holds only ones, the same as the largest positive number. So somebody must say which one is meant.",
+    "task": "Return the value in the field that has `bits` bits and begins at bit `low`. If `signed` is true, the upper half of the possible values stands for negative numbers.",
+    "example": ">>> take(0b11110000, low=4, bits=4)\n15\n>>> take(0b11110000, low=4, bits=4, signed=True)\n-1",
+    "predict": "A signed field has 4 bits. Which numbers fit in it?",
+    "hints": [
+      "Move the word to the right, then keep only the lowest bits.",
+      "How does put store a negative value? Do the opposite."
+    ]
+  },
+  {
+    "id": 5,
+    "file": "bits.py",
+    "title": "An instruction is a number",
+    "target": "encode",
+    "optional": false,
+    "tags": [
+      "bits"
+    ],
+    "context": "Now a whole instruction becomes one 32-bit number, which is called a word. isa.py holds the plan: LAYOUT says where each field is, FIELDS which fields an operation uses, and CODES its number.",
+    "task": "Return the word for `ins`: the number of the operation in the field \"op\", and each field that the operation uses in its place.",
+    "example": ">>> encode(Ins(\"LI\", d=2, imm=5))       # LI has number 1\n75497477\n>>> 1 * 2**26 + 2 * 2**22 + 5\n75497477",
+    "predict": "Two different instructions give the same word. Could the machine tell them apart?",
+    "hints": [
+      "LAYOUT[\"op\"] is a pair, (low, bits). A star hands both to put.",
+      "getattr(ins, \"d\") reads the field with that name."
+    ]
+  },
+  {
+    "id": 6,
+    "file": "bits.py",
+    "title": "And back again",
+    "target": "decode",
+    "optional": false,
+    "tags": [
+      "bits"
+    ],
+    "context": "The machine reads a word and must know what to do. But a wrong jump could land on anything, also on a word that is no instruction.",
+    "task": "Return the Ins in `word`: its operation, and the fields that this operation uses. Only imm is signed. Raise Fault if no operation has that number.",
+    "example": ">>> decode(75497477)\nIns(op='LI', d=2, a=0, b=0, imm=5)",
+    "predict": "There are 6 bits for the operation, and isa.py has 22 operations. How many numbers of operations are nonsense?",
+    "hints": [
+      "First find the operation. It tells you which fields to read.",
+      "Ins(op, **fields) makes an instruction from a dict."
+    ]
+  },
+  {
+    "id": 7,
+    "file": "cpu.py",
+    "title": "The part that calculates",
+    "target": "alu",
+    "optional": false,
+    "tags": [
+      "cpu"
+    ],
+    "context": "Every processor has a part that takes two numbers and gives one: the ALU. It knows seven operations, and nothing else.",
+    "task": "Return the result of `op` for a and b, wrapped to 32 bits: ADD, SUB, MUL, DIV, MOD, LT (1 if a < b, else 0) or EQ. MOD is what DIV leaves over: a - b * divide(a, b). DIV and MOD by 0 raise Fault.",
+    "example": ">>> alu(\"MOD\", -7, 2)\n-1\n>>> alu(\"LT\", 3, 5)\n1",
+    "predict": "What is -7 % 5 in Python, and what is it here?",
+    "hints": [
+      "wrap and divide already do the hard parts.",
+      "Wrap at the end, once for all operations."
+    ]
+  },
+  {
+    "id": 8,
+    "file": "cpu.py",
+    "title": "Registers",
+    "target": "Thread.compute",
+    "optional": false,
+    "tags": [
+      "cpu"
+    ],
+    "context": "A thread is one run of a program. It has eight registers to work with, and a number of its own, tid. Later many threads will run the same program.",
+    "task": "Do one instruction by changing self.registers. LI puts imm into register d, MOV copies register a to d, TID puts self.tid into d. All others put the result of alu for registers a and b into d.",
+    "example": ">>> t.registers\n[0, 6, 7, 0, 0, 0, 0, 0]\n>>> t.compute(Ins(\"MUL\", d=0, a=1, b=2))\n>>> t.registers[0]\n42",
+    "predict": "ins.a is 2. Is that the number to calculate with?",
+    "hints": [
+      "ins.a is the number of a register. The value is inside that register.",
+      "ins.op is just what alu wants to know."
+    ]
+  },
+  {
+    "id": 9,
+    "file": "cpu.py",
+    "title": "Memory",
+    "target": "Thread.access",
+    "optional": false,
+    "tags": [
+      "cpu"
+    ],
+    "context": "Eight numbers are not much. The memory is a list that all threads share. Each thread also has slots of its own, where it can put things away.",
+    "task": "LD reads memory[register a] into register d. ST writes register b to memory[register a]. GET reads self.slots[imm] into d, and PUT writes register a to self.slots[imm]. If LD or ST has an address outside the memory, raise Fault.",
+    "example": ">>> t.registers[1] = 3\n>>> t.access(Ins(\"LD\", d=0, a=1), memory=[10, 20, 30, 40])\n>>> t.registers[0]\n40",
+    "predict": "In Python, memory[-1] is the last number. What should the machine do?",
+    "hints": [
+      "The address is the number in register a, not a itself.",
+      "Only LD and ST can go outside. GET and PUT use another place."
+    ]
+  },
+  {
+    "id": 10,
+    "file": "cpu.py",
+    "title": "Which one is next?",
+    "target": "CPU.fetch",
+    "optional": false,
+    "tags": [
+      "cpu"
+    ],
+    "context": "The program is a list of words. The machine keeps the number of the next one in self.pc, the program counter.",
+    "task": "Return the instruction at self.pc, decoded. If the program has no word with that number, raise Fault.",
+    "example": ">>> CPU([encode(Ins(\"HALT\"))], memory=[]).fetch()\nIns(op='HALT', d=0, a=0, b=0, imm=0)",
+    "predict": "A program forgets its HALT. What happens after the last instruction?",
+    "hints": [
+      "You wrote decode already.",
+      "A negative number is outside too. Python would not complain about it."
+    ]
+  },
+  {
+    "id": 11,
+    "file": "cpu.py",
+    "title": "Jump",
+    "target": "CPU.next_pc",
+    "optional": false,
+    "tags": [
+      "cpu"
+    ],
+    "context": "Until now a program can only go down. A jump lets it go elsewhere: back for a loop, forward for an if.",
+    "task": "Return the number of the instruction after `ins`. JMP goes to imm. JZ goes to imm if register a holds 0. In all other cases it is the next one.",
+    "example": ">>> cpu.pc = 4\n>>> cpu.next_pc(Ins(\"JMP\", imm=1)), cpu.next_pc(Ins(\"LI\", d=1, imm=1))\n(1, 5)",
+    "predict": "How do you build a loop with only JMP and JZ?",
+    "hints": [
+      "The registers are in self.thread.",
+      "This only answers a question. Do not change self.pc."
+    ]
+  },
+  {
+    "id": 12,
+    "file": "cpu.py",
+    "title": "One step",
+    "target": "CPU.step",
+    "optional": false,
+    "tags": [
+      "cpu"
+    ],
+    "context": "You have all the parts. A processor does nothing but this, billions of times each second: fetch, do, go on.",
+    "task": "Fetch the instruction and add 1 to self.steps. HALT sets self.halted to True. JMP and JZ have nothing to do. All others go to self.thread.do with self.memory. At the end, set self.pc to the next instruction.",
+    "example": ">>> cpu.step()\n>>> cpu.pc, cpu.steps\n(1, 1)",
+    "predict": "What if you added 1 to self.pc first, and then asked next_pc?",
+    "hints": [
+      "fetch and next_pc are both waiting for you.",
+      "next_pc works for every instruction, also for HALT."
+    ]
+  },
+  {
+    "id": 13,
+    "file": "cpu.py",
+    "title": "Run to the end",
+    "target": "CPU.run",
+    "optional": false,
+    "tags": [
+      "cpu"
+    ],
+    "context": "A program can have a loop that never ends. Nobody can write a function that always finds that out beforehand. But you can lose patience.",
+    "task": "Step until self.halted is True. If the program has done `most` steps and has still not stopped, raise Fault.",
+    "example": ">>> cpu.run()\n>>> cpu.halted\nTrue",
+    "predict": "A program needs exactly `most` steps. Is that too many?",
+    "hints": [
+      "Look at the number of steps before each step, not after it.",
+      "self.steps already counts."
+    ]
+  },
+  {
+    "id": 14,
+    "file": "cpu.py",
+    "title": "One program, many threads",
+    "target": "run_threads",
+    "optional": false,
+    "tags": [
+      "cpu"
+    ],
+    "context": "To draw a picture, you write a program for one point and run it once for each point. Its tid says which point it is. GPUs are made for this, but a CPU can do it one by one.",
+    "task": "Run the program once for each tid from 0 to threads - 1, each with a new CPU. All share `memory`. Return the steps of all runs together.",
+    "example": ">>> memory = [0, 0, 0]\n>>> run_threads(words, memory, threads=3)     # memory[tid] = tid\n9\n>>> memory\n[0, 1, 2]",
+    "predict": "Why a new CPU for each thread, and not the same one again?",
+    "hints": [
+      "CPU takes the words, the memory and the tid.",
+      "Every CPU counts its own steps."
+    ]
+  },
+  {
+    "id": 15,
+    "file": "assembler.py",
+    "title": "Parts of a line",
+    "target": "split_line",
+    "optional": false,
+    "tags": [
+      "assembler"
+    ],
+    "context": "Nobody wants to write 75497477. An assembler lets you write LI r2, 5 instead. It begins with the text of one line.",
+    "task": "Return the parts of the line as a list. Commas only separate, and # begins a comment. An empty line gives an empty list.",
+    "example": ">>> split_line(\"  ADD r1, r2,r3   # sum\")\n['ADD', 'r1', 'r2', 'r3']",
+    "predict": "What should happen with a line that holds only a comment?",
+    "hints": [
+      "Get rid of the comment first.",
+      "What if every comma were a blank?"
+    ]
+  },
+  {
+    "id": 16,
+    "file": "assembler.py",
+    "title": "Where is the label?",
+    "target": "find_labels",
+    "optional": false,
+    "tags": [
+      "assembler"
+    ],
+    "context": "To jump you need the number of an instruction. Counting by hand goes wrong with every new line. So you give the place a name: a label.",
+    "task": "`lines` are lists of parts. A label is a line with one part that ends in \":\" (is_label says so). Return a dict from each name, without the \":\", to the number of the instruction after it. Labels and empty lines are no instructions.",
+    "example": ">>> find_labels([[\"top:\"], [\"TID\", \"r1\"], [], [\"end:\"], [\"HALT\"]])\n{'top': 0, 'end': 1}",
+    "predict": "A jump goes to a label further down. Why must you read all lines before you translate the first?",
+    "hints": [
+      "Count only the lines that become an instruction.",
+      "Two labels can stand one after the other. Then both have the same number."
+    ]
+  },
+  {
+    "id": 17,
+    "file": "assembler.py",
+    "title": "What does r2 mean?",
+    "target": "operand",
+    "optional": false,
+    "tags": [
+      "assembler"
+    ],
+    "context": "What follows LI in LI r2, 5 are its operands. r2 is a register and 5 is a number. In JMP top, top is a place.",
+    "task": "Fields d, a and b need a register: \"r5\" is 5. The field imm needs a label, or a number from SMALLEST to LARGEST. Everything else raises CompileError(line, message).",
+    "example": ">>> operand(\"r5\", \"d\", {}, line=1)\n5\n>>> operand(\"top\", \"imm\", {\"top\": 7}, line=1)\n7",
+    "predict": "imm has 14 bits and can be negative. What would LI r1, 9000 do if nobody checked the size?",
+    "hints": [
+      "There are two families of fields. Decide that first.",
+      "int() raises ValueError for a text that is no number."
+    ]
+  },
+  {
+    "id": 18,
+    "file": "assembler.py",
+    "title": "One line, one instruction",
+    "target": "build",
+    "optional": false,
+    "tags": [
+      "assembler"
+    ],
+    "context": "Now all parts of a line. Most mistakes happen here: a wrong name, or one operand too few. A good message saves an hour.",
+    "task": "Return the Ins for `parts`, with operand for each field in FIELDS. If the operation does not exist, or the number of operands is wrong, raise CompileError(line, message).",
+    "example": ">>> build([\"LI\", \"r1\", \"5\"], {}, line=1)\nIns(op='LI', d=1, a=0, b=0, imm=5)",
+    "predict": "Look at ST in isa.py. In ST r1, r2, which one is the address?",
+    "hints": [
+      "FIELDS says which fields, in the order in which they are written.",
+      "zip walks along the fields and the operands together."
+    ]
+  },
+  {
+    "id": 19,
+    "file": "assembler.py",
+    "title": "From text to program",
+    "target": "assemble",
+    "optional": false,
+    "tags": [
+      "assembler"
+    ],
+    "context": "All parts are there. After this stage you can write a program by hand, and `python3 run.py` shows one.",
+    "task": "Return the program as a list of words: split all lines, find the labels, and encode each line that is an instruction. For the messages, count all lines from 1, also the empty ones and the labels.",
+    "example": ">>> assemble(\"start:\\n    LI r2, 5\\n    JMP start\")\n[75497477, 1006632960]",
+    "predict": "A mistake is in line 9, but line 3 is empty. Which number should the message show?",
+    "hints": [
+      "Three steps, and the first two need all lines.",
+      "enumerate can begin at 1."
+    ]
+  },
+  {
+    "id": 20,
+    "file": "lexer.py",
+    "title": "What does not matter",
+    "target": "skip",
+    "optional": false,
+    "tags": [
+      "lexer"
+    ],
+    "context": "Now a real language: x = 2 * (y + 1); instead of ten lines of ADD. The compiler reads it character by character. Blanks and comments mean nothing to it.",
+    "task": "Return the first place from `at` on that is neither blank nor in a comment. A comment begins with // and goes to the end of the line. A new line is blank as well.",
+    "example": ">>> skip(\"  // hi\\n  x\", 0)\n10\n>>> skip(\"a / b\", 2)\n2",
+    "predict": "The comment is in the last line, and there is no new line after it. Where do you stop?",
+    "hints": [
+      "After a comment there can be blanks, and then another comment.",
+      "text.startswith(\"//\", at) looks at a place in the middle, and does not mind the end of the text."
+    ]
+  },
+  {
+    "id": 21,
+    "file": "lexer.py",
+    "title": "The next word",
+    "target": "next_token",
+    "optional": false,
+    "tags": [
+      "lexer"
+    ],
+    "context": "A compiler does not think in letters. It wants to know: here is a name, here is a number, here is <=.",
+    "task": "Return (kind, text, line) for the token at `at`. read_word(text, at) is given. Digits are a \"number\". A word in KEYWORDS is a \"key\", any other is a \"name\". For a \"symbol\" take the first in SYMBOLS that fits. A word like 2x, or anything else, raises CompileError.",
+    "example": ">>> next_token(\"x <= 10\", 2, line=1)\n('symbol', '<=', 1)\n>>> next_token(\"iffy = 1\", 0, line=1)\n('name', 'iffy', 1)",
+    "predict": "Why does <= stand before < in SYMBOLS?",
+    "hints": [
+      "read_word gives you the whole word, or empty text if there is a symbol.",
+      "Look at the first character of the word to find words like 2x."
+    ]
+  },
+  {
+    "id": 22,
+    "file": "lexer.py",
+    "title": "All of them",
+    "target": "tokens",
+    "optional": false,
+    "tags": [
+      "lexer"
+    ],
+    "context": "The last part of reading: the whole text becomes a list. From here on nobody looks at characters again.",
+    "task": "Return all tokens, each with its line, counted from 1. At the end add (\"end\", \"\", line) with the number of the last line.",
+    "example": ">>> tokens(\"x\\n= 1\")\n[('name', 'x', 1), ('symbol', '=', 2), ('number', '1', 2), ('end', '', 2)]",
+    "predict": "What is the list for an empty text?",
+    "hints": [
+      "The length of the token's text tells you how far to go.",
+      "The line is the number of line ends before this place, plus 1."
+    ]
+  },
+  {
+    "id": 23,
+    "file": "parse.py",
+    "title": "The smallest parts",
+    "target": "Parser.primary",
+    "optional": false,
+    "tags": [
+      "parse"
+    ],
+    "context": "Now tokens become a tree, because 2 * (y + 1) has parts inside parts. The ends of the tree are the simplest: a number, a variable, or something in ( ).",
+    "task": "Return (\"num\", 5) for a number, (\"var\", \"x\") for a name, (\"tid\",) for tid, self.memory() for mem, and what is inside for ( ), read with self.expression(). For anything else raise self.error(\"...\"). Go past all you use. self.kind(), self.peek(), self.next() and self.expect() are given.",
+    "example": ">>> Parser(\"5\").primary()\n('num', 5)\n>>> Parser(\"x\").primary()\n('var', 'x')",
+    "predict": "Why do the parentheses not appear in the tree?",
+    "hints": [
+      "peek only looks, next also goes on.",
+      "Inside ( ) there is a whole expression. If the next token is not a (, expect makes the error message for you."
+    ]
+  },
+  {
+    "id": 24,
+    "file": "parse.py",
+    "title": "Minus one",
+    "target": "Parser.unary",
+    "optional": false,
+    "tags": [
+      "parse"
+    ],
+    "context": "-x is not a leaf, and it is no calculation with two sides either. But it is the same as 0 - x, and then the machine needs nothing new.",
+    "task": "If the next token is \"-\", go past it and return (\"-\", (\"num\", 0), operand). The operand may begin with another minus. Without a minus, return self.primary().",
+    "example": ">>> Parser(\"-x\").unary()\n('-', ('num', 0), ('var', 'x'))",
+    "predict": "What is the tree for --x?",
+    "hints": [
+      "The part after a minus is what this function reads: call it again.",
+      "Only the text \"-\" matters, not the kind."
+    ]
+  },
+  {
+    "id": 25,
+    "file": "parse.py",
+    "title": "Times before plus",
+    "target": "Parser.binary",
+    "optional": false,
+    "tags": [
+      "parse"
+    ],
+    "context": "1 + 2 * 3 is 7 and not 9. And 9 - 3 - 2 is 4 and not 8. One function can get both right. LEVELS lists the operators, and those in the last level come first.",
+    "task": "Read an operand with self.binary(level + 1). While the next token is in LEVELS[level], go past it, read another operand, and put (operator, left, right) in place of left. After the last level, return self.unary().",
+    "example": ">>> Parser(\"1 + 2 * 3\").binary(0)\n('+', ('num', 1), ('*', ('num', 2), ('num', 3)))",
+    "predict": "In the tree of 9 - 3 - 2, which minus is at the top?",
+    "hints": [
+      "Every operand is a whole expression of the next level.",
+      "A loop, and not a call to the same level, makes the left side grow."
+    ]
+  },
+  {
+    "id": 26,
+    "file": "parse.py",
+    "title": "Say it, and store it",
+    "target": "Parser.assignment",
+    "optional": false,
+    "tags": [
+      "parse"
+    ],
+    "context": "An expression has a value. A statement does something. The simplest one puts a value somewhere: in a variable, or in the memory.",
+    "task": "Read name = expression; and return (\"set\", name, expression). Or read mem[address] = expression; and return (\"store\", address, expression).",
+    "example": ">>> Parser(\"x = 1;\").assignment()\n('set', 'x', ('num', 1))\n>>> Parser(\"mem[0] = x;\").assignment()\n('store', ('num', 0), ('var', 'x'))",
+    "predict": "x = 1 has no ; and the next line is y = 2; Which line will the error message name?",
+    "hints": [
+      "self.kind() tells you if a name comes first.",
+      "self.memory() returns (\"mem\", address), and you need only the address."
+    ]
+  },
+  {
+    "id": 27,
+    "file": "parse.py",
+    "title": "A list in braces",
+    "target": "Parser.block",
+    "optional": false,
+    "tags": [
+      "parse"
+    ],
+    "context": "if and while control a whole group of statements. Braces hold the group together. Inside there can be another if, with its own braces.",
+    "task": "Read {, then statements with self.statement(), then }. Return the statements as a list. If the text ends before the }, raise self.error(\"...\").",
+    "example": ">>> Parser(\"{ x = 1; y = 2; }\").block()\n[('set', 'x', ('num', 1)), ('set', 'y', ('num', 2))]",
+    "predict": "The last } is missing. In which line do you see that: where the { is, or at the end?",
+    "hints": [
+      "Two tokens can end the loop: } and the end.",
+      "self.error only makes the error. You raise it."
+    ]
+  },
+  {
+    "id": 28,
+    "file": "parse.py",
+    "title": "If and else",
+    "target": "Parser.if_",
+    "optional": false,
+    "tags": [
+      "parse"
+    ],
+    "context": "A program that cannot decide is only a calculator. The else is not needed, and it can be another if.",
+    "task": "Read if (condition) { }, and else if it is there. Return (\"if\", condition, then, other) with two lists. Without else, other is []. For else if, other is a list with that one if.",
+    "example": ">>> Parser(\"if (x) { }\").if_()\n('if', ('var', 'x'), [], [])",
+    "predict": "if, else if, else if, else: how many ifs are inside each other in the tree?",
+    "hints": [
+      "expect the words that must come. peek at the one that may come.",
+      "After else there is either an if or a {."
+    ]
+  },
+  {
+    "id": 29,
+    "file": "parse.py",
+    "title": "While",
+    "target": "Parser.while_",
+    "optional": false,
+    "tags": [
+      "parse"
+    ],
+    "context": "The last kind of statement. With it your language can calculate everything that a computer can.",
+    "task": "Read while (condition) { } and return (\"while\", condition, body).",
+    "example": ">>> Parser(\"while (x) { x = 0; }\").while_()\n('while', ('var', 'x'), [('set', 'x', ('num', 0))])",
+    "predict": "What is the difference to an if, in the tree?",
+    "hints": [
+      "It is an if without else, and with another name.",
+      "self.block() already returns the list."
+    ]
+  },
+  {
+    "id": 30,
+    "file": "parse.py",
+    "title": "The whole program",
+    "target": "parse",
+    "optional": false,
+    "tags": [
+      "parse"
+    ],
+    "context": "All that is missing is the beginning. Then text goes in at one end, and a tree comes out at the other.",
+    "task": "Make a Parser for the text, and return the list of all its statements up to the end.",
+    "example": ">>> parse(\"x = 1; x = x + 1;\")\n[('set', 'x', ('num', 1)), ('set', 'x', ('+', ('var', 'x'), ('num', 1)))]",
+    "predict": "A program has a } too many in the middle. What would be lost if parse stopped there?",
+    "hints": [
+      "The kind \"end\" is the only good reason to stop.",
+      "self.statement() raises the error for a } by itself."
+    ]
+  },
+  {
+    "id": 31,
+    "file": "tree.py",
+    "title": "Only two comparisons",
+    "target": "lower",
+    "optional": false,
+    "tags": [
+      "tree"
+    ],
+    "context": "Your language has six comparisons, but the machine only knows < and ==. The other four can be said with these. The compiler does that, so the machine stays small.",
+    "task": "Return the same tree without >, <=, >= and !=. a > b is b < a. The others are the opposite of something: write \"not c\" as (\"==\", c, (\"num\", 0)). Do it in all parts of the tree.",
+    "example": ">>> lower((\">\", (\"var\", \"x\"), (\"num\", 5)))\n('<', ('num', 5), ('var', 'x'))",
+    "predict": "a <= b is the opposite of which comparison?",
+    "hints": [
+      "Do the parts first, then the node itself. Leaves have no parts to do.",
+      "A comparison gives 1 or 0. What does (\"==\", c, (\"num\", 0)) make of those?"
+    ]
+  },
+  {
+    "id": 32,
+    "file": "tree.py",
+    "title": "Work it out now",
+    "target": "fold",
+    "optional": false,
+    "tags": [
+      "tree"
+    ],
+    "context": "For 60 * 60 * x the machine would multiply 60 by 60 in every thread, a million times. The compiler can do it once.",
+    "task": "Return the same tree, but replace each operation on two numbers with its result, from the inside out. Use alu with OPS. Leave a division by 0 as it is.",
+    "example": ">>> fold((\"*\", (\"*\", (\"num\", 60), (\"num\", 60)), (\"var\", \"x\")))\n('*', ('num', 3600), ('var', 'x'))",
+    "predict": "Why must you use alu here, and not Python's own + and *?",
+    "hints": [
+      "The parts come first. After that, are both of them numbers?",
+      "The division may stand in an if that never happens. Then the program is right."
+    ],
+    "out_of_scope": [
+      "x * 1 and x + 0 could go too. So could 60 * x * 60, but then the order must change."
+    ]
+  },
+  {
+    "id": 33,
+    "file": "codegen.py",
+    "title": "Large numbers",
+    "target": "Generator.constant",
+    "optional": false,
+    "tags": [
+      "codegen"
+    ],
+    "context": "Now the tree becomes instructions. A number seems easy, LI does it. But LI has only 14 bits for it, so 4000000 does not fit.",
+    "task": "Put `number` into a new register and return its name. From SMALLEST to LARGEST, LI is enough. Otherwise make number // 4096 and 4096, multiply them, and add number % 4096. Each of these can be too large for LI as well. self.emit(...) adds an instruction to self.code, and self.new() gives a name.",
+    "example": ">>> g = Generator()\n>>> g.constant(5), g.code\n('%1', [('LI', '%1', 5)])",
+    "predict": "How many instructions does 4000000 need?",
+    "hints": [
+      "Each of the three parts is a constant too: this function can make them.",
+      "self.new() gives you a new name each time. Every result needs one."
+    ]
+  },
+  {
+    "id": 34,
+    "file": "codegen.py",
+    "title": "From tree to code",
+    "target": "Generator.expression",
+    "optional": false,
+    "tags": [
+      "codegen"
+    ],
+    "context": "The machine can only calculate with two registers at a time. So the parts of a tree come first, each in its own register, and then the operation.",
+    "task": "Emit the code for `node` and return the name of the register with the result. A variable is already in the register with its name. A number is a constant. tid is TID, mem is LD, and the others are in OPS.",
+    "example": ">>> g.expression((\"+\", (\"var\", \"x\"), (\"tid\",)))\n'%2'\n>>> g.code\n[('TID', '%1'), ('ADD', '%2', 'x', '%1')]",
+    "predict": "The tree is ten levels deep. Who remembers the results in the meantime?",
+    "hints": [
+      "For each part you get back the name of a register. These names go into the instruction.",
+      "TID has no parts, mem has one, and + has two. One line of code can deal with all three."
+    ]
+  },
+  {
+    "id": 35,
+    "file": "codegen.py",
+    "title": "Put it there",
+    "target": "Generator.assignment",
+    "optional": false,
+    "tags": [
+      "codegen"
+    ],
+    "context": "The value is in some register. Now it has to go where the program wants it.",
+    "task": "For \"set\", emit MOV from the register of the value to the variable. For \"store\", emit ST with the address first and then the value.",
+    "example": ">>> g.assignment(\"set\", \"x\", (\"num\", 5))\n>>> g.code\n[('LI', '%1', 5), ('MOV', 'x', '%1')]",
+    "predict": "x = y; has no calculation. Which code comes out?",
+    "hints": [
+      "self.expression gives you the name of the register.",
+      "In a store, target is an expression, and in a set it is only a name."
+    ]
+  },
+  {
+    "id": 36,
+    "file": "codegen.py",
+    "title": "Jump over it",
+    "target": "Generator.if_",
+    "optional": false,
+    "tags": [
+      "codegen"
+    ],
+    "context": "The machine has no if. It has JZ, which jumps when something is 0. That is enough: jump over what should not happen.",
+    "task": "Emit code that runs `then` if the condition is not 0, and `other` if it is. You need the condition, one JZ, one JMP and two labels. self.new(\"L\") makes a label, and self.emit(\"label\", name) sets it.",
+    "example": ">>> g.if_((\"var\", \"x\"), [], [])\n>>> g.code\n[('JZ', 'x', 'L1'), ('JMP', 'L2'), ('label', 'L1'), ('label', 'L2')]",
+    "predict": "What happens if you forget the JMP?",
+    "hints": [
+      "Draw the two ways through the code first. They meet at the end.",
+      "self.statements emits the code for a list."
+    ]
+  },
+  {
+    "id": 37,
+    "file": "codegen.py",
+    "title": "Jump back",
+    "target": "Generator.while_",
+    "optional": false,
+    "tags": [
+      "codegen"
+    ],
+    "context": "A loop is an if that goes back to its beginning.",
+    "task": "Emit code that works out the condition, runs the body if it is not 0, and begins again. If it is 0, the code goes on after the loop. The instructions are the same as for an if.",
+    "example": ">>> g.while_((\"var\", \"x\"), [])\n>>> g.code\n[('label', 'L1'), ('JZ', 'x', 'L2'), ('JMP', 'L1'), ('label', 'L2')]",
+    "predict": "Why must the code of the condition come after the first label?",
+    "hints": [
+      "How often must the condition be worked out?",
+      "You need two labels. Make both before you begin."
+    ]
+  },
+  {
+    "id": 38,
+    "file": "codegen.py",
+    "title": "Begin and end",
+    "target": "generate",
+    "optional": false,
+    "tags": [
+      "codegen"
+    ],
+    "context": "In this language a variable is 0 until you give it a value. But a register may still hold something from another name.",
+    "task": "For each name in variables(program), emit LI with 0. Then emit all statements and HALT. Return generator.code.",
+    "example": ">>> generate([(\"set\", \"x\", (\"num\", 5))], Generator())\n[('LI', 'x', 0), ('LI', '%1', 5), ('MOV', 'x', '%1'), ('HALT',)]",
+    "predict": "What would the machine do without the HALT?",
+    "hints": [
+      "variables(program) is given and returns a list.",
+      "Everything goes through the generator that you get. Do not make a new one."
+    ]
+  },
+  {
+    "id": 39,
+    "file": "codegen.py",
+    "title": "One instruction less",
+    "target": "drop_moves",
+    "optional": false,
+    "tags": [
+      "codegen"
+    ],
+    "context": "x = y + 1 gives an ADD into %2 and a MOV from %2 to x. Nobody else ever reads %2. So why not add right into x?",
+    "task": "If a MOV reads a % name, the instruction before it wrote that name. Return code where that earlier instruction writes to the target of the MOV, and the MOV is gone. Do not change `code`.",
+    "example": ">>> drop_moves([(\"ADD\", \"%2\", \"y\", \"%1\"), (\"MOV\", \"x\", \"%2\")])\n[('ADD', 'x', 'y', '%1')]",
+    "predict": "MOV x, y has no % in it. Why must it stay?",
+    "hints": [
+      "Build a new list. When you meet such a MOV, change the last instruction in it.",
+      "In every instruction with a result, the target is the second part of the tuple."
+    ]
+  },
+  {
+    "id": 40,
+    "file": "registers.py",
+    "title": "Who is in here?",
+    "target": "names_in",
+    "optional": false,
+    "tags": [
+      "registers"
+    ],
+    "context": "Your code uses 40 names, but the machine has 8 registers. Many names are only needed for a moment, so they can share. First find out who is used where.",
+    "task": "Return the names of the registers in one instruction, in their order. Labels and numbers are not registers: FIELDS says which part is what. A line that sets a label has none, so return [].",
+    "example": ">>> names_in((\"JZ\", \"x\", \"L2\"))\n['x']\n>>> names_in((\"LI\", \"%1\", 5))\n['%1']",
+    "predict": "A program has a variable with the name L2. Is that a problem?",
+    "hints": [
+      "The field imm holds the labels and numbers.",
+      "(\"label\", \"L1\") is no instruction, so FIELDS does not know it."
+    ]
+  },
+  {
+    "id": 41,
+    "file": "registers.py",
+    "title": "From first to last",
+    "target": "live_ranges",
+    "optional": false,
+    "tags": [
+      "registers"
+    ],
+    "context": "Two names can share a register if one is finished before the other begins. So you need the time in which each is alive.",
+    "task": "Return a dict from each name to (first, last): the places in `code` where it is used for the first and the last time.",
+    "example": ">>> live_ranges([(\"LI\", \"x\", 0), (\"TID\", \"%1\"), (\"ST\", \"%1\", \"x\")])\n{'x': (0, 2), '%1': (1, 2)}",
+    "predict": "A name is used at 3, 7 and 20. Can another use its register at 10?",
+    "hints": [
+      "enumerate gives you the places.",
+      "The first time stays, and the last time moves on."
+    ]
+  },
+  {
+    "id": 42,
+    "file": "registers.py",
+    "title": "Find the way back",
+    "target": "find_loops",
+    "optional": false,
+    "tags": [
+      "registers"
+    ],
+    "context": "From top to bottom, a name seems finished after its last line. But a loop goes back up, and then the line comes again. So first find the loops.",
+    "task": "Return a list of (start, end) for each JMP that goes back: the place of its label, and its own place. The order is the order of the JMPs.",
+    "example": ">>> find_loops([(\"label\", \"L1\"), (\"JZ\", \"x\", \"L2\"), (\"JMP\", \"L1\"), (\"label\", \"L2\")])\n[(0, 2)]",
+    "predict": "The JMP of an if goes forward. How can you see that when you meet it?",
+    "hints": [
+      "Go through the code once, and remember the labels you have seen.",
+      "If the label has not come yet, the jump goes forward."
+    ]
+  },
+  {
+    "id": 43,
+    "file": "registers.py",
+    "title": "Alive in the next round",
+    "target": "stretch",
+    "optional": false,
+    "tags": [
+      "registers"
+    ],
+    "context": "A variable is set before a loop and read at its beginning. In the middle, its register seems free. If somebody takes it, the first round is right and the second is wrong.",
+    "task": "Return the ranges, but if a name begins before a loop and its last use is inside, let it live to the end of that loop. `loops` has inner loops before outer ones. Do not change `ranges`.",
+    "example": ">>> stretch({\"x\": (0, 5), \"%1\": (4, 6)}, [(3, 9)])\n{'x': (0, 9), '%1': (4, 6)}",
+    "predict": "%1 begins and ends inside the loop. Why can it stay as it is?",
+    "hints": [
+      "Two loops: over the loops of the code, and over the names.",
+      "If a name is in two loops, the outer one comes later in the list, and its end is the one that counts."
+    ]
+  },
+  {
+    "id": 44,
+    "file": "registers.py",
+    "title": "Who has to go?",
+    "target": "victim",
+    "optional": false,
+    "tags": [
+      "registers"
+    ],
+    "context": "Seven names are alive and only six registers are free for them. One has to wait outside, in a slot of the thread. Which one?",
+    "task": "Return the name in `names` whose last use comes latest. When it began does not matter.",
+    "example": ">>> victim([\"x\", \"%4\"], {\"x\": (0, 90), \"%4\": (7, 9)})\n'x'",
+    "predict": "x is used in every line, and also last. What does it cost to put x into a slot?",
+    "hints": [
+      "The second number of a range is the last use.",
+      "max can take a function that says what to compare."
+    ]
+  },
+  {
+    "id": 45,
+    "file": "registers.py",
+    "title": "Which one is free?",
+    "target": "free_register",
+    "optional": false,
+    "tags": [
+      "registers"
+    ],
+    "context": "Now give out the registers. A register is free if nobody who is alive has it. Names that are finished do not count, even if they had one before.",
+    "task": "`alive` is a list of names, and `places` says where each name lives. Return the first register in FREE that no name in `alive` has. If there is none, return None.",
+    "example": ">>> free_register([\"y\"], {\"x\": \"r0\", \"y\": \"r1\"})\n'r0'\n>>> free_register([\"x\", \"y\"], {\"x\": \"r0\", \"y\": \"r1\"})\n'r2'",
+    "predict": "`places` has ten names. How can there be a free register?",
+    "hints": [
+      "First make a list of the registers that are taken.",
+      "`places` also holds names that are finished. Look only at those in `alive`."
+    ]
+  },
+  {
+    "id": 46,
+    "file": "registers.py",
+    "title": "Give out the registers",
+    "target": "allocate",
+    "optional": false,
+    "tags": [
+      "registers"
+    ],
+    "context": "All is prepared. Go through the names as they begin, give each a register, and take it back when the name is finished. If there is none left, somebody has to go.",
+    "task": "Take the names by their first use. Those whose last use is at or before that moment are finished. Give the first free register. If there is none, the victim, perhaps the new name, goes to the next slot: 0, 1, 2, ... If it is an older name, the new one takes over its register.",
+    "example": ">>> allocate({\"x\": (0, 9), \"%1\": (1, 2), \"%2\": (2, 3)})\n{'x': 'r0', '%1': 'r1', '%2': 'r1'}",
+    "predict": "%1 is read for the last time at 2, and %2 is written there. Why can they share?",
+    "hints": [
+      "Keep a list of the names that are alive and have a register.",
+      "free_register and victim do the thinking. A name in a slot is not in your list."
+    ]
+  },
+  {
+    "id": 47,
+    "file": "registers.py",
+    "title": "In and out",
+    "target": "rewrite",
+    "optional": false,
+    "tags": [
+      "registers"
+    ],
+    "context": "The names in slots are not in a register, but ADD can only use registers. So they come in for a moment, and go out again. That is what r6 and r7 are for.",
+    "task": "Return a list: the instruction with the places instead of names. If the place of a or b is a slot, put a GET before: a into r6, b into r7. If the place of d is a slot, write to r6 and put a PUT after. A label stays as it is.",
+    "example": ">>> rewrite((\"ADD\", \"x\", \"x\", \"y\"), {\"x\": 0, \"y\": \"r2\"})\n[('GET', 'r6', 0), ('ADD', 'r6', 'r6', 'r2'), ('PUT', 'r6', 0)]",
+    "predict": "How many instructions does ADD become when all three names are in slots?",
+    "hints": [
+      "Three lists: what comes before, the words of the instruction, and what comes after.",
+      "The place is a number for a slot and a text for a register. The field imm has no place."
+    ]
+  },
+  {
+    "id": 48,
+    "file": "compiler.py",
+    "title": "The whole compiler",
+    "target": "compile_text",
+    "optional": false,
+    "tags": [
+      "compiler"
+    ],
+    "context": "The parts are all there. Join them, and a picture appears: run `python3 run.py`. The program for it is in run.py, and it runs once for each point.",
+    "task": "Get the code from translate(text, make()). Find the ranges, stretch them over the loops, and allocate. Rewrite every instruction, make text with to_text, and assemble it.",
+    "example": ">>> memory = [0] * 4\n>>> steps = run_threads(compile_text(\"mem[tid] = tid * tid;\"), memory, 4)\n>>> memory\n[0, 1, 4, 9]",
+    "predict": "Some names were put into slots. What is different now, the result or the number of steps?",
+    "hints": [
+      "Each function takes what the one before it returns.",
+      "rewrite gives a list for each instruction, and you need one long list."
+    ]
+  },
+  {
+    "id": 49,
+    "file": "gpu.py",
+    "title": "Eight at once",
+    "target": "GPU.work",
+    "optional": false,
+    "tags": [
+      "gpu"
+    ],
+    "context": "The picture took 600000 steps, because the CPU reads every instruction again for every point. A GPU reads it once, and eight threads do it together. They are called lanes.",
+    "task": "Let each lane in self.active do the instruction with self.memory, in the order of their numbers. Then add 1 to self.issued, and the number of active lanes to self.worked.",
+    "example": ">>> gpu.active, gpu.issued, gpu.worked\n({0, 1, 2}, 0, 0)\n>>> gpu.work(Ins(\"TID\", d=1))\n>>> gpu.issued, gpu.worked\n(1, 3)",
+    "predict": "Eight lanes do LD. How many instructions does the GPU read, and how many numbers from the memory?",
+    "hints": [
+      "self.lanes holds a Thread for each lane, and a Thread can do an instruction.",
+      "self.active holds the numbers of the lanes. A set has no order."
+    ]
+  },
+  {
+    "id": 50,
+    "file": "gpu.py",
+    "title": "Only one way",
+    "target": "GPU.branch",
+    "optional": false,
+    "tags": [
+      "gpu"
+    ],
+    "context": "All lanes share one pc. That is the trick, and also the problem: if one lane wants to jump and another does not, there is no right answer.",
+    "task": "For a JZ, return the next pc: imm if register a is 0 in all active lanes, self.pc + 1 if it is 0 in none. If they disagree, raise Fault. self.choose(register) returns the active lanes that do not have 0.",
+    "example": ">>> gpu.pc, gpu.active, gpu.choose(1)\n(4, {0, 1}, {0, 1})\n>>> gpu.branch(Ins(\"JZ\", a=1, imm=9))\n5",
+    "predict": "A lane that is not active has another value there. Does it matter?",
+    "hints": [
+      "There are three cases: all, none, and some.",
+      "Compare the set from self.choose with self.active."
+    ]
+  },
+  {
+    "id": 51,
+    "file": "gpu.py",
+    "title": "Some must wait",
+    "target": "GPU.split",
+    "optional": false,
+    "tags": [
+      "gpu"
+    ],
+    "context": "if (tid < 4): the first four lanes want to go in, and the others do not. The solution is a little sad. All go in together, but some are switched off, and wait for the else.",
+    "task": "self.stack is a list with one entry for each if or loop that is open. Append (self.active, those with 0 in register a) to it. Only the others stay active. Return self.pc + 1, or imm if none is active now.",
+    "example": ">>> gpu.active, gpu.choose(1)\n({0, 1, 2}, {0, 2})\n>>> gpu.split(Ins(\"SPLIT\", a=1, imm=9))\n1\n>>> gpu.active, gpu.stack\n({0, 2}, [({0, 1, 2}, {1})])",
+    "predict": "All lanes agree that the condition is 0. How much time does the `then` part cost?",
+    "hints": [
+      "You can subtract one set from another.",
+      "Lanes that were off before stay off. They do not wait for this else."
+    ]
+  },
+  {
+    "id": 52,
+    "file": "gpu.py",
+    "title": "Now the others",
+    "target": "GPU.other",
+    "optional": false,
+    "tags": [
+      "gpu"
+    ],
+    "context": "The first group is through. Now it switches off, and the lanes that waited do their part. At the end, JOIN brings everybody back.",
+    "task": "The lanes that wait are in the last entry of self.stack. Make them active, and leave the entry there for JOIN. Return self.pc + 1, or imm if nobody waited.",
+    "example": ">>> gpu.active, gpu.stack\n({0, 2}, [({0, 1, 2}, {1})])\n>>> gpu.other(Ins(\"ELSE\", imm=12))\n1\n>>> gpu.active\n{1}",
+    "predict": "then has 10 instructions and else has 10. How many does the GPU read, without SPLIT, ELSE and JOIN, if the lanes disagree?",
+    "hints": [
+      "An entry is a pair: who was active before, and who waits.",
+      "ifs can be inside each other. Only the last entry belongs to this one."
+    ]
+  },
+  {
+    "id": 53,
+    "file": "gpu.py",
+    "title": "Wait for the slowest",
+    "target": "GPU.again",
+    "optional": false,
+    "tags": [
+      "gpu"
+    ],
+    "context": "A loop runs 3 times in one lane and 20 times in another. The first is finished early. But it cannot go away alone.",
+    "task": "Lanes with 0 in register a leave the loop, so they are not active any more. Return self.pc + 1, or imm if no lane is left.",
+    "example": ">>> gpu.active, gpu.choose(1)\n({0, 1, 2}, {2})\n>>> gpu.again(Ins(\"WHILE\", a=1, imm=9))\n1\n>>> gpu.active\n{2}",
+    "predict": "Seven lanes need 1 round and one needs 100. In what share of all rounds, over the 8 lanes, is there work?",
+    "hints": [
+      "A lane that left never comes back to this loop.",
+      "ENTER and JOIN are given. They remember who was there before the loop."
+    ]
+  },
+  {
+    "id": 54,
+    "file": "kernel.py",
+    "title": "If for eight",
+    "target": "GpuGenerator.if_",
+    "optional": false,
+    "tags": [
+      "kernel"
+    ],
+    "context": "The compiler still emits JZ, and the GPU stops when its lanes disagree. The machine has SPLIT and ELSE for that. The compiler only has to use them.",
+    "task": "Emit code for the same if, with SPLIT, ELSE and JOIN. SPLIT can jump to the ELSE when no lane wants `then`, and ELSE can jump to the JOIN when nobody waited. All lanes must come to the ELSE and to the JOIN.",
+    "example": ">>> g.if_((\"var\", \"x\"), [], [])\n>>> g.code\n[('SPLIT', 'x', 'L1'), ('label', 'L1'), ('ELSE', 'L2'), ('label', 'L2'), ('JOIN',)]",
+    "predict": "There is no JMP after `then` any more. Why?",
+    "hints": [
+      "It is close to Generator.if_. Write both side by side.",
+      "Every SPLIT needs exactly one JOIN, on every way through the code."
+    ]
+  },
+  {
+    "id": 55,
+    "file": "kernel.py",
+    "title": "While for eight",
+    "target": "GpuGenerator.while_",
+    "optional": false,
+    "tags": [
+      "kernel"
+    ],
+    "context": "The loop has the same trouble. ENTER remembers who begins it, WHILE sends lanes out, and JOIN brings all back.",
+    "task": "Emit code for the same loop. ENTER comes once, before it. WHILE takes the place of JZ, and jumps to the end when no lane is left. JOIN comes once, after the loop.",
+    "example": ">>> g.while_((\"var\", \"x\"), [])\n>>> g.code\n[('ENTER',), ('label', 'L1'), ('WHILE', 'x', 'L2'), ('JMP', 'L1'), ('label', 'L2'), ('JOIN',)]",
+    "predict": "ENTER adds an entry to the stack, and JOIN takes one away. What if ENTER came after the label?",
+    "hints": [
+      "ENTER happens once, WHILE in every round.",
+      "The JMP can stay. All lanes that are still active go back together."
+    ]
+  },
+  {
+    "id": 56,
+    "file": "kernel.py",
+    "title": "The same picture",
+    "target": "launch",
+    "optional": false,
+    "tags": [
+      "kernel"
+    ],
+    "context": "The last stage. The picture has 1536 points and the GPU has 8 lanes, so the threads come in groups. Run `python3 run.py` and compare.",
+    "task": "Run the threads 0 to threads - 1 in groups of `size`, each group on a new GPU. The last group may be smaller. Return the sums of issued and of worked over all groups.",
+    "example": ">>> memory = [0] * 10\n>>> launch(compile_text(\"mem[tid] = tid;\", GpuGenerator), memory, threads=10)\n(8, 40)",
+    "predict": "The GPU has 8 lanes. Why is the picture not 8 times faster?",
+    "hints": [
+      "range can go in steps of `size`.",
+      "A GPU takes the words, the memory and the tids of its lanes. min helps with the last group."
+    ],
+    "out_of_scope": [
+      "This counts instructions, not seconds. And if one thread reads what another one writes, the two machines can give other results: their order is different."
+    ]
+  }
+]

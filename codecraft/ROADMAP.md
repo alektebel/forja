@@ -22,7 +22,7 @@ Thirty-one courses, 349 graded checks between them, no dependencies.
 | `context-caching` | 16 | KV cache, prefix/radix caching, paged KV + copy-on-write, routing |
 | `contextcite` | 14 | Context attribution by ablation + LASSO; the eval-flavoured one |
 | `llm-from-scratch` | 48 | BPE, sampling, bigram, attention, RoPE, a transformer, AdamW training, KV cache (NumPy from stage 25) |
-| `compiler-and-vgpu` | 12 | ISA, assembler, front end, register allocation, SIMT divergence |
+| `compiler-and-vgpu` | 56 | Two simulated machines and a compiler that draws one picture on both: ISA, CPU, assembler, parser, register allocation, a GPU with divergence. One function per stage, simulated machines only |
 | `deploy-and-debug` | 41 | Capacity math, percentiles, SLOs, fault diagnosis, rollout |
 | `fde-from-scratch` | 12 | Enterprise AI delivery end to end: identity and the row, air-gapped deployment, dirty invoices reconciled into a hybrid store, retrieval that filters before the limit, the ERP as tools with the credential staying in the vault, PII masked out and restored back, a gate a person answers, the model that fits the customer's GPU, the work counted in hours and cents, shadow evals and one verdict, a vague ask scoped to four weeks, a runbook drilled against armed faults |
 | `evals-from-scratch` | 13 | Group-wise splits, EM/F1, nDCG, judge bias, kappa, paired significance, Holm, the gate, structured fields, ECE, format sensitivity |

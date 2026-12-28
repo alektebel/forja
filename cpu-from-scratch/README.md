@@ -308,8 +308,8 @@ Deliberately left out, so you know the boundary:
   words; labels are resolved in the second pass. Object files, sections, symbols
   and relocation entries belong to a toolchain course.
 - **No RISC-V compatibility.** The encoding is in the same *family* as phase G1's
-  `compiler-and-vgpu` (32-bit words, 16 registers, split opcode/register/immediate
-  fields) so the two courses speak one dialect, but it is a teaching ISA with an
+  `compiler-and-vgpu` (32-bit words, split opcode/register/immediate fields), but the
+  instructions differ, and it is a teaching ISA with an
   opcode for `li` and a 14-bit immediate, and it is not binary-compatible with
   anything. The instruction set is provided precisely so that the datapath is the
   subject.

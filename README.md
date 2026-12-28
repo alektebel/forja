@@ -148,7 +148,7 @@ of the above, check the branch table in [codecraft/ROADMAP.md](codecraft/ROADMAP
 ### GPU Programming & Parallel Computing
 - **[cuda-from-scratch/](cuda-from-scratch/)** - CUDA parallel programming from basics to neural networks on GPU
   <sub>🔄 **needs checker + GPU** — templates + solutions (~3.8k lines) · slot G2</sub>
-- **[compiler-and-vgpu/](compiler-and-vgpu/)** - A compiler and a virtual GPU sharing one instruction set: 32-bit ISA, two-pass assembler, scalar CPU, recursive-descent front end, code generation with linear-scan register allocation and spilling, and a SIMT warp with divergence, mask stacks and barrier deadlock detection (12 graded checks via `python3 check.py`)
+- **[compiler-and-vgpu/](compiler-and-vgpu/)** - Two simulated machines and a compiler that draws one picture on both, in 56 one-function stages: 32-bit instructions, a CPU, a two-pass assembler, a recursive-descent parser, code generation, linear-scan register allocation with spilling, and a GPU whose lanes share one program counter, with divergence for `if` and `while`. Each result is checked by running your code (`python3 check.py`, `python3 run.py`)
   <sub>✅ **ready** — graded course</sub>
 
 ### Functional Programming & Formal Verification

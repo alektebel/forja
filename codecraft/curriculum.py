@@ -289,57 +289,6 @@ CURRICULUM = {
              "predict": "whether a 30s spike trips a 1h-budget alarm."},
     },
 
-    "compiler-and-vgpu": {
-        1: {"tags": ["encoding"],
-            "action": "Instruction encoding must round-trip: decode(encode(x)) == x "
-                      "for every field width and opcode.",
-            "predict": "the encoding of an R-type instruction."},
-        2: {"tags": ["assembly", "symbol-resolution"],
-            "action": "Two passes: pass 1 collects labels/addresses, pass 2 emits "
-                      "with resolved operands and rejects bad registers or labels.",
-            "predict": "why a forward jump needs two passes."},
-        3: {"tags": ["execution"],
-            "action": "CPU arithmetic, comparisons and loads/stores over a register "
-                      "file plus byte-addressed memory.",
-            "predict": "the register after an arithmetic op."},
-        4: {"tags": ["execution"],
-            "action": "Branches update PC; report runtime faults (div by zero, "
-                      "out-of-range address, non-terminating loop).",
-            "predict": "which fault an infinite loop reports."},
-        5: {"tags": ["parsing"],
-            "action": "Lexer: keywords, identifiers, operators, with positions, and "
-                      "reject unknown characters.",
-            "predict": "the token stream for 'x = 1;'."},
-        6: {"tags": ["parsing"],
-            "action": "Recursive-descent parser: precedence climbing for expressions, "
-                      "brace blocks for statements.",
-            "predict": "the parse of 1 + 2 * 3."},
-        7: {"tags": ["codegen"],
-            "action": "v1-v2: lower trees to instructions with labels for control "
-                      "flow; keep each node's value in a register.",
-            "predict": "the instruction count for a simple if."},
-        8: {"tags": ["register-allocation"],
-            "action": "v3: only 16 real registers force linear-scan allocation and "
-                      "spilling to stack slots; mind live ranges across calls.",
-            "predict": "when a value must be spilled."},
-        9: {"tags": ["simt-divergence"],
-            "action": "Uniform SIMT: all lanes execute in lockstep; TID is a GPU-only "
-                      "instruction the scalar CPU rejects.",
-            "predict": "what happens on a scalar CPU given TID."},
-        10: {"tags": ["simt-divergence"],
-             "action": "Divergence: a branch splits the warp; a mask stack re-converges "
-                       "nested branches and ragged loops.",
-             "predict": "which lanes are active after an if/else."},
-        11: {"tags": ["synchronization"],
-             "action": "Barrier deadlock: detect when lanes wait on a barrier the "
-                       "active mask can never reach.",
-             "predict": "whether a barrier inside a diverged branch can complete."},
-        12: {"tags": ["plumbing"],
-             "action": "Capstone: compile ONE program and run it on both the CPU and "
-                       "the vGPU — the results must agree.",
-             "predict": "whether CPU and GPU outputs match."},
-    },
-
     "dylan-from-scratch": {
         1: {"tags": ["data-structure"],
             "action": "Containment is subset (f_q ⊆ f_o); overlap is nonempty "
@@ -392,6 +341,22 @@ CURRICULUM = {
 # Course-level metadata: what it is, roughly how long, and what it leads into.
 # `order` gives the built-in recommended path; prereq tags drive review prompts.
 COURSE_INFO = {
+    "compiler-and-vgpu": {
+        "title": "Compiler and Virtual GPU",
+        "blurb": "Build a CPU, a GPU and a compiler for both, until one program draws "
+                 "the same picture on each: assembler, parser, register allocation, "
+                 "and lanes that disagree.",
+        "level": "advanced",
+        "order": 7,
+    },
+    "infrastructure-from-scratch": {
+        "title": "Infrastructure From Scratch",
+        "blurb": "One link shortener that grows until it survives a dead database and "
+                 "an abusive client: cache, connection pool, rate limits, circuit "
+                 "breaker, quorums.",
+        "level": "intermediate",
+        "order": 6,
+    },
     "llm-from-scratch": {
         "title": "LLM From Scratch",
         "blurb": "Build one program that grows from splitting text into bytes to a "
@@ -479,13 +444,6 @@ COURSE_INFO = {
                  "injected faults from metrics, and safe rollout.",
         "level": "intermediate",
         "order": 6,
-    },
-    "compiler-and-vgpu": {
-        "title": "Compiler + Virtual GPU",
-        "blurb": "One ISA, two machines: two-pass assembler, recursive-descent "
-                 "front end, register allocation with spilling, and SIMT divergence.",
-        "level": "advanced",
-        "order": 7,
     },
     "dylan-from-scratch": {
         "title": "DYLAN From Scratch",
