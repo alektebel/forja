@@ -70,6 +70,18 @@ def run(prompt):
     generate_cached(params, cfg, start, room, lambda s: sample(s, rng, temperature=0.8, k=20))
     show("with cache", f"{slow / WORK[0]:.0f}x less work")
 
+    import web
+    from clean import tidy
+    found = web.pages()
+    show("the web", f"{len(found)} pages, {sum(1 for page in found if tidy(page.text))} of them tidy")
+    from judge import study
+    from refine import refine, try_out
+    text = refine(found, study(web.GRADED), 0.45, corpus.VAL_TEXT.splitlines())
+    show("refined", f"{len(text):,} of {sum(len(page.text) for page in found):,} characters are left")
+    raw = encode("\n".join(page.text for page in found[::4]), merges)
+    show("from the web", f"loss on new text after 200 steps: a quarter of the web as it is "
+                         f"{try_out(raw, val, VOCAB):.2f}, refined {try_out(encode(text, merges), val, VOCAB):.2f}")
+
 
 if __name__ == "__main__":
     # The space after a word belongs to its token, so a prompt must end with one.

@@ -194,7 +194,7 @@ of the above, check the branch table in [codecraft/ROADMAP.md](codecraft/ROADMAP
   <sub>✅ **ready** — graded course</sub>
 
 ### LLM Engineering & Retrieval
-- **[llm-from-scratch/](llm-from-scratch/)** - One program that grows from bytes to a small GPT, in 48 one-function stages: a BPE tokenizer, sampling, a bigram baseline that writes the first text, attention and rotary positions on plain lists, then a NumPy transformer, AdamW training that beats the bigram on unseen text in seconds, and generation with a KV cache (48 graded stages via `python3 check.py`)
+- **[llm-from-scratch/](llm-from-scratch/)** - One program that grows from bytes to a small GPT, in 71 one-function stages: a BPE tokenizer, sampling, a bigram baseline that writes the first text, attention and rotary positions on plain lists, then a NumPy transformer, AdamW training that beats the bigram on unseen text in seconds, and generation with a KV cache. Then the data, as FineWeb, DCLM and Lee et al. make it: C4 and Gopher rules, a Bloom filter and a suffix array against copies, test lines taken out, a small judge that keeps the best pages, and training runs that show what each step is worth (71 graded stages via `python3 check.py`)
   <sub>✅ **ready** — graded course</sub>
 - **[rag-from-scratch/](rag-from-scratch/)** - Retrieval-augmented generation from the parts up: chunking with exact offsets, TF-IDF, an exact vector index, BM25, reciprocal rank fusion, reranking with MRR, grounded citations and tenant isolation (9 graded checks via `python3 codecraft/cli.py run rag-from-scratch`)
   <sub>✅ **ready** — graded course</sub>

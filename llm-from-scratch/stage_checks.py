@@ -1038,4 +1038,325 @@ def s48():
     raise AssertionError("3 + 38 tokens do not fit in a context of 40: raise ValueError")
 
 
-CHECKS = [globals()[f"s{i:02d}"] for i in range(1, 49)]
+# --- clean.py -------------------------------------------------------------------
+
+def s49():
+    from clean import drop_lines
+    page = "Home\nWe use cookies on this site.\nCats sleep most of the day\nPlease enable JavaScript to go on."
+    got = drop_lines(page)
+    assert got == "Cats sleep most of the day", (
+        f"Only 'Cats sleep most of the day' belongs to the page: 'Home' has fewer than 3 words, the "
+        f"others name cookies and JavaScript. Got {got!r}")
+    got = drop_lines("one two three\none two\nRead our Privacy Policy first.\nthe end is near")
+    assert got == "one two three\nthe end is near", (
+        f"3 words are enough; 'Privacy Policy' is a note too, whatever the case of its letters. Got {got!r}")
+    assert drop_lines("ok") == "", "Nothing is left: return the empty text."
+
+
+def s50():
+    from clean import is_list
+    assert is_list("Home\nAbout\nHome\nThis is a sentence that is long enough to count."), (
+        "3 of 4 lines are shorter than 30 characters: it is a list.")
+    long = "x" * 40
+    prose = "\n".join([long + "."] * 3 + [long] * 22)
+    assert is_list(prose), "3 of 25 lines end a sentence. That is 0.12, which is a list."
+    prose = "\n".join([long + "."] * 4 + [long] * 21)
+    assert not is_list(prose), "4 of 25 lines end a sentence. That is more than 0.12: not a list."
+    assert not is_list("\n".join(["short."] * 66 + [long + "!"] * 34)), "66 of 100 short lines are not enough."
+    assert is_list("\n".join(["short."] * 67 + [long + "?"] * 33)), "67 of 100 short lines are a list."
+    assert not is_list("\n".join(["y" * 29 + "."] * 3)), (
+        "Three lines of exactly 30 characters: none is short, only those under 30 are.")
+    assert not is_list("\n".join(["this line ends a sentence, and then spaces.  "] * 10)), (
+        "Spaces after the full stop do not matter: the line still ends a sentence.")
+    assert not is_list("\n".join(["does this long line end a sentence too?", "yes, and so does this one, look at it!"] * 5)), (
+        "A question mark and an exclamation mark end a sentence too.")
+
+
+def s51():
+    from clean import repeated_lines
+    for text, want in (("a\nb\na", 1 / 3), ("abc\nx\nabc", 3 / 7), ("ab\nab\nab", 4 / 6), ("", 0.0)):
+        got = repeated_lines(text)
+        assert abs(got - want) < 1e-12, (
+            f"{text!r}: {want:.4f} of the characters are in lines that were there before; got {got!r}. "
+            "Count characters, not lines, and every copy after the first.")
+
+
+def s52():
+    from clean import repeated_words
+    got = repeated_words("a b c a b c a b c", 3)
+    assert abs(got - 6 / 9) < 1e-12, (
+        f"'a b c' comes back twice: 6 of 9 words; got {got!r}. After a hit, jump over the whole "
+        "group, or one word is counted in several groups.")
+    got = repeated_words("x a b x a b", 2)
+    assert abs(got - 2 / 6) < 1e-12, f"'x a' and 'a b' are new, then 'x a' comes again: 2 of 6; got {got!r}"
+    assert repeated_words("a b", 3) == 0 and repeated_words("", 5) == 0, "Too few words: 0."
+    got = repeated_words("a b\na b", 2)
+    assert abs(got - 2 / 4) < 1e-12, f"Lines do not matter, only words: 2 of 4; got {got!r}"
+
+
+def _tidy_pages():
+    say = ["mia has the red kite, and she likes it.", "leo is in the park, under the old tree.",
+           "mia still has the red kite, of course.", "zoe has the blue drum from her mother.",
+           "tom is in the attic, with all the boxes.", "zoe still has the blue drum, it is loud."]
+    story = "\n".join(say)
+    return say, story
+
+
+def s53():
+    from clean import tidy
+    say, story = _tidy_pages()
+    got = tidy("Home\n" + story + "\nWe use cookies here.")
+    assert got == story, f"A good page loses its menu and its note, and stays. Got {got!r}"
+    assert tidy(story + "\nfunction f() { return 1; }") is None, "A page with '{' is code: None."
+    assert tidy("\n".join(say[:4])) is None, "4 sentences are not enough: None."
+    assert tidy("\n".join(f"the {c} kite." for c in "abcdefgh")) is None, "A list of short lines: None."
+    again = "\n".join(say[:3] + say[:3] + ["and that is the end of the story now."])
+    assert tidy(again) is None, "A page whose lines come twice: None."
+    echo = "\n".join(line for pair in zip(say[:5], ["yes it is so."] * 5) for line in pair)
+    assert tidy(echo) is None, (
+        "'yes it is so.' comes five times, between other lines. More than 0.1 of the characters "
+        "are in repeated lines: None.")
+    spam = "\n".join(["buy the best red kite here today. " * 4, "it is the very best kite that there is.",
+                      "come and see it, because it costs so little.", "and there are no more questions, please."])
+    assert tidy(spam) is None, "A page that says the same five words again and again: None."
+    got = tidy("Log in\n" + story + "\n" + "{x}")
+    assert got is None, "Look for '{' in the whole page, before you drop any line."
+
+
+# --- copies.py ------------------------------------------------------------------
+
+def s54():
+    import math
+    from copies import bloom_shape
+    for count, error, want in ((1000, 0.01, (9593, 7)), (10, 0.5, (15, 1)), (5, 0.1, (25, 4))):
+        got = bloom_shape(count, error)
+        assert tuple(got) == want, (
+            f"bloom_shape({count}, {error}) should be {want}; got {got!r}. marks is "
+            "-ln(error) / ln(2), rounded up; then the bits, rounded up.")
+
+
+def _bloom(count=50):
+    from copies import Bloom
+    return Bloom(count)
+
+
+def s55():
+    bloom = _bloom()
+    bloom.add(("a", "b"))
+    places = set(bloom.places(("a", "b")))
+    ones = {i for i, bit in enumerate(bloom.memory) if bit}
+    assert ones == places, f"After one add, exactly the places of that thing are 1: {sorted(places)}; got {sorted(ones)}"
+    bloom.add(("a", "b"))
+    assert {i for i, bit in enumerate(bloom.memory) if bit} == places, "Adding it again changes nothing."
+    assert set(bloom.memory) <= {0, 1}, "Each place is 0 or 1, not a count."
+
+
+def s56():
+    bloom = _bloom()
+    assert ("x",) not in bloom, "An empty filter knows nothing."
+    bloom.add(("x",))
+    assert ("x",) in bloom, "What was added is in."
+    other = next(thing for thing in ((str(i),) for i in range(100)) if bloom.places(thing)[0] not in bloom.places(("x",)))
+    bloom.memory[bloom.places(other)[0]] = 1
+    assert other not in bloom, "One of its places is 1, the others are not: it is not in. ALL places must be 1."
+
+
+def s57():
+    from copies import fresh_lines
+    seen = set()
+    got = fresh_lines("a b c d\nx y", seen, n=3)
+    assert got == "a b c d\nx y", f"Nothing was seen: everything stays; got {got!r}"
+    assert seen == {("a", "b", "c"), ("b", "c", "d")}, (
+        f"The groups of the lines that stay go into seen, as tuples; a line shorter than n adds none. Got {seen!r}")
+    got = fresh_lines("a b c d\nnew one here\na b c x", seen, n=3)
+    assert got == "new one here\na b c x", (
+        f"'a b c d' was seen: it goes. 'a b c x' has 1 of 2 groups seen, 0.5, which is not more "
+        f"than the limit: it stays. Got {got!r}")
+    got = fresh_lines("p q r\np q r", set(), n=3)
+    assert got == "p q r", f"A line that comes twice in one text is gone the second time; got {got!r}"
+    seen = {("a", "b", "c"), ("b", "c", "d")}
+    got = fresh_lines("a b c d z\nc d z", seen, n=3)
+    assert got == "c d z", (
+        f"'a b c d z' is a copy and goes; its groups are NOT remembered, so 'c d z' is new and stays. Got {got!r}")
+    got = fresh_lines("p q r p q r p q r", set(), n=3)
+    assert got == "p q r p q r p q r", (
+        f"Look up all groups of a line first, then add them: a line does not copy itself. Got {got!r}")
+
+
+def s58():
+    from copies import drop_copies
+    from web import Page
+    a = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen."
+    b = "a b c d e f g h i j k l m n o p."
+    pages = [Page("1", "x", a), Page("1", "y", a + "\n" + b), Page("2", "z", a)]
+    got = drop_copies(pages)
+    assert [(p.dump, p.url, p.text) for p in got] == [("1", "x", a), ("1", "y", b), ("2", "z", a)], (
+        f"In dump 1, y loses its copy of x. Dump 2 starts again, so z stays. Got {got!r}")
+    got = drop_copies(pages, forget=False)
+    assert [p.url for p in got] == ["x", "y"], f"Without forgetting, z is a copy and is gone; got {got!r}"
+    assert pages[1].text == a + "\n" + b, "Make new pages with _replace; do not change the old ones."
+
+
+def s59():
+    from copies import sort_pieces
+    got = sort_pieces([3, 1, 3, 1, 2], 2)
+    assert list(got) == [3, 1, 0, 2], (
+        f"The pieces are [3,1] [1,3] [3,1] [1,2] at 0 to 3. Sorted: [1,2] at 3, [1,3] at 1, then "
+        f"[3,1] at 0 and at 2. Got {got!r}")
+    got = sort_pieces([2, 1], 2)
+    assert list(got) == [0], f"Only one piece of 2 fits in 2 ids; got {got!r}. A shorter ending is no piece."
+
+
+def s60():
+    from copies import repeats
+    got = repeats([1, 2, 1, 2, 1, 2], 2)
+    assert list(got) == [2, 3, 4], f"[1,2] is at 0, 2, 4 and [2,1] at 1, 3. All but the first of each: [2, 3, 4]; got {got!r}"
+    got = repeats([9, 9, 8, 7, 9, 9], 2)
+    assert list(got) == [4], f"[9, 9] is at 0 and at 4; got {got!r}"
+    assert list(repeats([1, 2, 3], 2)) == [], "No piece comes twice."
+
+
+def s61():
+    from copies import cut_repeats
+    got = cut_repeats([1, 2, 3, 9, 1, 2, 3], 3)
+    assert got == [1, 2, 3, 9], f"[1, 2, 3] comes again at 4: ids 4, 5 and 6 go; got {got!r}"
+    got = cut_repeats([5, 5, 5, 5], 2)
+    assert got == [5], f"[5, 5] at 1 and at 2 were there before: 1, 2 and 3 go; got {got!r}"
+
+
+def s62():
+    from copies import edits
+    for a, b, want in (("kitten", "sitting", 3), ("", "ab", 2), ("ab", "", 2), ("same", "same", 0),
+                       (["a", "b", "c"], ["a", "c"], 1), ("ab", "ba", 2)):
+        got = edits(a, b)
+        assert got == want, f"edits({a!r}, {b!r}) is {want}; got {got!r}"
+
+
+def s63():
+    from copies import clean_split
+    test = ["flights from canada to basel in may"]
+    line = "flights from usa to basel in april"
+    assert clean_split([line], test) == [line], "2 changes in 7 words: 5/7 alike, not more than 0.9. It stays."
+    assert clean_split([line], test, 0.7) == [], "5/7 is more than 0.7: it goes."
+    nine = "a b c d e f g h i"
+    assert clean_split([nine + " j"], [nine], 0.895) == [], (
+        "One word more in 10: 0.9 alike, more than 0.895. Divide by the LONGER one, not by 9.")
+    ten = "a b c d e f g h i j"
+    assert clean_split(["a b c d e f g h i x"], [ten]) == ["a b c d e f g h i x"], (
+        "1 change in 10 words is exactly 0.9 alike, not more. It stays.")
+    lines = ["mia has the kite.", "a b c d e f g h i j", "leo is here."]
+    got = clean_split(lines, [ten, "nothing like it"])
+    assert got == [lines[0], lines[2]], f"The same line as one in the test goes, the others stay in order; got {got!r}"
+
+
+# --- judge.py -------------------------------------------------------------------
+
+def s64():
+    from judge import features
+    got = features("a b c")
+    assert list(got) == ["a", "b", "c", "a b", "b c"], f"Words first, then neighbours; got {got!r}"
+    assert list(features("")) == [] and list(features("one")) == ["one"], "No words, no features."
+
+
+def s65():
+    import math
+    from judge import grade
+    got = grade({"a": 2.0, "z": 9.0}, ["a", "b"])
+    assert abs(got - 1 / (1 + math.exp(-1.0))) < 1e-12, (
+        f"Mean of 2 (a) and 0 (b, unknown) is 1, and sigmoid(1) is 0.731; got {got!r}. "
+        "Only the features of this text count.")
+    assert abs(grade({}, []) - 0.5) < 1e-12, "No features: the mean is 0, the grade 0.5."
+
+
+def s66():
+    from judge import nudge
+    weights = {}
+    assert nudge(weights, ["a", "a", "b"], 1, 3.0) is None, "Change the dict you are given, and return nothing."
+    assert weights == {"a": 1.0, "b": 0.5}, (
+        f"The grade was 0.5, the miss 1 - 0.5. Each feature gets lr * miss / 3 = 0.5, and 'a' comes "
+        f"twice. Got {weights!r}")
+    nudge(weights, ["a"], 0, 1.0)
+    assert weights["a"] < 1.0, "If the text is bad (0), its weights go down."
+
+
+def s67():
+    from judge import features, nudge, study
+    graded = [("a b", 1), ("c d", 0), ("a c", 1)]
+    want = {}
+    for _ in range(3):
+        for text, good in graded:
+            nudge(want, features(text), good, 2.0)
+    got = study(graded, 3, 2.0)
+    assert got == want, f"Read every pair, in order, 3 times, nudging the same weights; got {got!r}"
+    assert study(graded, 1, 2.0) is not study(graded, 1, 2.0), "Each call starts with new, empty weights."
+    assert study(graded, 0, 2.0) == {}, "0 rounds: empty weights."
+
+
+def s68():
+    from judge import f1
+    got = f1([1, 1, 1, 0, 0], [1, 1, 0, 1, 0])
+    assert abs(got - 2 / 3) < 1e-12, f"2 hits, 3 good, 3 called good: 4 / 6; got {got!r}"
+    assert f1([0, 0], [0, 0]) == 0, "Nothing good, nothing called good: 0."
+    assert f1([1, 0], [1, 0]) == 1, "All right: 1."
+    got = f1([1, 0], [1, 1])
+    assert abs(got - 2 / 3) < 1e-12, f"1 hit, 1 good, 2 called good: 2 / 3; got {got!r}"
+
+
+def s69():
+    from judge import best
+    got = best(list("abcd"), [0.1, 0.9, 0.5, 0.9], 0.5)
+    assert list(got) == ["b", "d"], f"Half of 4 is 2: b and d have the best grades; got {got!r}"
+    got = best(list("abc"), [0.8, 0.1, 0.9], 0.67)
+    assert list(got) == ["a", "c"], f"0.67 * 3 is 2.01, so 2, in their old order; got {got!r}"
+    got = best(list("abc"), [0.5, 0.5, 0.5], 0.4)
+    assert list(got) == ["a"], f"Equal grades: the earlier one wins; got {got!r}"
+    got = best(list("abc"), [0.1, 0.9, 0.5], 0.5)
+    assert list(got) == ["b"], f"0.5 * 3 is 1.5: int() makes it 1; got {got!r}"
+
+
+# --- refine.py ------------------------------------------------------------------
+
+def s70():
+    from clean import tidy
+    from copies import clean_split, drop_copies
+    from judge import best, features, grade
+    from refine import refine
+    from web import Page, pages
+    import corpus
+    test = corpus.VAL_TEXT.splitlines()
+    found = pages()[:120] + [Page("x", "answers", "Home\n" + "\n".join(test[:8]))]
+    weights = {"has": 1.0, "still": 2.0, "lol": -3.0, "Home": -9.0}
+    tidied = [p._replace(text=tidy(p.text)) for p in found if tidy(p.text)]
+    kept = drop_copies(best(tidied, [grade(weights, features(p.text)) for p in tidied], 0.5))
+    want = "\n".join(clean_split([line for p in kept for line in p.text.split("\n")], test))
+    got = refine(found, weights, 0.5, test)
+    assert isinstance(got, str) and got == want, (
+        "Tidy, then grade and keep the best half, then drop the copies, then remove the lines of "
+        "the test, in this order. Your text is different.")
+
+
+def s71():
+    from engine import Config, init_params
+    from refine import try_out
+    from train import evaluate, train
+    ids = [(i * 7) % 40 for i in range(300)]
+    test = [(i * 5) % 40 for i in range(120)]
+    want = []
+    for seed in (3, 4):
+        cfg = Config(vocab=40, context=8)
+        params = init_params(cfg, seed)
+        train(params, cfg, ids, 4, seed=seed)
+        want.append(evaluate(params, cfg, test, cfg.context))
+    import refine
+    real = refine.Config
+    refine.Config = lambda vocab: Config(vocab=vocab, context=8)
+    try:
+        got = try_out(ids, test, 40, 4, (3, 4))
+    finally:
+        refine.Config = real
+    assert abs(got - sum(want) / 2) < 1e-9, (
+        f"With seeds 3 and 4, the mean loss is {sum(want) / 2:.6f}; got {got!r}. Each seed gives "
+        "init_params and train their seed, and every model starts new.")
+
+
+CHECKS = [globals()[f"s{i:02d}"] for i in range(1, 72)]

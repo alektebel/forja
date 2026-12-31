@@ -1,867 +1,1284 @@
 [
- {
-  "id": 1,
-  "file": "tokenizer.py",
-  "title": "Text becomes numbers",
-  "target": "text_to_ids",
-  "optional": false,
-  "tags": [
-   "tokenizer"
-  ],
-  "context": "A language model only handles numbers. Every string is already a row of bytes, each from 0 to 255.",
-  "task": "Return the UTF-8 bytes of the text as a list of ints.",
-  "example": ">>> text_to_ids('hi')\n[104, 105]",
-  "predict": "How many ids does 'é' give?",
-  "hints": [
-   "A str can turn itself into bytes if you name an encoding.",
-   "Going through a bytes object one item at a time gives ints."
-  ]
- },
- {
-  "id": 2,
-  "file": "tokenizer.py",
-  "title": "Count neighbours",
-  "target": "count_pairs",
-  "optional": false,
-  "tags": [
-   "tokenizer"
-  ],
-  "context": "A model reads text in pieces called tokens. Single bytes are very small pieces. To find better ones, see which bytes keep appearing side by side.",
-  "task": "Return a dict from each (left, right) pair of neighbours to how often it appears.",
-  "example": ">>> count_pairs([1, 2, 1, 2])\n{(1, 2): 2, (2, 1): 1}",
-  "predict": "How many pairs are there in [5, 5, 5]?",
-  "hints": [
-   "A list of n ids has n - 1 neighbour pairs.",
-   "Overlapping pairs all count here. Not counting twice is a later stage's job."
-  ]
- },
- {
-  "id": 3,
-  "file": "tokenizer.py",
-  "title": "Choose the pair to merge",
-  "target": "best_pair",
-  "optional": false,
-  "tags": [
-   "tokenizer"
-  ],
-  "context": "The most frequent pair is the best candidate. When two are equally frequent, your tokenizer still has to choose the same one every time.",
-  "task": "Return the pair with the highest count. On a tie return the smallest pair. For an empty dict return None.",
-  "example": ">>> best_pair({(9, 9): 5, (1, 1): 2})\n(9, 9)",
-  "predict": "(4, 1) and (2, 8) both appear 3 times. Which one wins?",
-  "hints": [
-   "Python compares tuples from left to right.",
-   "You want the largest count but the smallest pair. One sort key can hold both if one of them changes sign."
-  ]
- },
- {
-  "id": 4,
-  "file": "tokenizer.py",
-  "title": "Merge one pair",
-  "target": "merge",
-  "optional": false,
-  "tags": [
-   "tokenizer"
-  ],
-  "context": "Once a pair is chosen it becomes a single new token everywhere in the text.",
-  "task": "Return a new list where every occurrence of the pair, found left to right, is replaced by new_id.",
-  "example": ">>> merge([1, 2, 3, 1, 2], (1, 2), 256)\n[256, 3, 256]",
-  "predict": "What does [5, 5, 5] become when (5, 5) turns into 256?",
-  "hints": [
-   "After a match, how many ids have you used up?",
-   "Walk with an index you control, so you can move by one or by two."
-  ]
- },
- {
-  "id": 5,
-  "file": "tokenizer.py",
-  "title": "Learn a vocabulary",
-  "target": "train_bpe",
-  "optional": false,
-  "tags": [
-   "tokenizer"
-  ],
-  "context": "Count, choose, merge, repeat. Each round can build on tokens made in the rounds before it.",
-  "task": "Learn up to num_merges merges and return {pair: new_id}. New ids start at 256. Stop early if no pairs are left.",
-  "example": ">>> train_bpe('ababab', 1)\n{(97, 98): 256}",
-  "predict": "What is the second merge learned from 'ababab'?",
-  "hints": [
-   "Stages 1 to 4 are the whole round. This function only repeats them.",
-   "Which text should the second round count: the original one, or the one with the first merge applied?"
-  ]
- },
- {
-  "id": 6,
-  "file": "tokenizer.py",
-  "title": "Tokenize new text",
-  "target": "encode",
-  "optional": false,
-  "tags": [
-   "tokenizer"
-  ],
-  "context": "Now apply the learned merges to text the tokenizer has never seen. The order matters: the wrong order gives tokens the model was not trained on.",
-  "task": "Turn the text into ids. While it contains any known pair, merge the one with the lowest id.",
-  "example": ">>> encode('abab', {(97, 98): 256})\n[256, 256]",
-  "predict": "The merges are 'ba' -> 256 and 'ab' -> 257. What are the ids of 'aba'?",
-  "hints": [
-   "The id of a merge is also its age: lower was learned earlier.",
-   "Look at all pairs in the text before choosing. After one merge, look again."
-  ]
- },
- {
-  "id": 7,
-  "file": "tokenizer.py",
-  "title": "Open one token",
-  "target": "expand",
-  "optional": false,
-  "tags": [
-   "tokenizer"
-  ],
-  "context": "To read what a model writes you must go back from tokens to bytes. A merged token is two tokens, and those may be merged too.",
-  "task": "Return the bytes one token stands for. An id below 256 is that single byte. Any other id came from a pair in merges.",
-  "example": ">>> expand(256, {(97, 98): 256})\nb'ab'",
-  "predict": "256 is 'ab' and 257 is (256, 'c'). How many bytes does 257 hold?",
-  "hints": [
-   "Ids below 256 are the simple case.",
-   "For the rest: find the pair that made this id, then do the same thing to each half."
-  ]
- },
- {
-  "id": 8,
-  "file": "tokenizer.py",
-  "title": "Numbers become text",
-  "target": "decode",
-  "optional": false,
-  "tags": [
-   "tokenizer"
-  ],
-  "context": "A model may stop in the middle of a character, because one character can be several bytes.",
-  "task": "Return the text of a list of ids. Bytes that are not valid UTF-8 show up as the replacement character U+FFFD.",
-  "example": ">>> decode([256, 99], {(97, 98): 256})\n'abc'",
-  "predict": "The ids [195, 169] are the two bytes of 'é'. What goes wrong if you decode them one at a time?",
-  "hints": [
-   "Collect all the bytes before turning any of them into text.",
-   "The bytes method that makes text has an option for what to do on errors."
-  ]
- },
- {
-  "id": 9,
-  "file": "sampling.py",
-  "title": "Scores become probabilities",
-  "target": "softmax",
-  "optional": false,
-  "tags": [
-   "sampling"
-  ],
-  "context": "A model gives each token a score (the code calls scores `logits`). Any number is allowed, even a huge or negative one. To choose at random you need positive numbers that sum to 1.",
-  "task": "Return exp(score) divided by the sum of all exp(score). It must also work for scores around 1000.",
-  "example": ">>> softmax([0.0, 0.0])\n[0.5, 0.5]",
-  "predict": "What does Python do with math.exp(1000)?",
-  "hints": [
-   "Adding the same number to every score does not change the answer.",
-   "Choose that number so the largest score becomes 0."
-  ]
- },
- {
-  "id": 10,
-  "file": "sampling.py",
-  "title": "Take the best token",
-  "target": "greedy",
-  "optional": false,
-  "tags": [
-   "sampling"
-  ],
-  "context": "The simplest way to choose: always take the highest score.",
-  "task": "Return the index of the largest score. On a tie return the smallest index.",
-  "example": ">>> greedy([-5.0, -1.0, -3.0])\n1",
-  "predict": "Which index comes out of [1.0, 7.0, 7.0]?",
-  "hints": [
-   "You need the position, not the value.",
-   "Scores can all be negative, so do not start your search from 0."
-  ]
- },
- {
-  "id": 11,
-  "file": "sampling.py",
-  "title": "Bold or careful",
-  "target": "apply_temperature",
-  "optional": false,
-  "tags": [
-   "sampling"
-  ],
-  "context": "Greedy text repeats itself. Temperature controls how much chance is allowed: below 1 the favourite gets stronger, above 1 the rest catch up.",
-  "task": "Return every score divided by temperature. Raise ValueError if temperature is 0 or less.",
-  "example": ">>> apply_temperature([2.0, 1.0], 0.5)\n[4.0, 2.0]",
-  "predict": "The scores are [2.0, 1.0]. What are they at temperature 0.5, and what are they at 2.0?",
-  "hints": [
-   "Check the temperature before you divide.",
-   "The result is still scores. Do not apply softmax here."
-  ]
- },
- {
-  "id": 12,
-  "file": "sampling.py",
-  "title": "Keep the k best",
-  "target": "top_k",
-  "optional": false,
-  "tags": [
-   "sampling"
-  ],
-  "context": "Thousands of unlikely tokens add up to a real chance of nonsense. Cut the list.",
-  "task": "Return a new list with the k largest scores in their places and the rest set to DROPPED. On a tie, smaller indexes stay.",
-  "example": ">>> top_k([1.0, 4.0, 3.0], 2)\n[-inf, 4.0, 3.0]",
-  "predict": "Three scores are all 5.0 and k is 2. How many stay?",
-  "hints": [
-   "Comparing with the k-th largest value keeps too many when there are ties.",
-   "Rank the indexes rather than the values."
-  ]
- },
- {
-  "id": 13,
-  "file": "sampling.py",
-  "title": "Keep enough probability",
-  "target": "top_p",
-  "optional": false,
-  "tags": [
-   "sampling"
-  ],
-  "context": "A fixed k is too many when the model is sure and too few when it is not. Top-p keeps as many tokens as it takes to cover a share of the probability.",
-  "task": "Go from most to least likely (on a tie, smaller index first) and keep tokens until their probabilities add up to at least p. Return a new list with their scores, and DROPPED for the rest.",
-  "example": ">>> top_p([3.0, 0.0], 0.5)\n[3.0, -inf]",
-  "predict": "Probabilities are 0.5, 0.3, 0.15 and 0.05, and p is 0.9. How many stay?",
-  "hints": [
-   "Your softmax gives the probabilities. What you return is still scores.",
-   "Keep the token first, then ask whether you have enough."
-  ]
- },
- {
-  "id": 14,
-  "file": "sampling.py",
-  "title": "Roll the dice",
-  "target": "draw",
-  "optional": false,
-  "tags": [
-   "sampling"
-  ],
-  "context": "Lay the probabilities end to end and they fill the line from 0 to 1. A random number lands in exactly one slice.",
-  "task": "Return the token whose slice contains r. A slice includes its left edge and not its right edge. If rounding leaves r past the end, return the last token with a probability above 0.",
-  "example": ">>> draw([0.25, 0.75], 0.5)\n1",
-  "predict": "Probabilities are [0.25, 0.75] and r is exactly 0.25. Which token?",
-  "hints": [
-   "Keep a running sum: it is the right edge of the current slice.",
-   "A token with probability 0 has an empty slice. Can your comparison ever choose it?"
-  ]
- },
- {
-  "id": 15,
-  "file": "sampling.py",
-  "title": "One function to choose",
-  "target": "sample",
-  "optional": false,
-  "tags": [
-   "sampling"
-  ],
-  "context": "Tools for running LLMs offer several of these settings at once. The order changes the result, so we fix one.",
-  "task": "Apply temperature, then top_k, then top_p, then softmax, and draw with rng.random(). Skip k or p if it is None. Temperature 0 means greedy.",
-  "example": ">>> sample([1.0, 9.0], rng, temperature=0)\n1",
-  "predict": "Four tokens have equal scores and k is 2. The random number is 0.9. Which token comes out?",
-  "hints": [
-   "You have written every piece. This stage is only about the order.",
-   "Temperature 0 cannot go through your apply_temperature, so handle it first."
-  ]
- },
- {
-  "id": 16,
-  "file": "bigram.py",
-  "title": "What comes after what?",
-  "target": "count_next",
-  "optional": false,
-  "tags": [
-   "bigram"
-  ],
-  "context": "The smallest language model there is: for each token, count which tokens followed it.",
-  "task": "Return a vocab x vocab table of ints where table[a][b] is how often b came right after a.",
-  "example": ">>> count_next([0, 1, 0, 1], 2)\n[[0, 2], [1, 0]]",
-  "predict": "In [0, 1, 0, 1, 2], which token never has anything after it?",
-  "hints": [
-   "This is counting neighbours again, stored in rows.",
-   "Make each row its own list. Multiplying a list of lists repeats the same row."
-  ]
- },
- {
-  "id": 17,
-  "file": "bigram.py",
-  "title": "A model that predicts",
-  "target": "bigram_logits",
-  "optional": false,
-  "tags": [
-   "bigram"
-  ],
-  "context": "Counts become scores through the logarithm. A pair never seen has count 0, and log(0) does not exist.",
-  "task": "Return log(count + 1) for every possible next token, using the table row of the last id.",
-  "example": ">>> bigram_logits([[0, 7], [1, 0]], [0])\n[0.0, 2.079...]",
-  "predict": "Two texts end with the same word but start differently. Can this model give them different scores?",
-  "hints": [
-   "The other ids are ignored. That is this model's weakness.",
-   "One row in, one row of the same length out."
-  ]
- },
- {
-  "id": 18,
-  "file": "bigram.py",
-  "title": "Your first generated text",
-  "target": "generate",
-  "optional": false,
-  "tags": [
-   "bigram"
-  ],
-  "context": "A language model writes one token at a time. Each new token becomes part of the input for the next. Run `python3 llm.py` after this stage and it will write.",
-  "task": "Add n tokens to a copy of ids. For each one, call next_logits with everything so far and give the scores to pick.",
-  "example": ">>> generate(lambda ids: [0.0, 1.0], [5, 6], 3, greedy)\n[5, 6, 1, 1, 1]",
-  "predict": "To add 3 tokens, how many times do you call the model?",
-  "hints": [
-   "The model is just a function you were given. Do not import one.",
-   "Add each token before asking for the next."
-  ]
- },
- {
-  "id": 19,
-  "file": "attention.py",
-  "title": "How relevant is each token?",
-  "target": "scores",
-  "optional": false,
-  "tags": [
-   "attention"
-  ],
-  "context": "The bigram model sees one token. Attention lets a token look at others. Each token has a key, a list of numbers that says what it offers, and a query, one that says what it looks for.",
-  "task": "Return one score per key: multiply query and key place by place, add it all up (the dot product), and divide by the square root of how many numbers the query has.",
-  "example": ">>> scores([1.0, 0.0, 0.0, 0.0], [[6.0, 0.0, 0.0, 0.0]])\n[3.0]",
-  "predict": "The dot product is 4 and the vectors have 4 numbers. What is the score?",
-  "hints": [
-   "zip walks two lists together.",
-   "More numbers give larger sums. The root cancels that."
-  ]
- },
- {
-  "id": 20,
-  "file": "attention.py",
-  "title": "No peeking",
-  "target": "mask_future",
-  "optional": false,
-  "tags": [
-   "attention"
-  ],
-  "context": "In training the model sees the whole sentence, including the words it should guess. It must not look ahead.",
-  "task": "Row i holds the scores of token i. Return new rows where the scores of all later tokens are -inf.",
-  "example": ">>> mask_future([[1.0, 2.0], [3.0, 4.0]])\n[[1.0, -inf], [3.0, 4.0]]",
-  "predict": "In a 3 x 3 table, how many scores become -inf?",
-  "hints": [
-   "Compare the row number with the column number.",
-   "A token may look at itself."
-  ]
- },
- {
-  "id": 21,
-  "file": "attention.py",
-  "title": "A weighted average",
-  "target": "mix",
-  "optional": false,
-  "tags": [
-   "attention"
-  ],
-  "context": "Each token also has a value, the numbers it hands over when others look at it. Once a token knows how much to look at each one, it collects their values in that proportion.",
-  "task": "Return the sum of all value rows, each multiplied by its weight.",
-  "example": ">>> mix([0.5, 0.5], [[4.0, 0.0], [0.0, 2.0]])\n[2.0, 1.0]",
-  "predict": "Weights are [0.25, 0.75] and the rows are [4, 0] and [0, 4]. What comes out?",
-  "hints": [
-   "The result is as long as one value row, not as long as the weights.",
-   "For one output number, look at one column of the values."
-  ]
- },
- {
-  "id": 22,
-  "file": "attention.py",
-  "title": "Attention",
-  "target": "attention",
-  "optional": false,
-  "tags": [
-   "attention"
-  ],
-  "context": "This is the operation that transformers are built on. You have all four parts.",
-  "task": "Return one output row per query: score against all keys, mask the future, softmax each row, mix the values.",
-  "example": ">>> attention([[1.0]], [[1.0]], [[7.0]])\n[[7.0]]",
-  "predict": "Whatever the keys are, what does the first token get back?",
-  "hints": [
-   "mask_future works on the whole table, so build all the score rows first.",
-   "softmax and mix each work on one row."
-  ]
- },
- {
-  "id": 23,
-  "file": "rope.py",
-  "title": "An angle for every position",
-  "target": "angles",
-  "optional": false,
-  "tags": [
-   "rope"
-  ],
-  "context": "Attention does not know the order of tokens. We will give each position its own rotation. Pairs of numbers turn at different speeds, like the hands of a clock.",
-  "task": "Return size // 2 angles. Pair i turns by pos * base ** (-2 * i / size).",
-  "example": ">>> angles(3, 4, base=100.0)\n[3.0, 0.3]",
-  "predict": "Which pair turns fastest, the first or the last?",
-  "hints": [
-   "i counts pairs, not single numbers.",
-   "At position 0 every angle is 0."
-  ]
- },
- {
-  "id": 24,
-  "file": "rope.py",
-  "title": "Turn the vector",
-  "target": "rotate",
-  "optional": false,
-  "tags": [
-   "rope"
-  ],
-  "context": "Rotate two vectors by their positions and their dot product depends only on the distance between them. That is how attention learns 'three words back'.",
-  "task": "Turn each neighbouring pair (x, y) by its angle a from the last stage: the new pair is (x cos a - y sin a, x sin a + y cos a). Return a new list. This is called RoPE, rotary position embedding.",
-  "example": ">>> rotate([1.0, 0.0], 1)\n[0.5403..., 0.8414...]",
-  "predict": "Does the length of the vector change?",
-  "hints": [
-   "Read x and y before you write either of them.",
-   "Pair i is at places 2i and 2i + 1."
-  ]
- },
- {
-  "id": 25,
-  "file": "model.py",
-  "title": "A vector for each token",
-  "target": "embed",
-  "optional": false,
-  "tags": [
-   "model"
-  ],
-  "context": "Each token gets a row of numbers that the model learns. From here on they are Tensors (engine.py): arrays that also find their gradient, which is how much, and which way, each number changes the final error.",
-  "task": "This is an embedding. Given a table (vocab, C) and ids (B, T), return the matching rows as a Tensor of shape (B, T, C). B is how many texts, T how many tokens in each, C how many numbers per token.",
-  "example": ">>> embed(table, np.array([[2, 0]])).shape\n(1, 2, C)",
-  "predict": "64 sentences of 10 tokens, 32 numbers each: what is the output shape?",
-  "hints": [
-   "Indexing an array with an array of ints picks whole rows.",
-   "The top of engine.py lists what a Tensor can do. Index the Tensor, not its .data, or the table can never learn."
-  ]
- },
- {
-  "id": 26,
-  "file": "model.py",
-  "title": "Keep numbers in range",
-  "target": "rmsnorm",
-  "optional": false,
-  "tags": [
-   "model"
-  ],
-  "context": "A model is many steps in a row, and numbers can grow or vanish on the way. Before each step, bring every token's vector back to a standard size.",
-  "task": "For each token compute sqrt(mean of squares + eps). Divide the vector by it and multiply by gain. eps is a tiny number that avoids 0 / 0, and gain is learned.",
-  "example": ">>> rmsnorm(Tensor([[[2.0, 2.0]]]), Tensor([1.0, 1.0])).data\narray([[[0.99999988, 0.99999988]]])",
-  "predict": "One token is ten times another. How do they compare after the norm?",
-  "hints": [
-   "The mean runs over the last axis only: tokens do not affect each other.",
-   "Pass keepdims=True to mean, so each token keeps its own number. For the root use ** 0.5: np.sqrt does not work on a Tensor."
-  ]
- },
- {
-  "id": 27,
-  "file": "model.py",
-  "title": "Several looks at once",
-  "target": "split_heads",
-  "optional": false,
-  "tags": [
-   "model"
-  ],
-  "context": "One attention can look for one thing. So we cut each vector into equal pieces, called heads, and each one looks for something different.",
-  "task": "Turn (B, T, C) into (B, heads, T, C / heads). Head 0 gets the first C / heads numbers of every token.",
-  "example": ">>> split_heads(x, 2).shape      # x is (1, 3, 4)\n(1, 2, 3, 2)",
-  "predict": "A token is [0, 1, 2, 3] and there are 2 heads. Which numbers go to head 1?",
-  "hints": [
-   "Two moves: cut each token into pieces, then change the order of the axes.",
-   "Going straight to the final shape runs without an error and mixes up the tokens."
-  ]
- },
- {
-  "id": 28,
-  "file": "model.py",
-  "title": "Put the heads together",
-  "target": "merge_heads",
-  "optional": false,
-  "tags": [
-   "model"
-  ],
-  "context": "After attention, each token needs its pieces back in one vector.",
-  "task": "Turn (B, heads, T, S) into (B, T, heads * S), undoing split_heads. S is the size of one head.",
-  "example": ">>> merge_heads(split_heads(x, 2))      # gives x back",
-  "predict": "The input is (2, 4, 10, 8). What is the output shape?",
-  "hints": [
-   "Do the two moves of the last stage in the opposite order.",
-   "The two axes you want to join must be next to each other first."
-  ]
- },
- {
-  "id": 29,
-  "file": "model.py",
-  "title": "Attention on arrays",
-  "target": "attend",
-  "optional": false,
-  "tags": [
-   "model"
-  ],
-  "context": "The same attention you wrote on lists, now for every text and every head at once.",
-  "task": "Matrix-multiply (@) q by the keys with their last two axes swapped, divide by the root of the head size, fill the places given by causal_mask(number of queries, number of keys) with -inf, apply softmax, and matrix-multiply by v.",
-  "example": ">>> attend(q, k, v).shape      # all (B, H, T, S)\n(B, H, T, S)",
-  "predict": "q and k are (2, 4, 10, 8). What is the shape of the scores?",
-  "hints": [
-   "engine.py gives you causal_mask, fill and softmax, and lists what each one does.",
-   "q @ k.swap() is every dot product at once. The size under the root is the last axis of q, not the full width C."
-  ]
- },
- {
-  "id": 30,
-  "file": "model.py",
-  "title": "A sentence reads itself",
-  "target": "self_attention",
-  "optional": false,
-  "tags": [
-   "model"
-  ],
-  "context": "Queries, keys and values all come from the same tokens, through three matrices the model learns.",
-  "task": "Take x @ w['query'], x @ w['key'] and x @ w['value'], split each into heads, apply rope (your rotate, for arrays) to queries and keys, attend, merge the heads, and @ w['out'].",
-  "example": ">>> self_attention(x, w, heads=2).shape == x.shape\nTrue",
-  "predict": "Why should the values not be rotated?",
-  "hints": [
-   "Everything here is a call to something you wrote, plus rope from engine.py.",
-   "rope works on each head separately, so split first."
-  ]
- },
- {
-  "id": 31,
-  "file": "model.py",
-  "title": "Time to think",
-  "target": "feedforward",
-  "optional": false,
-  "tags": [
-   "model"
-  ],
-  "context": "Attention moves information between tokens. This step works on each token alone, and one half decides how much of the other half gets through.",
-  "task": "Multiply x @ w['up'] by silu(x @ w['gate']), number by number, then multiply the result by the matrix w['down'].",
-  "example": ">>> feedforward(x, w).shape == x.shape\nTrue",
-  "predict": "If you change token 3, does the output of token 5 change?",
-  "hints": [
-   "* works number by number and @ is a matrix product. You need both.",
-   "silu is in engine.py: it lets large numbers through and holds back negative ones. Only the gate goes through it."
-  ]
- },
- {
-  "id": 32,
-  "file": "model.py",
-  "title": "One layer",
-  "target": "block",
-  "optional": false,
-  "tags": [
-   "model"
-  ],
-  "context": "A transformer layer does not replace its input: it adds to it. That way the original words are never lost, however many layers there are.",
-  "task": "Add to x the attention of its norm1-normalised copy. Then add to that the feedforward of its norm2-normalised copy.",
-  "example": ">>> block(x, w, lambda y: y * 0).shape == x.shape\nTrue",
-  "predict": "If attention and feedforward both return zeros, what does the block return?",
-  "hints": [
-   "attention is a function with one argument. The block does not need to know about heads.",
-   "The second step starts from the result of the first, not from the original x."
-  ]
- },
- {
-  "id": 33,
-  "file": "model.py",
-  "title": "The whole model",
-  "target": "forward",
-  "optional": false,
-  "tags": [
-   "model"
-  ],
-  "context": "Stack the layers and turn the final vectors into a score for each token of the vocabulary.",
-  "task": "Embed the ids, run every block, apply rmsnorm with params['norm'], and multiply by the embedding table with its axes swapped.",
-  "example": ">>> forward(params, cfg, ids).shape      # ids is (2, 4)\n(2, 4, vocab)",
-  "predict": "Every position gives scores. What is position 0 trying to predict?",
-  "hints": [
-   "block wants a one-argument attention. A small function can fill in the weights and the heads.",
-   "params['blocks'] is a list, and each item has the weights of one layer."
-  ]
- },
- {
-  "id": 34,
-  "file": "train.py",
-  "title": "Questions and answers",
-  "target": "batch",
-  "optional": false,
-  "tags": [
-   "train"
-  ],
-  "context": "The text is its own answer key: for each token, the right answer is the next one.",
-  "task": "For each start, take length ids for x, and the length ids that begin one place later for y. Return two int arrays.",
-  "example": ">>> batch([5, 6, 7, 8], [0], 2)\n([[5, 6]], [[6, 7]])",
-  "predict": "A window has 48 tokens. How many predictions does the model practise on?",
-  "hints": [
-   "x and y have the same shape.",
-   "np.array turns a list of equal lists into a 2-D array."
-  ]
- },
- {
-  "id": 35,
-  "file": "train.py",
-  "title": "Measure surprise",
-  "target": "cross_entropy",
-  "optional": false,
-  "tags": [
-   "train"
-  ],
-  "context": "To improve, the model needs one number that says how wrong it is: how surprised it was by the right token. Minus the log of a probability does that: 0 when certain, large when it said 'impossible'.",
-  "task": "log_softmax(logits) gives the log-probability of every token. For text b, position t, take only the right token's: the one at [b, t, targets[b, t]]. Return minus their mean, as a Tensor. This number is the loss.",
-  "example": ">>> cross_entropy(Tensor(np.zeros((1, 1, 2))), np.array([[0]])).data\narray(0.69314718)",
-  "predict": "A new model knows nothing and has 320 tokens to choose from. What is its loss, roughly?",
-  "hints": [
-   "log_softmax is in engine.py. It stays exact where log(softmax) gives -inf.",
-   "A loop works, but makes the training in stage 43 several times slower. Without one, index with three arrays that line up: texts, positions, tokens. A plain ':' takes all of them."
-  ]
- },
- {
-  "id": 36,
-  "file": "train.py",
-  "title": "Start slowly",
-  "target": "warmup",
-  "optional": false,
-  "tags": [
-   "train"
-  ],
-  "context": "Weights are all the numbers a model learns. Training changes them in steps, and the learning rate, lr, sets their size. Early steps start from random weights and can go badly wrong, so begin small.",
-  "task": "Return a rate that rises in a straight line, reaches lr at step number `steps`, and stays there. The first step is 1.",
-  "example": ">>> warmup(2, 0.8, 4)\n0.4",
-  "predict": "With 4 warm-up steps, what fraction of lr does step 1 use?",
-  "hints": [
-   "What fraction of the warm-up is done at this step?",
-   "That fraction must never go above 1."
-  ]
- },
- {
-  "id": 37,
-  "file": "train.py",
-  "title": "No giant steps",
-  "target": "clip",
-  "optional": false,
-  "tags": [
-   "train"
-  ],
-  "context": "Now and then one strange example gives a huge gradient that can ruin the model in a single step.",
-  "task": "Treat all arrays as one long vector. If its length is above limit, multiply every number by the same factor so the length becomes limit. Return new arrays.",
-  "example": ">>> clip([np.array([3.0]), np.array([4.0])], 1.0)\n[array([0.6]), array([0.8])]",
-  "predict": "Two arrays, [3] and [4]. What is their length together?",
-  "hints": [
-   "Add up the squares over all arrays, then take one root.",
-   "Scaling each array on its own would change the direction."
-  ]
- },
- {
-  "id": 38,
-  "file": "train.py",
-  "title": "A step size for each weight",
-  "target": "adam",
-  "optional": false,
-  "tags": [
-   "train"
-  ],
-  "context": "Some weights get tiny gradients and others huge ones. Adam remembers how large each weight's gradients usually are and gives it a step that fits.",
-  "task": "New m = b1 * m + (1 - b1) * grad. New v is the same with b2 and grad ** 2. At step t, the direction is m / (1 - b1 ** t) divided by (sqrt(v / (1 - b2 ** t)) + eps). Return direction, new m, new v.",
-  "example": ">>> adam(np.array([0.001]), 0.0, 0.0, 1)[0]\narray([1.])  (almost)",
-  "predict": "On step 1 one gradient is 0.001 and another is 100. Which weight moves more?",
-  "hints": [
-   "m and v each keep most of the past and add a little of today.",
-   "Dividing by 1 - b ** t makes up for starting at 0. Use it only for the direction and return m and v without it."
-  ]
- },
- {
-  "id": 39,
-  "file": "train.py",
-  "title": "Keep weights small",
-  "target": "decay",
-  "optional": false,
-  "tags": [
-   "train"
-  ],
-  "context": "Weights that keep growing memorise instead of learn. Pull them gently towards 0.",
-  "task": "Return a matrix with lr * rate of itself removed. Return arrays with fewer than 2 dimensions as they are.",
-  "example": ">>> decay(np.array([[10.0]]), 0.5, 0.2)\narray([[9.]])",
-  "predict": "Norm gains start at 1. What happens to the signal if they shrink towards 0?",
-  "hints": [
-   "The number of dimensions tells a matrix from a vector.",
-   "This works on the weight itself. The gradient plays no part."
-  ]
- },
- {
-  "id": 40,
-  "file": "train.py",
-  "title": "Which way is better?",
-  "target": "gradients",
-  "optional": false,
-  "tags": [
-   "train"
-  ],
-  "context": "Everything meets here: the model predicts, the loss says how wrong it was, and each gradient points to where that error grows.",
-  "task": "Set every weight's grad to None, compute the loss of the model on x and y, and call loss.backward(). Return the loss as a float and a list with every weight's grad, in the order of leaves(params).",
-  "example": ">>> loss, grads = gradients(params, cfg, x, y)\n>>> len(grads) == len(leaves(params))\nTrue",
-  "predict": "backward() adds to .grad. What do you get on the second call if you never clear it?",
-  "hints": [
-   "leaves(params) lists every weight with its name.",
-   "The loss is a Tensor with one number in its .data."
-  ]
- },
- {
-  "id": 41,
-  "file": "train.py",
-  "title": "Learn once",
-  "target": "train_step",
-  "optional": false,
-  "tags": [
-   "train"
-  ],
-  "context": "Each gradient points to where the loss grows. So move every weight a little the other way, which is why you subtract.",
-  "task": "Get the loss and gradients, clip at 1.0 and add 1 to state['t']. For each name and weight in leaves(params), call adam with state['m'][name], state['v'][name] and state['t'], and store the new m and v. The weight's new .data is decay(data, lr, 0.01) minus lr * direction. Return the loss.",
-  "example": ">>> train_step(params, cfg, state, x, y, 0.01)\n2.4...",
-  "predict": "Should the loss be lower if you run this twice on the same x and y?",
-  "hints": [
-   "leaves(params) and the clipped gradients have the same order, so zip can walk them together.",
-   "clip needs all gradients together. adam works on one at a time."
-  ]
- },
- {
-  "id": 42,
-  "file": "train.py",
-  "title": "Test on new text",
-  "target": "evaluate",
-  "optional": false,
-  "tags": [
-   "train"
-  ],
-  "context": "A model can memorise its training text. Only text it has never seen shows whether it learned.",
-  "task": "Cut ids into windows of length tokens, side by side, keeping each full window that also has its answers. Return their loss as a float.",
-  "example": ">>> evaluate(params, cfg, val_ids, 48)\n5.9...",
-  "predict": "With 9 ids and windows of 4, how many full windows have all their answers?",
-  "hints": [
-   "The last answer of a window is one id past its end. So 8 ids hold only one window of 4.",
-   "batch, forward and cross_entropy do the work. You only choose the starts."
-  ]
- },
- {
-  "id": 43,
-  "seconds": 45,
-  "file": "train.py",
-  "title": "Train your GPT",
-  "target": "train",
-  "optional": false,
-  "tags": [
-   "train"
-  ],
-  "context": "The real thing: 600 steps, some seconds here and about a minute in a browser. In each scene, who has what is said once and asked again later. The bigram cannot look that far back. Yours must.",
-  "task": "Make one Random(seed) and one new_state. For each step from 1, draw `size` starts with rng.randrange(len(ids) - cfg.context), build a batch and call train_step with a 20-step warm-up. Return the list of losses.",
-  "example": ">>> train(params, cfg, ids, 600)\n[5.9..., 5.8..., ...]",
-  "predict": "The loss starts near 5.8. Where will it be after 600 steps?",
-  "hints": [
-   "Anything made inside the loop is forgotten at each step. What must be remembered?",
-   "The warm-up counts from 1, not from 0."
-  ]
- },
- {
-  "id": 44,
-  "file": "generate.py",
-  "title": "Your GPT speaks",
-  "target": "next_logits",
-  "optional": false,
-  "tags": [
-   "generate"
-  ],
-  "context": "Your generate loop needs a function from ids to scores. Give it one that uses the transformer, and run `python3 llm.py` to read what it writes.",
-  "task": "Give forward the newest cfg.context ids, as an array with one row, and return the scores at the last position as a list of floats.",
-  "example": ">>> len(next_logits(params, cfg, [1, 2, 3]))\n320",
-  "predict": "The context is 48 and the text has 60 tokens. Which tokens can the model not see?",
-  "hints": [
-   "What forward returns has a score for every position. You need one of them.",
-   "A negative slice also works when the list is shorter than the slice."
-  ]
- },
- {
-  "id": 45,
-  "file": "generate.py",
-  "title": "Remember keys and values",
-  "target": "KVCache.append",
-  "optional": false,
-  "tags": [
-   "generate"
-  ],
-  "context": "For each new token, the model reads the whole text again and computes the same keys and values as before. Store them.",
-  "task": "Add the new keys and values after the stored ones, joined along time with concat. The first time there is nothing stored yet. Return everything stored: keys, values (both Tensors).",
-  "example": ">>> cache.append(k, v)[0].shape[-2] == len(cache)\nTrue",
-  "predict": "The cache holds 3 tokens and you append 2. How many keys come back?",
-  "hints": [
-   "An empty cache holds None, and concat cannot join None.",
-   "Old goes before new, and the result must be stored as well as returned."
-  ]
- },
- {
-  "id": 46,
-  "file": "generate.py",
-  "title": "Attend with a memory",
-  "target": "cached_attention",
-  "optional": false,
-  "tags": [
-   "generate"
-  ],
-  "context": "Now attention can receive only the new tokens and still look at all the old ones.",
-  "task": "Do what self_attention does, but rotate the new queries and keys starting at the position after the last cached token. Store the rotated keys and the values, and attend to everything the cache returns.",
-  "example": ">>> cached_attention(new_token, w, 2, cache).shape\n(1, 1, C)",
-  "predict": "The cache holds 7 tokens. What is the position of the next one?",
-  "hints": [
-   "rope takes a start. How many tokens are already in the cache?",
-   "That number changes when you append."
-  ]
- },
- {
-  "id": 47,
-  "file": "generate.py",
-  "title": "The whole model with a memory",
-  "target": "cached_logits",
-  "optional": false,
-  "tags": [
-   "generate"
-  ],
-  "context": "Each layer has its own keys and values, so each layer needs its own cache.",
-  "task": "Embed new_ids, run every block using cached_attention with that layer's cache, then finish like forward. Return the last position's scores as a list of floats.",
-  "example": ">>> cached_logits(params, cfg, [4], caches)\n[0.1..., ...]",
-  "predict": "A model with 2 layers reads a 5-token prompt. How many keys are stored in total, per head?",
-  "hints": [
-   "block accepts any one-argument attention. That is why you wrote it that way.",
-   "Walk through the blocks and the caches together. As in stage 44, forward-style code wants ids as an array with one row."
-  ]
- },
- {
-  "id": 48,
-  "file": "generate.py",
-  "title": "Fast generation",
-  "target": "generate_cached",
-  "optional": false,
-  "tags": [
-   "generate"
-  ],
-  "context": "The last stage: the same text as before, for a fraction of the work. Real LLM services do this.",
-  "task": "Read the prompt once, then feed the model only the token it has just written. The last one need not be read. Return the prompt plus n new tokens. Raise ValueError if they do not fit in cfg.context.",
-  "example": ">>> generate_cached(params, cfg, [1, 2, 3], 2, greedy)\n[1, 2, 3, ..., ...]",
-  "predict": "A 3-token prompt and 37 new tokens. How many tokens must the model read in total?",
-  "hints": [
-   "The first call gets the whole prompt. What does every later call get?",
-   "Make one KVCache per layer, once, before the loop."
-  ]
- }
+  {
+    "id": 1,
+    "file": "tokenizer.py",
+    "title": "Text becomes numbers",
+    "target": "text_to_ids",
+    "optional": false,
+    "tags": [
+      "tokenizer"
+    ],
+    "context": "A language model only handles numbers. Every string is already a row of bytes, each from 0 to 255.",
+    "task": "Return the UTF-8 bytes of the text as a list of ints.",
+    "example": ">>> text_to_ids('hi')\n[104, 105]",
+    "predict": "How many ids does 'é' give?",
+    "hints": [
+      "A str can turn itself into bytes if you name an encoding.",
+      "Going through a bytes object one item at a time gives ints."
+    ]
+  },
+  {
+    "id": 2,
+    "file": "tokenizer.py",
+    "title": "Count neighbours",
+    "target": "count_pairs",
+    "optional": false,
+    "tags": [
+      "tokenizer"
+    ],
+    "context": "A model reads text in pieces called tokens. Single bytes are very small pieces. To find better ones, see which bytes keep appearing side by side.",
+    "task": "Return a dict from each (left, right) pair of neighbours to how often it appears.",
+    "example": ">>> count_pairs([1, 2, 1, 2])\n{(1, 2): 2, (2, 1): 1}",
+    "predict": "How many pairs are there in [5, 5, 5]?",
+    "hints": [
+      "A list of n ids has n - 1 neighbour pairs.",
+      "Overlapping pairs all count here. Not counting twice is a later stage's job."
+    ]
+  },
+  {
+    "id": 3,
+    "file": "tokenizer.py",
+    "title": "Choose the pair to merge",
+    "target": "best_pair",
+    "optional": false,
+    "tags": [
+      "tokenizer"
+    ],
+    "context": "The most frequent pair is the best candidate. When two are equally frequent, your tokenizer still has to choose the same one every time.",
+    "task": "Return the pair with the highest count. On a tie return the smallest pair. For an empty dict return None.",
+    "example": ">>> best_pair({(9, 9): 5, (1, 1): 2})\n(9, 9)",
+    "predict": "(4, 1) and (2, 8) both appear 3 times. Which one wins?",
+    "hints": [
+      "Python compares tuples from left to right.",
+      "You want the largest count but the smallest pair. One sort key can hold both if one of them changes sign."
+    ]
+  },
+  {
+    "id": 4,
+    "file": "tokenizer.py",
+    "title": "Merge one pair",
+    "target": "merge",
+    "optional": false,
+    "tags": [
+      "tokenizer"
+    ],
+    "context": "Once a pair is chosen it becomes a single new token everywhere in the text.",
+    "task": "Return a new list where every occurrence of the pair, found left to right, is replaced by new_id.",
+    "example": ">>> merge([1, 2, 3, 1, 2], (1, 2), 256)\n[256, 3, 256]",
+    "predict": "What does [5, 5, 5] become when (5, 5) turns into 256?",
+    "hints": [
+      "After a match, how many ids have you used up?",
+      "Walk with an index you control, so you can move by one or by two."
+    ]
+  },
+  {
+    "id": 5,
+    "file": "tokenizer.py",
+    "title": "Learn a vocabulary",
+    "target": "train_bpe",
+    "optional": false,
+    "tags": [
+      "tokenizer"
+    ],
+    "context": "Count, choose, merge, repeat. Each round can build on tokens made in the rounds before it.",
+    "task": "Learn up to num_merges merges and return {pair: new_id}. New ids start at 256. Stop early if no pairs are left.",
+    "example": ">>> train_bpe('ababab', 1)\n{(97, 98): 256}",
+    "predict": "What is the second merge learned from 'ababab'?",
+    "hints": [
+      "Stages 1 to 4 are the whole round. This function only repeats them.",
+      "Which text should the second round count: the original one, or the one with the first merge applied?"
+    ]
+  },
+  {
+    "id": 6,
+    "file": "tokenizer.py",
+    "title": "Tokenize new text",
+    "target": "encode",
+    "optional": false,
+    "tags": [
+      "tokenizer"
+    ],
+    "context": "Now apply the learned merges to text the tokenizer has never seen. The order matters: the wrong order gives tokens the model was not trained on.",
+    "task": "Turn the text into ids. While it contains any known pair, merge the one with the lowest id.",
+    "example": ">>> encode('abab', {(97, 98): 256})\n[256, 256]",
+    "predict": "The merges are 'ba' -> 256 and 'ab' -> 257. What are the ids of 'aba'?",
+    "hints": [
+      "The id of a merge is also its age: lower was learned earlier.",
+      "Look at all pairs in the text before choosing. After one merge, look again."
+    ]
+  },
+  {
+    "id": 7,
+    "file": "tokenizer.py",
+    "title": "Open one token",
+    "target": "expand",
+    "optional": false,
+    "tags": [
+      "tokenizer"
+    ],
+    "context": "To read what a model writes you must go back from tokens to bytes. A merged token is two tokens, and those may be merged too.",
+    "task": "Return the bytes one token stands for. An id below 256 is that single byte. Any other id came from a pair in merges.",
+    "example": ">>> expand(256, {(97, 98): 256})\nb'ab'",
+    "predict": "256 is 'ab' and 257 is (256, 'c'). How many bytes does 257 hold?",
+    "hints": [
+      "Ids below 256 are the simple case.",
+      "For the rest: find the pair that made this id, then do the same thing to each half."
+    ]
+  },
+  {
+    "id": 8,
+    "file": "tokenizer.py",
+    "title": "Numbers become text",
+    "target": "decode",
+    "optional": false,
+    "tags": [
+      "tokenizer"
+    ],
+    "context": "A model may stop in the middle of a character, because one character can be several bytes.",
+    "task": "Return the text of a list of ids. Bytes that are not valid UTF-8 show up as the replacement character U+FFFD.",
+    "example": ">>> decode([256, 99], {(97, 98): 256})\n'abc'",
+    "predict": "The ids [195, 169] are the two bytes of 'é'. What goes wrong if you decode them one at a time?",
+    "hints": [
+      "Collect all the bytes before turning any of them into text.",
+      "The bytes method that makes text has an option for what to do on errors."
+    ]
+  },
+  {
+    "id": 9,
+    "file": "sampling.py",
+    "title": "Scores become probabilities",
+    "target": "softmax",
+    "optional": false,
+    "tags": [
+      "sampling"
+    ],
+    "context": "A model gives each token a score (the code calls scores `logits`). Any number is allowed, even a huge or negative one. To choose at random you need positive numbers that sum to 1.",
+    "task": "Return exp(score) divided by the sum of all exp(score). It must also work for scores around 1000.",
+    "example": ">>> softmax([0.0, 0.0])\n[0.5, 0.5]",
+    "predict": "What does Python do with math.exp(1000)?",
+    "hints": [
+      "Adding the same number to every score does not change the answer.",
+      "Choose that number so the largest score becomes 0."
+    ]
+  },
+  {
+    "id": 10,
+    "file": "sampling.py",
+    "title": "Take the best token",
+    "target": "greedy",
+    "optional": false,
+    "tags": [
+      "sampling"
+    ],
+    "context": "The simplest way to choose: always take the highest score.",
+    "task": "Return the index of the largest score. On a tie return the smallest index.",
+    "example": ">>> greedy([-5.0, -1.0, -3.0])\n1",
+    "predict": "Which index comes out of [1.0, 7.0, 7.0]?",
+    "hints": [
+      "You need the position, not the value.",
+      "Scores can all be negative, so do not start your search from 0."
+    ]
+  },
+  {
+    "id": 11,
+    "file": "sampling.py",
+    "title": "Bold or careful",
+    "target": "apply_temperature",
+    "optional": false,
+    "tags": [
+      "sampling"
+    ],
+    "context": "Greedy text repeats itself. Temperature controls how much chance is allowed: below 1 the favourite gets stronger, above 1 the rest catch up.",
+    "task": "Return every score divided by temperature. Raise ValueError if temperature is 0 or less.",
+    "example": ">>> apply_temperature([2.0, 1.0], 0.5)\n[4.0, 2.0]",
+    "predict": "The scores are [2.0, 1.0]. What are they at temperature 0.5, and what are they at 2.0?",
+    "hints": [
+      "Check the temperature before you divide.",
+      "The result is still scores. Do not apply softmax here."
+    ]
+  },
+  {
+    "id": 12,
+    "file": "sampling.py",
+    "title": "Keep the k best",
+    "target": "top_k",
+    "optional": false,
+    "tags": [
+      "sampling"
+    ],
+    "context": "Thousands of unlikely tokens add up to a real chance of nonsense. Cut the list.",
+    "task": "Return a new list with the k largest scores in their places and the rest set to DROPPED. On a tie, smaller indexes stay.",
+    "example": ">>> top_k([1.0, 4.0, 3.0], 2)\n[-inf, 4.0, 3.0]",
+    "predict": "Three scores are all 5.0 and k is 2. How many stay?",
+    "hints": [
+      "Comparing with the k-th largest value keeps too many when there are ties.",
+      "Rank the indexes rather than the values."
+    ]
+  },
+  {
+    "id": 13,
+    "file": "sampling.py",
+    "title": "Keep enough probability",
+    "target": "top_p",
+    "optional": false,
+    "tags": [
+      "sampling"
+    ],
+    "context": "A fixed k is too many when the model is sure and too few when it is not. Top-p keeps as many tokens as it takes to cover a share of the probability.",
+    "task": "Go from most to least likely (on a tie, smaller index first) and keep tokens until their probabilities add up to at least p. Return a new list with their scores, and DROPPED for the rest.",
+    "example": ">>> top_p([3.0, 0.0], 0.5)\n[3.0, -inf]",
+    "predict": "Probabilities are 0.5, 0.3, 0.15 and 0.05, and p is 0.9. How many stay?",
+    "hints": [
+      "Your softmax gives the probabilities. What you return is still scores.",
+      "Keep the token first, then ask whether you have enough."
+    ]
+  },
+  {
+    "id": 14,
+    "file": "sampling.py",
+    "title": "Roll the dice",
+    "target": "draw",
+    "optional": false,
+    "tags": [
+      "sampling"
+    ],
+    "context": "Lay the probabilities end to end and they fill the line from 0 to 1. A random number lands in exactly one slice.",
+    "task": "Return the token whose slice contains r. A slice includes its left edge and not its right edge. If rounding leaves r past the end, return the last token with a probability above 0.",
+    "example": ">>> draw([0.25, 0.75], 0.5)\n1",
+    "predict": "Probabilities are [0.25, 0.75] and r is exactly 0.25. Which token?",
+    "hints": [
+      "Keep a running sum: it is the right edge of the current slice.",
+      "A token with probability 0 has an empty slice. Can your comparison ever choose it?"
+    ]
+  },
+  {
+    "id": 15,
+    "file": "sampling.py",
+    "title": "One function to choose",
+    "target": "sample",
+    "optional": false,
+    "tags": [
+      "sampling"
+    ],
+    "context": "Tools for running LLMs offer several of these settings at once. The order changes the result, so we fix one.",
+    "task": "Apply temperature, then top_k, then top_p, then softmax, and draw with rng.random(). Skip k or p if it is None. Temperature 0 means greedy.",
+    "example": ">>> sample([1.0, 9.0], rng, temperature=0)\n1",
+    "predict": "Four tokens have equal scores and k is 2. The random number is 0.9. Which token comes out?",
+    "hints": [
+      "You have written every piece. This stage is only about the order.",
+      "Temperature 0 cannot go through your apply_temperature, so handle it first."
+    ]
+  },
+  {
+    "id": 16,
+    "file": "bigram.py",
+    "title": "What comes after what?",
+    "target": "count_next",
+    "optional": false,
+    "tags": [
+      "bigram"
+    ],
+    "context": "The smallest language model there is: for each token, count which tokens followed it.",
+    "task": "Return a vocab x vocab table of ints where table[a][b] is how often b came right after a.",
+    "example": ">>> count_next([0, 1, 0, 1], 2)\n[[0, 2], [1, 0]]",
+    "predict": "In [0, 1, 0, 1, 2], which token never has anything after it?",
+    "hints": [
+      "This is counting neighbours again, stored in rows.",
+      "Make each row its own list. Multiplying a list of lists repeats the same row."
+    ]
+  },
+  {
+    "id": 17,
+    "file": "bigram.py",
+    "title": "A model that predicts",
+    "target": "bigram_logits",
+    "optional": false,
+    "tags": [
+      "bigram"
+    ],
+    "context": "Counts become scores through the logarithm. A pair never seen has count 0, and log(0) does not exist.",
+    "task": "Return log(count + 1) for every possible next token, using the table row of the last id.",
+    "example": ">>> bigram_logits([[0, 7], [1, 0]], [0])\n[0.0, 2.079...]",
+    "predict": "Two texts end with the same word but start differently. Can this model give them different scores?",
+    "hints": [
+      "The other ids are ignored. That is this model's weakness.",
+      "One row in, one row of the same length out."
+    ]
+  },
+  {
+    "id": 18,
+    "file": "bigram.py",
+    "title": "Your first generated text",
+    "target": "generate",
+    "optional": false,
+    "tags": [
+      "bigram"
+    ],
+    "context": "A language model writes one token at a time. Each new token becomes part of the input for the next. Run `python3 llm.py` after this stage and it will write.",
+    "task": "Add n tokens to a copy of ids. For each one, call next_logits with everything so far and give the scores to pick.",
+    "example": ">>> generate(lambda ids: [0.0, 1.0], [5, 6], 3, greedy)\n[5, 6, 1, 1, 1]",
+    "predict": "To add 3 tokens, how many times do you call the model?",
+    "hints": [
+      "The model is just a function you were given. Do not import one.",
+      "Add each token before asking for the next."
+    ]
+  },
+  {
+    "id": 19,
+    "file": "attention.py",
+    "title": "How relevant is each token?",
+    "target": "scores",
+    "optional": false,
+    "tags": [
+      "attention"
+    ],
+    "context": "The bigram model sees one token. Attention lets a token look at others. Each token has a key, a list of numbers that says what it offers, and a query, one that says what it looks for.",
+    "task": "Return one score per key: multiply query and key place by place, add it all up (the dot product), and divide by the square root of how many numbers the query has.",
+    "example": ">>> scores([1.0, 0.0, 0.0, 0.0], [[6.0, 0.0, 0.0, 0.0]])\n[3.0]",
+    "predict": "The dot product is 4 and the vectors have 4 numbers. What is the score?",
+    "hints": [
+      "zip walks two lists together.",
+      "More numbers give larger sums. The root cancels that."
+    ]
+  },
+  {
+    "id": 20,
+    "file": "attention.py",
+    "title": "No peeking",
+    "target": "mask_future",
+    "optional": false,
+    "tags": [
+      "attention"
+    ],
+    "context": "In training the model sees the whole sentence, including the words it should guess. It must not look ahead.",
+    "task": "Row i holds the scores of token i. Return new rows where the scores of all later tokens are -inf.",
+    "example": ">>> mask_future([[1.0, 2.0], [3.0, 4.0]])\n[[1.0, -inf], [3.0, 4.0]]",
+    "predict": "In a 3 x 3 table, how many scores become -inf?",
+    "hints": [
+      "Compare the row number with the column number.",
+      "A token may look at itself."
+    ]
+  },
+  {
+    "id": 21,
+    "file": "attention.py",
+    "title": "A weighted average",
+    "target": "mix",
+    "optional": false,
+    "tags": [
+      "attention"
+    ],
+    "context": "Each token also has a value, the numbers it hands over when others look at it. Once a token knows how much to look at each one, it collects their values in that proportion.",
+    "task": "Return the sum of all value rows, each multiplied by its weight.",
+    "example": ">>> mix([0.5, 0.5], [[4.0, 0.0], [0.0, 2.0]])\n[2.0, 1.0]",
+    "predict": "Weights are [0.25, 0.75] and the rows are [4, 0] and [0, 4]. What comes out?",
+    "hints": [
+      "The result is as long as one value row, not as long as the weights.",
+      "For one output number, look at one column of the values."
+    ]
+  },
+  {
+    "id": 22,
+    "file": "attention.py",
+    "title": "Attention",
+    "target": "attention",
+    "optional": false,
+    "tags": [
+      "attention"
+    ],
+    "context": "This is the operation that transformers are built on. You have all four parts.",
+    "task": "Return one output row per query: score against all keys, mask the future, softmax each row, mix the values.",
+    "example": ">>> attention([[1.0]], [[1.0]], [[7.0]])\n[[7.0]]",
+    "predict": "Whatever the keys are, what does the first token get back?",
+    "hints": [
+      "mask_future works on the whole table, so build all the score rows first.",
+      "softmax and mix each work on one row."
+    ]
+  },
+  {
+    "id": 23,
+    "file": "rope.py",
+    "title": "An angle for every position",
+    "target": "angles",
+    "optional": false,
+    "tags": [
+      "rope"
+    ],
+    "context": "Attention does not know the order of tokens. We will give each position its own rotation. Pairs of numbers turn at different speeds, like the hands of a clock.",
+    "task": "Return size // 2 angles. Pair i turns by pos * base ** (-2 * i / size).",
+    "example": ">>> angles(3, 4, base=100.0)\n[3.0, 0.3]",
+    "predict": "Which pair turns fastest, the first or the last?",
+    "hints": [
+      "i counts pairs, not single numbers.",
+      "At position 0 every angle is 0."
+    ]
+  },
+  {
+    "id": 24,
+    "file": "rope.py",
+    "title": "Turn the vector",
+    "target": "rotate",
+    "optional": false,
+    "tags": [
+      "rope"
+    ],
+    "context": "Rotate two vectors by their positions and their dot product depends only on the distance between them. That is how attention learns 'three words back'.",
+    "task": "Turn each neighbouring pair (x, y) by its angle a from the last stage: the new pair is (x cos a - y sin a, x sin a + y cos a). Return a new list. This is called RoPE, rotary position embedding.",
+    "example": ">>> rotate([1.0, 0.0], 1)\n[0.5403..., 0.8414...]",
+    "predict": "Does the length of the vector change?",
+    "hints": [
+      "Read x and y before you write either of them.",
+      "Pair i is at places 2i and 2i + 1."
+    ]
+  },
+  {
+    "id": 25,
+    "file": "model.py",
+    "title": "A vector for each token",
+    "target": "embed",
+    "optional": false,
+    "tags": [
+      "model"
+    ],
+    "context": "Each token gets a row of numbers that the model learns. From here on they are Tensors (engine.py): arrays that also find their gradient, which is how much, and which way, each number changes the final error.",
+    "task": "This is an embedding. Given a table (vocab, C) and ids (B, T), return the matching rows as a Tensor of shape (B, T, C). B is how many texts, T how many tokens in each, C how many numbers per token.",
+    "example": ">>> embed(table, np.array([[2, 0]])).shape\n(1, 2, C)",
+    "predict": "64 sentences of 10 tokens, 32 numbers each: what is the output shape?",
+    "hints": [
+      "Indexing an array with an array of ints picks whole rows.",
+      "The top of engine.py lists what a Tensor can do. Index the Tensor, not its .data, or the table can never learn."
+    ]
+  },
+  {
+    "id": 26,
+    "file": "model.py",
+    "title": "Keep numbers in range",
+    "target": "rmsnorm",
+    "optional": false,
+    "tags": [
+      "model"
+    ],
+    "context": "A model is many steps in a row, and numbers can grow or vanish on the way. Before each step, bring every token's vector back to a standard size.",
+    "task": "For each token compute sqrt(mean of squares + eps). Divide the vector by it and multiply by gain. eps is a tiny number that avoids 0 / 0, and gain is learned.",
+    "example": ">>> rmsnorm(Tensor([[[2.0, 2.0]]]), Tensor([1.0, 1.0])).data\narray([[[0.99999988, 0.99999988]]])",
+    "predict": "One token is ten times another. How do they compare after the norm?",
+    "hints": [
+      "The mean runs over the last axis only: tokens do not affect each other.",
+      "Pass keepdims=True to mean, so each token keeps its own number. For the root use ** 0.5: np.sqrt does not work on a Tensor."
+    ]
+  },
+  {
+    "id": 27,
+    "file": "model.py",
+    "title": "Several looks at once",
+    "target": "split_heads",
+    "optional": false,
+    "tags": [
+      "model"
+    ],
+    "context": "One attention can look for one thing. So we cut each vector into equal pieces, called heads, and each one looks for something different.",
+    "task": "Turn (B, T, C) into (B, heads, T, C / heads). Head 0 gets the first C / heads numbers of every token.",
+    "example": ">>> split_heads(x, 2).shape      # x is (1, 3, 4)\n(1, 2, 3, 2)",
+    "predict": "A token is [0, 1, 2, 3] and there are 2 heads. Which numbers go to head 1?",
+    "hints": [
+      "Two moves: cut each token into pieces, then change the order of the axes.",
+      "Going straight to the final shape runs without an error and mixes up the tokens."
+    ]
+  },
+  {
+    "id": 28,
+    "file": "model.py",
+    "title": "Put the heads together",
+    "target": "merge_heads",
+    "optional": false,
+    "tags": [
+      "model"
+    ],
+    "context": "After attention, each token needs its pieces back in one vector.",
+    "task": "Turn (B, heads, T, S) into (B, T, heads * S), undoing split_heads. S is the size of one head.",
+    "example": ">>> merge_heads(split_heads(x, 2))      # gives x back",
+    "predict": "The input is (2, 4, 10, 8). What is the output shape?",
+    "hints": [
+      "Do the two moves of the last stage in the opposite order.",
+      "The two axes you want to join must be next to each other first."
+    ]
+  },
+  {
+    "id": 29,
+    "file": "model.py",
+    "title": "Attention on arrays",
+    "target": "attend",
+    "optional": false,
+    "tags": [
+      "model"
+    ],
+    "context": "The same attention you wrote on lists, now for every text and every head at once.",
+    "task": "Matrix-multiply (@) q by the keys with their last two axes swapped, divide by the root of the head size, fill the places given by causal_mask(number of queries, number of keys) with -inf, apply softmax, and matrix-multiply by v.",
+    "example": ">>> attend(q, k, v).shape      # all (B, H, T, S)\n(B, H, T, S)",
+    "predict": "q and k are (2, 4, 10, 8). What is the shape of the scores?",
+    "hints": [
+      "engine.py gives you causal_mask, fill and softmax, and lists what each one does.",
+      "q @ k.swap() is every dot product at once. The size under the root is the last axis of q, not the full width C."
+    ]
+  },
+  {
+    "id": 30,
+    "file": "model.py",
+    "title": "A sentence reads itself",
+    "target": "self_attention",
+    "optional": false,
+    "tags": [
+      "model"
+    ],
+    "context": "Queries, keys and values all come from the same tokens, through three matrices the model learns.",
+    "task": "Take x @ w['query'], x @ w['key'] and x @ w['value'], split each into heads, apply rope (your rotate, for arrays) to queries and keys, attend, merge the heads, and @ w['out'].",
+    "example": ">>> self_attention(x, w, heads=2).shape == x.shape\nTrue",
+    "predict": "Why should the values not be rotated?",
+    "hints": [
+      "Everything here is a call to something you wrote, plus rope from engine.py.",
+      "rope works on each head separately, so split first."
+    ]
+  },
+  {
+    "id": 31,
+    "file": "model.py",
+    "title": "Time to think",
+    "target": "feedforward",
+    "optional": false,
+    "tags": [
+      "model"
+    ],
+    "context": "Attention moves information between tokens. This step works on each token alone, and one half decides how much of the other half gets through.",
+    "task": "Multiply x @ w['up'] by silu(x @ w['gate']), number by number, then multiply the result by the matrix w['down'].",
+    "example": ">>> feedforward(x, w).shape == x.shape\nTrue",
+    "predict": "If you change token 3, does the output of token 5 change?",
+    "hints": [
+      "* works number by number and @ is a matrix product. You need both.",
+      "silu is in engine.py: it lets large numbers through and holds back negative ones. Only the gate goes through it."
+    ]
+  },
+  {
+    "id": 32,
+    "file": "model.py",
+    "title": "One layer",
+    "target": "block",
+    "optional": false,
+    "tags": [
+      "model"
+    ],
+    "context": "A transformer layer does not replace its input: it adds to it. That way the original words are never lost, however many layers there are.",
+    "task": "Add to x the attention of its norm1-normalised copy. Then add to that the feedforward of its norm2-normalised copy.",
+    "example": ">>> block(x, w, lambda y: y * 0).shape == x.shape\nTrue",
+    "predict": "If attention and feedforward both return zeros, what does the block return?",
+    "hints": [
+      "attention is a function with one argument. The block does not need to know about heads.",
+      "The second step starts from the result of the first, not from the original x."
+    ]
+  },
+  {
+    "id": 33,
+    "file": "model.py",
+    "title": "The whole model",
+    "target": "forward",
+    "optional": false,
+    "tags": [
+      "model"
+    ],
+    "context": "Stack the layers and turn the final vectors into a score for each token of the vocabulary.",
+    "task": "Embed the ids, run every block, apply rmsnorm with params['norm'], and multiply by the embedding table with its axes swapped.",
+    "example": ">>> forward(params, cfg, ids).shape      # ids is (2, 4)\n(2, 4, vocab)",
+    "predict": "Every position gives scores. What is position 0 trying to predict?",
+    "hints": [
+      "block wants a one-argument attention. A small function can fill in the weights and the heads.",
+      "params['blocks'] is a list, and each item has the weights of one layer."
+    ]
+  },
+  {
+    "id": 34,
+    "file": "train.py",
+    "title": "Questions and answers",
+    "target": "batch",
+    "optional": false,
+    "tags": [
+      "train"
+    ],
+    "context": "The text is its own answer key: for each token, the right answer is the next one.",
+    "task": "For each start, take length ids for x, and the length ids that begin one place later for y. Return two int arrays.",
+    "example": ">>> batch([5, 6, 7, 8], [0], 2)\n([[5, 6]], [[6, 7]])",
+    "predict": "A window has 48 tokens. How many predictions does the model practise on?",
+    "hints": [
+      "x and y have the same shape.",
+      "np.array turns a list of equal lists into a 2-D array."
+    ]
+  },
+  {
+    "id": 35,
+    "file": "train.py",
+    "title": "Measure surprise",
+    "target": "cross_entropy",
+    "optional": false,
+    "tags": [
+      "train"
+    ],
+    "context": "To improve, the model needs one number that says how wrong it is: how surprised it was by the right token. Minus the log of a probability does that: 0 when certain, large when it said 'impossible'.",
+    "task": "log_softmax(logits) gives the log-probability of every token. For text b, position t, take only the right token's: the one at [b, t, targets[b, t]]. Return minus their mean, as a Tensor. This number is the loss.",
+    "example": ">>> cross_entropy(Tensor(np.zeros((1, 1, 2))), np.array([[0]])).data\narray(0.69314718)",
+    "predict": "A new model knows nothing and has 320 tokens to choose from. What is its loss, roughly?",
+    "hints": [
+      "log_softmax is in engine.py. It stays exact where log(softmax) gives -inf.",
+      "A loop works, but makes the training in stage 43 several times slower. Without one, index with three arrays that line up: texts, positions, tokens. A plain ':' takes all of them."
+    ]
+  },
+  {
+    "id": 36,
+    "file": "train.py",
+    "title": "Start slowly",
+    "target": "warmup",
+    "optional": false,
+    "tags": [
+      "train"
+    ],
+    "context": "Weights are all the numbers a model learns. Training changes them in steps, and the learning rate, lr, sets their size. Early steps start from random weights and can go badly wrong, so begin small.",
+    "task": "Return a rate that rises in a straight line, reaches lr at step number `steps`, and stays there. The first step is 1.",
+    "example": ">>> warmup(2, 0.8, 4)\n0.4",
+    "predict": "With 4 warm-up steps, what fraction of lr does step 1 use?",
+    "hints": [
+      "What fraction of the warm-up is done at this step?",
+      "That fraction must never go above 1."
+    ]
+  },
+  {
+    "id": 37,
+    "file": "train.py",
+    "title": "No giant steps",
+    "target": "clip",
+    "optional": false,
+    "tags": [
+      "train"
+    ],
+    "context": "Now and then one strange example gives a huge gradient that can ruin the model in a single step.",
+    "task": "Treat all arrays as one long vector. If its length is above limit, multiply every number by the same factor so the length becomes limit. Return new arrays.",
+    "example": ">>> clip([np.array([3.0]), np.array([4.0])], 1.0)\n[array([0.6]), array([0.8])]",
+    "predict": "Two arrays, [3] and [4]. What is their length together?",
+    "hints": [
+      "Add up the squares over all arrays, then take one root.",
+      "Scaling each array on its own would change the direction."
+    ]
+  },
+  {
+    "id": 38,
+    "file": "train.py",
+    "title": "A step size for each weight",
+    "target": "adam",
+    "optional": false,
+    "tags": [
+      "train"
+    ],
+    "context": "Some weights get tiny gradients and others huge ones. Adam remembers how large each weight's gradients usually are and gives it a step that fits.",
+    "task": "New m = b1 * m + (1 - b1) * grad. New v is the same with b2 and grad ** 2. At step t, the direction is m / (1 - b1 ** t) divided by (sqrt(v / (1 - b2 ** t)) + eps). Return direction, new m, new v.",
+    "example": ">>> adam(np.array([0.001]), 0.0, 0.0, 1)[0]\narray([1.])  (almost)",
+    "predict": "On step 1 one gradient is 0.001 and another is 100. Which weight moves more?",
+    "hints": [
+      "m and v each keep most of the past and add a little of today.",
+      "Dividing by 1 - b ** t makes up for starting at 0. Use it only for the direction and return m and v without it."
+    ]
+  },
+  {
+    "id": 39,
+    "file": "train.py",
+    "title": "Keep weights small",
+    "target": "decay",
+    "optional": false,
+    "tags": [
+      "train"
+    ],
+    "context": "Weights that keep growing memorise instead of learn. Pull them gently towards 0.",
+    "task": "Return a matrix with lr * rate of itself removed. Return arrays with fewer than 2 dimensions as they are.",
+    "example": ">>> decay(np.array([[10.0]]), 0.5, 0.2)\narray([[9.]])",
+    "predict": "Norm gains start at 1. What happens to the signal if they shrink towards 0?",
+    "hints": [
+      "The number of dimensions tells a matrix from a vector.",
+      "This works on the weight itself. The gradient plays no part."
+    ]
+  },
+  {
+    "id": 40,
+    "file": "train.py",
+    "title": "Which way is better?",
+    "target": "gradients",
+    "optional": false,
+    "tags": [
+      "train"
+    ],
+    "context": "Everything meets here: the model predicts, the loss says how wrong it was, and each gradient points to where that error grows.",
+    "task": "Set every weight's grad to None, compute the loss of the model on x and y, and call loss.backward(). Return the loss as a float and a list with every weight's grad, in the order of leaves(params).",
+    "example": ">>> loss, grads = gradients(params, cfg, x, y)\n>>> len(grads) == len(leaves(params))\nTrue",
+    "predict": "backward() adds to .grad. What do you get on the second call if you never clear it?",
+    "hints": [
+      "leaves(params) lists every weight with its name.",
+      "The loss is a Tensor with one number in its .data."
+    ]
+  },
+  {
+    "id": 41,
+    "file": "train.py",
+    "title": "Learn once",
+    "target": "train_step",
+    "optional": false,
+    "tags": [
+      "train"
+    ],
+    "context": "Each gradient points to where the loss grows. So move every weight a little the other way, which is why you subtract.",
+    "task": "Get the loss and gradients, clip at 1.0 and add 1 to state['t']. For each name and weight in leaves(params), call adam with state['m'][name], state['v'][name] and state['t'], and store the new m and v. The weight's new .data is decay(data, lr, 0.01) minus lr * direction. Return the loss.",
+    "example": ">>> train_step(params, cfg, state, x, y, 0.01)\n2.4...",
+    "predict": "Should the loss be lower if you run this twice on the same x and y?",
+    "hints": [
+      "leaves(params) and the clipped gradients have the same order, so zip can walk them together.",
+      "clip needs all gradients together. adam works on one at a time."
+    ]
+  },
+  {
+    "id": 42,
+    "file": "train.py",
+    "title": "Test on new text",
+    "target": "evaluate",
+    "optional": false,
+    "tags": [
+      "train"
+    ],
+    "context": "A model can memorise its training text. Only text it has never seen shows whether it learned.",
+    "task": "Cut ids into windows of length tokens, side by side, keeping each full window that also has its answers. Return their loss as a float.",
+    "example": ">>> evaluate(params, cfg, val_ids, 48)\n5.9...",
+    "predict": "With 9 ids and windows of 4, how many full windows have all their answers?",
+    "hints": [
+      "The last answer of a window is one id past its end. So 8 ids hold only one window of 4.",
+      "batch, forward and cross_entropy do the work. You only choose the starts."
+    ]
+  },
+  {
+    "id": 43,
+    "seconds": 45,
+    "file": "train.py",
+    "title": "Train your GPT",
+    "target": "train",
+    "optional": false,
+    "tags": [
+      "train"
+    ],
+    "context": "The real thing: 600 steps, some seconds here and about a minute in a browser. In each scene, who has what is said once and asked again later. The bigram cannot look that far back. Yours must.",
+    "task": "Make one Random(seed) and one new_state. For each step from 1, draw `size` starts with rng.randrange(len(ids) - cfg.context), build a batch and call train_step with a 20-step warm-up. Return the list of losses.",
+    "example": ">>> train(params, cfg, ids, 600)\n[5.9..., 5.8..., ...]",
+    "predict": "The loss starts near 5.8. Where will it be after 600 steps?",
+    "hints": [
+      "Anything made inside the loop is forgotten at each step. What must be remembered?",
+      "The warm-up counts from 1, not from 0."
+    ]
+  },
+  {
+    "id": 44,
+    "file": "generate.py",
+    "title": "Your GPT speaks",
+    "target": "next_logits",
+    "optional": false,
+    "tags": [
+      "generate"
+    ],
+    "context": "Your generate loop needs a function from ids to scores. Give it one that uses the transformer, and run `python3 llm.py` to read what it writes.",
+    "task": "Give forward the newest cfg.context ids, as an array with one row, and return the scores at the last position as a list of floats.",
+    "example": ">>> len(next_logits(params, cfg, [1, 2, 3]))\n320",
+    "predict": "The context is 48 and the text has 60 tokens. Which tokens can the model not see?",
+    "hints": [
+      "What forward returns has a score for every position. You need one of them.",
+      "A negative slice also works when the list is shorter than the slice."
+    ]
+  },
+  {
+    "id": 45,
+    "file": "generate.py",
+    "title": "Remember keys and values",
+    "target": "KVCache.append",
+    "optional": false,
+    "tags": [
+      "generate"
+    ],
+    "context": "For each new token, the model reads the whole text again and computes the same keys and values as before. Store them.",
+    "task": "Add the new keys and values after the stored ones, joined along time with concat. The first time there is nothing stored yet. Return everything stored: keys, values (both Tensors).",
+    "example": ">>> cache.append(k, v)[0].shape[-2] == len(cache)\nTrue",
+    "predict": "The cache holds 3 tokens and you append 2. How many keys come back?",
+    "hints": [
+      "An empty cache holds None, and concat cannot join None.",
+      "Old goes before new, and the result must be stored as well as returned."
+    ]
+  },
+  {
+    "id": 46,
+    "file": "generate.py",
+    "title": "Attend with a memory",
+    "target": "cached_attention",
+    "optional": false,
+    "tags": [
+      "generate"
+    ],
+    "context": "Now attention can receive only the new tokens and still look at all the old ones.",
+    "task": "Do what self_attention does, but rotate the new queries and keys starting at the position after the last cached token. Store the rotated keys and the values, and attend to everything the cache returns.",
+    "example": ">>> cached_attention(new_token, w, 2, cache).shape\n(1, 1, C)",
+    "predict": "The cache holds 7 tokens. What is the position of the next one?",
+    "hints": [
+      "rope takes a start. How many tokens are already in the cache?",
+      "That number changes when you append."
+    ]
+  },
+  {
+    "id": 47,
+    "file": "generate.py",
+    "title": "The whole model with a memory",
+    "target": "cached_logits",
+    "optional": false,
+    "tags": [
+      "generate"
+    ],
+    "context": "Each layer has its own keys and values, so each layer needs its own cache.",
+    "task": "Embed new_ids, run every block using cached_attention with that layer's cache, then finish like forward. Return the last position's scores as a list of floats.",
+    "example": ">>> cached_logits(params, cfg, [4], caches)\n[0.1..., ...]",
+    "predict": "A model with 2 layers reads a 5-token prompt. How many keys are stored in total, per head?",
+    "hints": [
+      "block accepts any one-argument attention. That is why you wrote it that way.",
+      "Walk through the blocks and the caches together. As in stage 44, forward-style code wants ids as an array with one row."
+    ]
+  },
+  {
+    "id": 48,
+    "file": "generate.py",
+    "title": "Fast generation",
+    "target": "generate_cached",
+    "optional": false,
+    "tags": [
+      "generate"
+    ],
+    "context": "The last stage: the same text as before, for a fraction of the work. Real LLM services do this.",
+    "task": "Read the prompt once, then feed the model only the token it has just written. The last one need not be read. Return the prompt plus n new tokens. Raise ValueError if they do not fit in cfg.context.",
+    "example": ">>> generate_cached(params, cfg, [1, 2, 3], 2, greedy)\n[1, 2, 3, ..., ...]",
+    "predict": "A 3-token prompt and 37 new tokens. How many tokens must the model read in total?",
+    "hints": [
+      "The first call gets the whole prompt. What does every later call get?",
+      "Make one KVCache per layer, once, before the loop."
+    ]
+  },
+  {
+    "id": 49,
+    "file": "clean.py",
+    "title": "Not part of the page",
+    "target": "drop_lines",
+    "optional": false,
+    "tags": [
+      "clean"
+    ],
+    "context": "Your GPT learned from a clean, made-up text. Real models learn from the web: `python3 web.py` shows a small one. FineWeb starts with the rules of C4: lines like 'Log in' or a cookie note belong to the website, not to the page.",
+    "task": "Return the text without its lines that have fewer than 3 words, or that contain one of NOTES. Ignore the case of the letters. Keep the other lines in order, joined with a line break.",
+    "example": ">>> drop_lines(\"Home\\nWe use cookies here.\\nmia has the red kite.\")\n'mia has the red kite.'",
+    "predict": "A line says: 'my javascript book is great.' What happens to it, and is that good?",
+    "hints": [
+      "text.split(\"\\n\") gives the lines, even the empty ones.",
+      "any(note in line.lower() for note in NOTES)"
+    ]
+  },
+  {
+    "id": 50,
+    "file": "clean.py",
+    "title": "A list is not a text",
+    "target": "is_list",
+    "optional": false,
+    "tags": [
+      "clean"
+    ],
+    "context": "Menus, tables and lists of links have short lines that do not end a sentence. FineWeb found these two rules by comparing pages that it removed with pages that it kept.",
+    "task": "Return True if at most 0.12 of the lines end with . ! or ? (spaces at the end do not count), or if at least 0.67 of them are shorter than 30 characters.",
+    "example": ">>> is_list(\"Home\\nAbout\\nHome\\nThis is a sentence that is long enough to count.\")\nTrue",
+    "predict": "A poem has short lines. What do these rules do with it?",
+    "hints": [
+      "line.rstrip().endswith((\".\", \"!\", \"?\")) takes a tuple.",
+      "At most 0.12 includes 0.12 itself; shorter than 30 does not include 30."
+    ]
+  },
+  {
+    "id": 51,
+    "file": "clean.py",
+    "title": "The same line again",
+    "target": "repeated_lines",
+    "optional": false,
+    "tags": [
+      "clean"
+    ],
+    "context": "A page that says the same thing again and again teaches the model to repeat itself. Gopher measures it in characters, so that many short lines count less than one long one.",
+    "task": "Return the share of all characters that are in lines that came before in the same text. Every copy after the first counts. An empty text gives 0.",
+    "example": ">>> repeated_lines(\"abc\\nx\\nabc\")\n0.42857142857142855",
+    "predict": "Which counts more: a line of 100 characters that comes twice, or 10 lines of 5 that come twice?",
+    "hints": [
+      "A set remembers the lines you have seen.",
+      "Divide by the characters of all lines; max(1, total) avoids 0 / 0."
+    ]
+  },
+  {
+    "id": 52,
+    "file": "clean.py",
+    "title": "The same words again",
+    "target": "repeated_words",
+    "optional": false,
+    "tags": [
+      "clean"
+    ],
+    "context": "Spam repeats a sentence inside one long line, where repeated_lines sees nothing. So look at groups of n words.",
+    "task": "Go along the words. If the group of n words starting here was seen before, count its n words and jump behind it. Otherwise remember it and go one word on. Return counted words / all words, or 0 if there are none.",
+    "example": ">>> round(repeated_words(\"a b c a b c a b c\", 3), 3)\n0.667",
+    "predict": "Why jump behind a group that was seen, instead of going one word on?",
+    "hints": [
+      "Groups are tuples of words, so they can go into a set.",
+      "Gopher counts characters here. We count words, which is close enough."
+    ]
+  },
+  {
+    "id": 53,
+    "file": "clean.py",
+    "title": "Keep it or not",
+    "target": "tidy",
+    "optional": false,
+    "tags": [
+      "clean"
+    ],
+    "context": "Now put the rules together, in the order in which FineWeb uses them. The thresholds are those of FineWeb and Gopher. Each of them was chosen by training small models, not by reading pages.",
+    "task": "Return None for a page with \"{\" (code). Otherwise drop its lines. None if fewer than 5 . ! or ? are left, if it is a list, if more than 0.1 of it is repeated lines, or more than 0.15 repeated groups of 5 words. Else the text.",
+    "example": ">>> tidy(\"Home\\nleo has the kite.\") is None\nTrue",
+    "predict": "Why look for \"{\" before you drop lines, and the rest after?",
+    "hints": [
+      "text.count(\".\") counts full stops.",
+      "Your four functions, and nothing else."
+    ]
+  },
+  {
+    "id": 54,
+    "file": "copies.py",
+    "title": "How much memory?",
+    "target": "bloom_shape",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "The web is full of copies. To find them, you must remember every group of words you have read: far too many for a set. A Bloom filter keeps a row of bits, and sets a few of them for each thing.",
+    "task": "Return (bits, marks) for `count` things, so that only `error` of the unknown things look known. marks = -ln(error) / ln(2). bits = -marks * count / ln(1 - error ** (1 / marks)). Round both up.",
+    "example": ">>> bloom_shape(1000, 0.01)\n(9593, 7)",
+    "predict": "How many bits for each thing do you need for an error of 1 in 100?",
+    "hints": [
+      "math.log is ln. math.ceil rounds up.",
+      "Compute marks first, rounded; then bits with that marks."
+    ]
+  },
+  {
+    "id": 55,
+    "file": "copies.py",
+    "title": "Remember it",
+    "target": "Bloom.add",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "Each thing has its own `marks` places in the row, which self.places gives you. To remember it, set all of them.",
+    "task": "Set all places of `thing` in self.memory to 1.",
+    "example": ">>> bloom = Bloom(10); bloom.add((\"a\", \"b\"))\n>>> sum(bloom.memory) == len(set(bloom.places((\"a\", \"b\"))))\nTrue",
+    "predict": "Two things share a place. What happens to it when you add the second?",
+    "hints": [
+      "self.places(thing) is a list of numbers.",
+      "A place is 0 or 1, never 2."
+    ]
+  },
+  {
+    "id": 56,
+    "file": "copies.py",
+    "title": "Have I seen it?",
+    "target": "Bloom.__contains__",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "A thing was seen if all of its places are set. Other things may have set them all by chance: then the filter is wrong. It is never wrong the other way.",
+    "task": "Return True if all places of `thing` are 1, else False. Then `thing in bloom` works.",
+    "example": ">>> bloom = Bloom(10); bloom.add(\"x\"); \"x\" in bloom, \"y\" in bloom\n(True, False)",
+    "predict": "The filter says 'seen' for a new line. What happens to that line, and how bad is that?",
+    "hints": [
+      "all() of a generator.",
+      "self.memory[place] is 0 or 1."
+    ]
+  },
+  {
+    "id": 57,
+    "file": "copies.py",
+    "title": "Lines that came before",
+    "target": "fresh_lines",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "DCLM removes copied lines with one pass and one filter: a line whose groups of words were mostly seen before is a copy. Its groups are not remembered, but those of every new line are.",
+    "task": "For each line: make its groups of n words (tuples). If there are some, and more than `limit` of them are in `seen`, drop the line. Otherwise add all its groups to `seen` and keep it. Return the kept lines, joined with line breaks.",
+    "example": ">>> seen = set()\n>>> fresh_lines(\"a b c d\\nx y\", seen, n=3), fresh_lines(\"a b c d\\nnew\", seen, n=3)\n('a b c d\\nx y', 'new')",
+    "predict": "Why look up all groups of a line first, and add them only after that?",
+    "hints": [
+      "words[i:i + n] for i in range(len(words) - n + 1)",
+      "seen can be a set or your Bloom: both have add and in."
+    ]
+  },
+  {
+    "id": 58,
+    "file": "copies.py",
+    "title": "Copies across the web",
+    "target": "drop_copies",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "Should a copy from last year count? FineWeb found that it should not: with one filter for all dumps, the old dumps lost 90% of their pages, and what was left trained worse than what was removed.",
+    "task": "Go through the pages. Give each one to fresh_lines, with one Bloom(100_000) for each dump if `forget`, else one for all. Keep page._replace(text=...) of each page that still has text.",
+    "example": ">>> page = web.Page(\"1\", \"a\", \"one two three four five six seven eight nine ten eleven twelve thirteen.\")\n>>> len(drop_copies([page, page])), len(drop_copies([page, page._replace(dump=\"2\")]))\n(1, 2)",
+    "predict": "A page is on the web for ten years, and each dump finds it. How often is it in the data with forget, and without?",
+    "hints": [
+      "Pages of one dump come one after the other.",
+      "Remember the dump of the last page, and start a new filter when it changes."
+    ]
+  },
+  {
+    "id": 59,
+    "file": "copies.py",
+    "title": "Sort the pieces",
+    "target": "sort_pieces",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "A copied paragraph can sit inside two different pages, and the line filter does not see it if the lines are cut differently. The suffix array finds every repeated piece of tokens: sort them, and equal ones stand side by side.",
+    "task": "Return the starts of all pieces of k ids, sorted by the piece (lists compare like words in a dictionary). Equal pieces keep the order of their starts.",
+    "example": ">>> sort_pieces([3, 1, 3, 1, 2], 2)\n[3, 1, 0, 2]",
+    "predict": "Real suffix arrays sort the whole rest of the text, not k ids. Why is that better for a billion tokens?",
+    "hints": [
+      "sorted(range(...), key=lambda i: ids[i:i + k])",
+      "Python's sort keeps the order of equal keys."
+    ],
+    "out_of_scope": [
+      "A real suffix array, built in a smarter way than sorting."
+    ]
+  },
+  {
+    "id": 60,
+    "file": "copies.py",
+    "title": "Find the copies",
+    "target": "repeats",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "In sorted order, a piece that is the same as the one before it is a copy. The one before is further left, because equal pieces kept their order.",
+    "task": "Return the starts of all pieces of k ids that are also further left, sorted.",
+    "example": ">>> repeats([1, 2, 1, 2, 1, 2], 2)\n[2, 3, 4]",
+    "predict": "A piece comes three times. How many of its starts are in the answer?",
+    "hints": [
+      "zip(order, order[1:]) gives neighbours.",
+      "Compare the pieces, not the starts."
+    ]
+  },
+  {
+    "id": 61,
+    "file": "copies.py",
+    "title": "Cut them out",
+    "target": "cut_repeats",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "Lee and others removed every repeated piece of 50 tokens or more. After that, their models recited training text ten times less often.",
+    "task": "Return ids without every id that is in one of the repeated pieces.",
+    "example": ">>> cut_repeats([1, 2, 3, 9, 1, 2, 3], 3)\n[1, 2, 3, 9]",
+    "predict": "Why 50 tokens and not 5?",
+    "hints": [
+      "A set of positions to drop: start, start + 1, ... start + k - 1.",
+      "enumerate(ids) gives positions."
+    ]
+  },
+  {
+    "id": 62,
+    "file": "copies.py",
+    "title": "How different?",
+    "target": "edits",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "Before training, the test must be taken out of the training data, or the model has seen the answers. But copies change a little: another name, a full stop more. Count the edits.",
+    "task": "Return the smallest number of changes that turn list (or text) a into b. A change adds, removes or replaces one thing. Fill the table row by row, keeping only the last row.",
+    "example": ">>> edits(\"kitten\", \"sitting\")\n3",
+    "predict": "How many changes from 'ab' to 'ba'?",
+    "hints": [
+      "The first row is 0, 1, 2, ... len(b): from nothing to b.",
+      "A cell is the smallest of: above + 1, left + 1, above-left + (0 if the same, else 1)."
+    ]
+  },
+  {
+    "id": 63,
+    "file": "copies.py",
+    "title": "Not in the test",
+    "target": "clean_split",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "Lee and others found that 4.6% of C4's test pages had a near copy in its training data. When a copy is in both, the one in the training data goes.",
+    "task": "Return the training lines that are not nearly the same as any test line. Compare words: alike is 1 - edits / (words of the longer one). Nearly the same means alike is more than `limit`.",
+    "example": ">>> clean_split([\"mia has the red kite.\", \"leo is in the park.\"], [\"mia has the blue kite.\"], 0.7)\n['leo is in the park.']",
+    "predict": "After this, the test loss goes up. Did the model get worse?",
+    "hints": [
+      "line.split() gives the words.",
+      "max(len(a), len(b), 1) avoids 0 / 0."
+    ]
+  },
+  {
+    "id": 64,
+    "file": "judge.py",
+    "title": "What the judge reads",
+    "target": "features",
+    "optional": false,
+    "tags": [
+      "judge"
+    ],
+    "context": "Rules only see the form. FineWeb-Edu asked a large model to grade 460,000 pages, then trained a small judge to grade the rest. DCLM did the same with fastText. Both read words and pairs of words.",
+    "task": "Return all words of the text, then all pairs of neighbours, each pair joined with one space.",
+    "example": ">>> features(\"not good at all\")\n['not', 'good', 'at', 'all', 'not good', 'good at', 'at all']",
+    "predict": "'not good' and 'good not' have the same words. Why do the pairs help?",
+    "hints": [
+      "text.split() gives the words.",
+      "zip(words, words[1:]) gives neighbours."
+    ]
+  },
+  {
+    "id": 65,
+    "file": "judge.py",
+    "title": "One number",
+    "target": "grade",
+    "optional": false,
+    "tags": [
+      "judge"
+    ],
+    "context": "The judge has one weight for each feature. Good features have weights above 0, bad ones below. A sigmoid turns the mean into a number between 0 and 1.",
+    "task": "Return 1 / (1 + exp(-mean)), where mean is the mean weight of the features in `found`. A feature without a weight counts as 0. No features: the mean is 0.",
+    "example": ">>> grade({\"good\": 4.0}, [\"good\", \"day\"])\n0.8807970779778823",
+    "predict": "A very long page has many unknown words. What happens to its grade?",
+    "hints": [
+      "weights.get(name, 0.0)",
+      "Divide by max(1, len(found))."
+    ]
+  },
+  {
+    "id": 66,
+    "file": "judge.py",
+    "title": "Learn from one page",
+    "target": "nudge",
+    "optional": false,
+    "tags": [
+      "judge"
+    ],
+    "context": "If the judge said 0.3 and the page is good (1), the miss is 0.7. Each feature of the page moves its weight a little in that direction. This is one step of logistic regression.",
+    "task": "Compute miss = good - grade(weights, found). Add lr * miss / len(found) to the weight of each feature in found, once for each time it is there. Change `weights` itself.",
+    "example": ">>> weights = {}; nudge(weights, [\"a\", \"a\", \"b\"], 1, 3.0); weights\n{'a': 1.0, 'b': 0.5}",
+    "predict": "Why divide by the number of features?",
+    "hints": [
+      "Compute miss once, before you change any weight.",
+      "weights.get(name, 0.0) for a feature without a weight."
+    ]
+  },
+  {
+    "id": 67,
+    "file": "judge.py",
+    "title": "Learn from all pages",
+    "target": "study",
+    "optional": false,
+    "tags": [
+      "judge"
+    ],
+    "context": "One pass over the graded pages is not enough. Go over them again and again, in the same order.",
+    "task": "Make empty weights. Make the features of each text once. Then `rounds` times, nudge with every (features, good) pair in order. Return the weights.",
+    "example": ">>> weights = study([(\"a good day\", 1), (\"lol\", 0)])\n>>> weights[\"good\"] > 0 > weights[\"lol\"]\nTrue",
+    "predict": "The judge read only 80 pages. What can it learn that you did not want?",
+    "hints": [
+      "A new dict at the start of each call.",
+      "Compute features before the loop, not in it."
+    ]
+  },
+  {
+    "id": 68,
+    "file": "judge.py",
+    "title": "How good is the judge?",
+    "target": "f1",
+    "optional": false,
+    "tags": [
+      "judge"
+    ],
+    "context": "FineWeb-Edu's judge agrees with its teacher with an F1 of 0.82. Accuracy would hide a judge that says 'bad' to everything when most pages are bad.",
+    "task": "truth and guess are lists of 0 and 1. Return 2 * hits / (good ones + ones called good), where a hit is a 1 in both. If both sums are 0, return 0.",
+    "example": ">>> f1([1, 1, 1, 0, 0], [1, 1, 0, 1, 0])\n0.6666666666666666",
+    "predict": "9 pages of 10 are bad, and the judge says bad to all. What are its accuracy and its F1?",
+    "hints": [
+      "sum(a and b for a, b in zip(truth, guess))",
+      "max(1, ...) in the divisor."
+    ]
+  },
+  {
+    "id": 69,
+    "file": "judge.py",
+    "title": "Keep the best",
+    "target": "best",
+    "optional": false,
+    "tags": [
+      "judge"
+    ],
+    "context": "DCLM kept the best 10% by the grade of its judge, and found that 10% beat 15% and 20%. A fixed share does not depend on what the numbers of the judge mean.",
+    "task": "Return the things with the best grades: int(len(things) * share) of them, in their old order. Equal grades: the earlier thing first.",
+    "example": ">>> best([\"a\", \"b\", \"c\", \"d\"], [0.1, 0.9, 0.5, 0.9], 0.5)\n['b', 'd']",
+    "predict": "Why not keep every page with a grade over 0.5?",
+    "hints": [
+      "sorted(range(len(things)), key=lambda i: -grades[i])",
+      "Sort the chosen positions again, to get the old order."
+    ]
+  },
+  {
+    "id": 70,
+    "file": "refine.py",
+    "title": "From the web to a text",
+    "target": "refine",
+    "optional": false,
+    "tags": [
+      "refine"
+    ],
+    "context": "Now the whole way. The order matters: the judge should only see clean pages, and copies are cheaper to find among few pages.",
+    "task": "Tidy the pages and drop those that are None. Grade the clean ones, keep the best `share`, and drop copies. Take all lines of all pages, remove those near a test line, and return them joined with line breaks.",
+    "example": ">>> import corpus\n>>> text = refine(web.pages()[:200], study(web.GRADED), 0.5, corpus.VAL_TEXT.splitlines())\n>>> \"cookies\" in text, \"buy the best\" in text\n(False, False)",
+    "predict": "Which step removes the most, and which one was the most expensive?",
+    "hints": [
+      "page._replace(text=tidy(page.text)) makes a clean page.",
+      "Your functions from stages 53 to 69, in this order."
+    ]
+  },
+  {
+    "id": 71,
+    "file": "refine.py",
+    "title": "Did it help?",
+    "target": "try_out",
+    "optional": false,
+    "tags": [
+      "refine"
+    ],
+    "context": "A filter is good if a model learns more from it. So train the same small model, for the same number of steps, once on each text, and look at the loss on text that was in neither.",
+    "task": "For each seed: a new model init_params(cfg, seed), trained with train(..., steps, seed=seed), then its loss on `test` with evaluate and cfg.context. cfg is Config(vocab=vocab). Return the mean of the losses.",
+    "example": ">>> ids = list(range(40)) * 10\n>>> 0 < try_out(ids, ids[:100], 40, steps=2, seeds=(0,)) < 4\nTrue",
+    "predict": "Two filters differ by 0.01 in loss. What do you need before you believe it?",
+    "hints": [
+      "from engine import Config, init_params; from train import train, evaluate.",
+      "Each seed starts a new model."
+    ]
+  }
 ]

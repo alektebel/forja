@@ -27,7 +27,8 @@ PHASES = [
                 "first course: no dependencies, every stage is a real failure mode."},
         {"id": "A2", "title": "LLM From Scratch", "course": "llm-from-scratch",
          "kind": "ready", "prereq": [],
-         "why": "One program from bytes to a small GPT you train and talk to. 48 "
+         "why": "One program from bytes to a small GPT you train and talk to, and "
+                "then the web data it learns from, cleaned as FineWeb does it. 71 "
                 "one-function stages; lists first, NumPy from stage 25."},
         {"id": "A3", "title": "Context Caching From Scratch", "course": "context-caching",
          "kind": "ready", "prereq": ["A2"],

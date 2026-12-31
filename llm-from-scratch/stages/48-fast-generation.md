@@ -27,4 +27,4 @@ Read the prompt once, then feed the model only the token it has just written. Th
 forja test llm-from-scratch --stage 48
 ```
 
-You finished the course.
+Next: `forja stage llm-from-scratch 49`

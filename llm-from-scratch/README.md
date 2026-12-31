@@ -39,9 +39,13 @@ NumPy (`pip install numpy`). In the browser both are already there.
 | 25-33 | `model.py` | A whole transformer, with random weights |
 | 34-43 | `train.py` | **It learns**, and beats the bigram on new text |
 | 44-48 | `generate.py` | **It answers**, then does so with 19x less work |
+| 49-53 | `clean.py` | A page from the web loses its menu, or is thrown away |
+| 54-63 | `copies.py` | Copies are found, across pages and inside them, and the test is taken out |
+| 64-69 | `judge.py` | A small model grades pages, and keeps the best |
+| 70-71 | `refine.py` | **Better data, not more steps**: the loss shows what cleaning is worth |
 
-Given, not exercises: `corpus.py` (the text), `engine.py` (arrays with gradients) and
-`llm.py` (the program). To build the engine too, take `autograd-from-scratch`.
+Given, not exercises: `corpus.py` (the text), `web.py` (a small, dirty web around the same
+stories), `engine.py` (arrays with gradients) and `llm.py` (the program). To build the engine too, take `autograd-from-scratch`.
 
 ## Decisions
 
@@ -52,6 +56,29 @@ Given, not exercises: `corpus.py` (the text), `engine.py` (arrays with gradients
   You can tell at once if the model looks back, which a loss number does not show.
 - **The seed is fixed.** With other seeds training sometimes needs more steps: in our
   runs 9 of 11 learned to look back within 600.
+
+## The data part
+
+Stages 49 to 71 follow [FineWeb](https://arxiv.org/abs/2406.17557),
+[DCLM](https://arxiv.org/abs/2406.11794) and [Deduplicating Training Data](https://arxiv.org/abs/2107.06499).
+`python3 llm.py` ends with the experiment that those papers repeat thousands of times: the same
+model, the same 200 steps, two different texts. On our small web:
+
+```
+  the web      1083 pages, 508 of them tidy
+  refined      52,396 of 498,847 characters are left
+  from the web loss on new text after 200 steps: a quarter of the web as it is 1.19, refined 0.76
+```
+
+Some numbers differ from the papers on purpose, and some because the papers disagree:
+
+- FineWeb's text says 0.1 for repeated characters in lines, its table and code say 0.01. We use 0.1.
+- Gopher counts the characters of repeated groups of words. We count the words.
+- The Bloom filter sees groups of 13 words, as DCLM. MinHash, which FineWeb uses, is in
+  `data-curation-from-scratch`.
+- The judge reads words and pairs, like DCLM's fastText, not the embeddings of FineWeb-Edu.
+- Taking the test lines out makes the test loss go UP. That is the point: the lower number was
+  partly memory.
 
 ## Where it stops
 
@@ -71,5 +98,5 @@ python3 llm-from-scratch/validate_course.py
 python3 .claude/skills/stage-critic/scripts/critic.py llm-from-scratch
 ```
 
-The critic plants 179 bugs, and each must be caught by its own stage. It also writes 11
-correct variants, and each must be accepted.
+The critic plants 258 bugs, and each must be caught by its own stage. It also writes correct
+variants, and each must be accepted.

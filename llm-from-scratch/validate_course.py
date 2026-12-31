@@ -48,6 +48,27 @@ def gradients():
     return len(cases)
 
 
+def examples():
+    """The examples of the data stages say what the official code really does.
+
+    Earlier pages show sketches that need more set-up, so they are not run here.
+    """
+    import doctest
+    import importlib
+    sys.path.insert(0, str(ROOT / "solutions"))
+    import web
+    lessons = json.loads((ROOT / "lessons.json").read_text(encoding="utf-8"))
+    names = {"web": web}
+    for file in dict.fromkeys(lesson["file"][:-3] for lesson in lessons):
+        names.update({k: v for k, v in vars(importlib.import_module(file)).items() if k[0] != "_"})
+    for lesson in lessons[48:]:
+        own = {**names, **vars(importlib.import_module(lesson["file"][:-3]))}
+        test = doctest.DocTestParser().get_doctest(lesson["example"] + "\n", own, f"stage {lesson['id']}", None, 0)
+        result = doctest.DocTestRunner(verbose=False).run(test)
+        assert result.attempted and not result.failed, f"stage {lesson['id']}: the example is wrong"
+    return len(lessons) - 48
+
+
 def pages():
     from codecraft.guide import guide_path, render_stage, render_start
     from codecraft.manifests import load
@@ -67,3 +88,4 @@ def pages():
 if __name__ == "__main__":
     print(f"{gradients()} engine operations match finite differences")
     print(f"{pages()} stage pages match lessons.json")
+    print(f"{examples()} examples of the data stages are true")

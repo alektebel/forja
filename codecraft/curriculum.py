@@ -402,7 +402,8 @@ COURSE_INFO = {
         "blurb": "Build one program that grows from splitting text into bytes to a "
                  "small GPT you train in seconds: BPE tokenizer, sampling, a bigram "
                  "baseline, attention, rotary positions, a transformer, AdamW, and "
-                 "generation with a KV cache.",
+                 "generation with a KV cache. Then clean a small web as FineWeb "
+                 "does, and measure what each filter is worth.",
         "level": "foundation",
         "order": 1,
     },
