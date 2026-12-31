@@ -8,7 +8,7 @@ Now everything comes together: the rows of each step, the gradients, their mean,
 
 ## Your task
 
-Resume. For each step up to `steps`: take my_rows (count is len(x)), compute the gradients, average them as one vector, and share_update. If step + 1 is a multiple of `every`, save your pieces of weights, m and v as step + 1. Return the flat weights.
+Resume. For each step up to `steps`: take my_rows (count is len(x)), compute the gradients, take their mean over the tokens of all machines with weigh, flatten it, and share_update. If step + 1 is a multiple of `every`, save your pieces of weights, m and v as step + 1. Return the flat weights.
 
 ## Example
 

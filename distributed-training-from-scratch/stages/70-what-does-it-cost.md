@@ -8,7 +8,7 @@ You know four ways to share memory. Now count, before you rent the machines. For
 
 ## Your task
 
-copies: 4 whole. share_update: m and v in pieces. share_gradient: the gradient too. shards: all four in pieces, and one open layer, the largest. A piece is all weights / machines, rounded up. Return the numbers that one machine keeps.
+copies: 4 whole. share_update: m and v in pieces. share_gradient: the gradient too. shards: all four in pieces, and two open layers of the largest size: one works while the next one comes; going back, a layer and its gradient. A piece is all weights / machines, rounded up. Return the numbers that one machine keeps.
 
 ## Not in this stage
 
@@ -18,12 +18,12 @@ copies: 4 whole. share_update: m and v in pieces. share_gradient: the gradient t
 
 ```python
 >>> [memory([10, 40, 50], 4, way) for way in WAYS]
-[400, 250, 175, 150]
+[400, 250, 175, 200]
 ```
 
 ## Predict
 
-> With very many machines, what is left of each way?
+> Why does shards need the most here, and when does it need the least?
 
 ## Check
 

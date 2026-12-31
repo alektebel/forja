@@ -132,6 +132,7 @@ class Cluster:
         _, src, dst = key
         size = count(x)
         self.sent[src] += size
+        self.flying[key] = self.flying.get(key, 0) + 1
         self.messages[src] += 1
         start = max(self.now, self.out[src])
         self.out[src] = start + size / self.speed
@@ -142,6 +143,7 @@ class Cluster:
         self._at(start + self.latency, first_number)
 
     def _arrive(self, key, x):
+        self.flying[key] -= 1
         waiting = self.waiting.get(key)
         if waiting:
             waiting.popleft().ready(x)
@@ -185,6 +187,7 @@ class Cluster:
         self.sent, self.messages, self.worked = [0] * self.size, [0] * self.size, [0.0] * self.size
         self.out, self.into, self.busy = [0.0] * self.size, [0.0] * self.size, [0.0] * self.size
         self.letters, self.waiting, self.jobs, self.stuck, self.gone = {}, {}, {}, {}, set()
+        self.flying = {}
         ends = []
         for rank in range(self.size):
             mine = [copy.deepcopy(a[rank] if isinstance(a, Each) else a) for a in args]
@@ -203,7 +206,8 @@ class Cluster:
                 work.close()
         if not all(end.done for end in ends):
             raise Stuck("; ".join(f"machine {rank} waits for {about}" for rank, about in self.stuck.values()))
-        self.unread = sorted({key[1:] for key, letters in self.letters.items() if letters})
+        self.unread = sorted({key[1:] for key, letters in self.letters.items() if letters}
+                             | {key[1:] for key, flying in self.flying.items() if flying})
         return [end.value for end in ends]
 
     def _die(self, rank):

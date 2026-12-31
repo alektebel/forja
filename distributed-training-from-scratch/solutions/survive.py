@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from cluster import Died
+from copies import weigh
 from data import my_rows
 from model import Adam, shapes
 from one import flatten, gradients, unflatten
@@ -74,7 +75,8 @@ async def train(me, layers, params, x, y, folder, steps, batch=12, every=5, lr=0
     for step in range(step, steps):
         rows = my_rows(step, len(x), batch, me.rank, me.size)
         _, grads = await gradients(me, layers, unflatten(flat, shapes(params)), x[rows], y[rows])
-        flat = await share_update(me, flat, await total(me, flatten(grads)) / me.size, adam, lr)
+        grads = await weigh(me, grads, y[rows].size)
+        flat = await share_update(me, flat, flatten(grads), adam, lr)
         if (step + 1) % every == 0:
             await save(me, folder, step + 1, {"weights": flat[mine], "m": adam.m, "v": adam.v})
     return flat

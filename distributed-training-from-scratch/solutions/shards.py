@@ -33,7 +33,7 @@ async def share_gradient(me, flat):
 async def clip(me, piece, limit):
     """Make the whole gradient at most `limit` long. I have only a piece of it."""
     length = float(await total(me, np.array((piece * piece).sum()))) ** 0.5
-    return piece * min(1.0, limit / (length + 1e-6))
+    return piece * min(1.0, limit / length) if length else piece
 
 
 def cut(params, rank, size):

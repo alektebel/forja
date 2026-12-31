@@ -4,7 +4,7 @@
 
 ## Context
 
-If you update only your piece, you need only your piece of the gradient. all_reduce does too much. This is the second step of ZeRO, and it sends half as much.
+If you update only your piece, you need only your piece of the gradient. all_reduce does too much. This is the second step of ZeRO.
 
 ## Your task
 

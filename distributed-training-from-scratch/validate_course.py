@@ -77,6 +77,24 @@ def ways(seed):
         assert near(one.flatten(got), one.flatten([wide.cut(w, rank % columns, columns) for w in grads])), "grid"
 
 
+def surviving(seed):
+    """train on any number of machines, and after deaths, gives the weights of one machine."""
+    import tempfile
+    from survive import keep_going, train
+    rng = random.Random(seed)
+    layers, params = small(seed=seed)
+    x, y = examples(30, 6)
+    steps, batch = rng.randint(3, 9), rng.randint(5, 12)
+    alone = Cluster(1).run(train, layers, params, x, y, tempfile.mkdtemp(), steps, batch, 2)[0]
+    size = rng.randint(2, min(8, batch))
+    got = Cluster(size).run(train, layers, params, x, y, tempfile.mkdtemp(), steps, batch, 2)[0]
+    assert near(got, alone), f"train with {size} machines and batches of {batch}"
+    deaths = {size: {rng.randrange(size): rng.uniform(100, 350)}}
+    made = []
+    got = keep_going(lambda n: made.append(n) or Cluster(n, dies=deaths.get(n)), size, train, layers, params, x, y, tempfile.mkdtemp(), steps, batch, 2)[0]
+    assert near(got, alone) and made == [size, size - 1], f"train with {size} machines, one of which dies"
+
+
 def processes():
     """Four real processes, and one, must learn the same."""
     import real
@@ -261,7 +279,8 @@ if __name__ == "__main__":
         rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 40
         for seed in range(rounds):
             ways(seed)
-        print(f"{rounds} random models and clusters: every way gives the numbers of one machine")
+            surviving(seed)
+        print(f"{rounds} random models and clusters: every way gives the numbers of one machine, also after a death")
         print(f"4 real processes learn the same as one: loss {processes():.2f} after 60 steps")
         print(f"{examples_are_true()} examples are true")
         print(f"run.py explains itself after each of {unfinished()} stages")

@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 
 from cluster import Died
+from copies import weigh
 from data import my_rows
 from model import Adam, shapes
 from one import flatten, gradients, unflatten

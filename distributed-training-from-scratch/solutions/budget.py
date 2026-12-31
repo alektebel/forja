@@ -14,7 +14,7 @@ def memory(sizes, machines, way):
     all_ = sum(sizes)
     piece = -(-all_ // machines)
     whole = {"copies": 4, "share_update": 2, "share_gradient": 1, "shards": 0}[way]
-    return whole * all_ + (4 - whole) * piece + (max(sizes) if way == "shards" else 0)
+    return whole * all_ + (4 - whole) * piece + (2 * max(sizes) if way == "shards" else 0)
 
 
 def choose(sizes, machines, room):

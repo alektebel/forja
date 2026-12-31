@@ -8,7 +8,11 @@ A cluster with thousands of machines loses one every few hours. So the weights m
 
 ## Your task
 
-Write the dict of arrays to `path` with np.savez. First write another file in the same folder, and then os.replace it to `path`: that happens in one moment. Make the folder if it is missing.
+Write the dict of arrays to `path` with np.savez. First write another file in the same folder, with a name of its own for each path, and then os.replace it to `path`: that happens in one moment. Make the folder if it is missing.
+
+## Not in this stage
+
+- Only the file is synced. A real system syncs the folder too, so that the new name survives a power cut.
 
 ## Example
 

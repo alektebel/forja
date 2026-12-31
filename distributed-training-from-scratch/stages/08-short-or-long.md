@@ -8,7 +8,7 @@ The ring sends little, but it needs 2 * (size - 1) steps, and each step waits fo
 
 ## Your task
 
-Return the sum of all x on every machine. If x has fewer than SHORT numbers, use reduce and then broadcast. Otherwise use all_reduce. x can have any shape, and the answer has the same one.
+Return the sum of all x on every machine. If x has fewer than SHORT numbers, use reduce and then broadcast. Otherwise use all_reduce. x is an array of any shape, and the answer has the same one. One number goes as np.array(3.0).
 
 ## Example
 

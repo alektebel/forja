@@ -4,7 +4,7 @@
 
 ## Context
 
-Now put it together: the network works while the machine computes. On a large cluster this hides almost all of the sending.
+Now put it together: the network works while the machine computes. If sending a bucket takes less time than computing the next one, almost nothing of the sending is left to wait for.
 
 ## Your task
 

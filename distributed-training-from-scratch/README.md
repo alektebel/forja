@@ -75,6 +75,9 @@ with its gradients), `real.py` and `run.py`.
 - The experts have no gradients here, and the ring has no causal mask.
 - When a machine dies, the whole run ends and starts again. Nobody is replaced while the others wait.
 - A checkpoint is read as a whole by every machine. Large systems read only what they need.
+- `write` syncs the file but not the folder, so after a power cut the new name may be missing.
+- `budget.py` counts two open layers for shards, and nothing for what the layers save for the
+  way back. That is often the largest part.
 
 ## Sources
 

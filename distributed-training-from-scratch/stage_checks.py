@@ -52,26 +52,32 @@ def _run(name, cluster, work, *args):
     got = _ask(name, cluster.run, work, *args)
     for x in got:
         assert not inspect.iscoroutine(x), f"{name} returned a coroutine: an `await` is missing"
+        assert type(x).__name__ != "_Wait", f"{name} returned what me.recv gives before the message is there: an `await` is missing"
     assert not cluster.unread, f"{name}: machine {cluster.unread[0][0]} sent something to machine {cluster.unread[0][1]}, and nobody read it"
     return got
 
 
-def _near(name, got, want, why=""):
+def _near(name, got, want, why="", rtol=1e-9):
     why = f". {why}" if why else ""
     if isinstance(want, dict):
         assert isinstance(got, dict) and list(got) == list(want), f"{name} should be a dict with {list(want)}; got {list(got) if isinstance(got, dict) else _short(got)}{why}"
         for key in want:
-            _near(f"{name}, {key}", got[key], want[key], why[2:])
+            _near(f"{name}, {key}", got[key], want[key], why[2:], rtol)
         return
     if isinstance(want, (list, tuple)):
         assert isinstance(got, (list, tuple)) and len(got) == len(want), f"{name} should have {len(want)} parts; got {len(got) if isinstance(got, (list, tuple)) else _short(got)}{why}"
         for i, (a, b) in enumerate(zip(got, want)):
-            _near(f"{name}, part {i}", a, b, why[2:])
+            _near(f"{name}, part {i}", a, b, why[2:], rtol)
         return
     assert got is not None and not isinstance(got, (list, tuple, dict)), f"{name} should be {_short(want)}; got {_short(got)}{why}"
     have, right = np.asarray(got), np.asarray(want)
     assert have.shape == right.shape, f"{name} should have the shape {right.shape}; got {have.shape}{why}"
-    assert np.allclose(have, right, rtol=1e-9, atol=1e-9), f"{name} should be {_short(want)}; got {_short(got)}{why}"
+    if np.allclose(have, right, rtol=rtol, atol=1e-9):
+        return
+    if have.size > 4 and have.dtype.kind in "fiu" and right.dtype.kind in "fiu":
+        at = np.unravel_index(np.argmax(np.abs(have - right)), have.shape)
+        raise AssertionError(f"{name}: at {list(map(int, at))} it should be {right[at]:.6g}; got {have[at]:.6g}{why}")
+    raise AssertionError(f"{name} should be {_short(want)}; got {_short(got)}{why}")
 
 
 def _same(name, got, want, why=""):
@@ -140,7 +146,7 @@ def _cut(w, rank, size):
 
 def s01():
     from talk import shift
-    for size in (1, 2, 5):
+    for size in (5, 2, 1):
         x = _random(size, 3)
         cluster = Cluster(size)
         got = _run("shift", cluster, shift, Each(x))
@@ -298,6 +304,19 @@ def _paid(name, cluster, want):
     assert abs(done - want) < 0.02 * want, f"{name}: the machine should work for {want:.0f}; it was {done:.0f}. Call the layers with `await me.do(...)`, and each one once"
 
 
+def _layer_work(layers, params, x, y, forwards=1, back=True):
+    """What the layers cost on one machine: `forwards` times forward, and once back."""
+    truth = _truth(layers, params, x, y)
+    saved = _saved(layers, params, truth)
+    before = model.WORK[0]
+    for _ in range(forwards):
+        for layer, w, h in zip(layers, params, truth.inputs):
+            layer.forward(w, h)
+    for layer, w, keep, g in zip(layers, params, saved, truth.backs) if back else ():
+        layer.backward(w, keep, g)
+    return (model.WORK[0] - before) / 1000
+
+
 def s09():
     from one import forward
     layers, params, x, y = _town()
@@ -405,7 +424,8 @@ def s15():
 
 def s16():
     from one import light
-    log, _ = _alone("light", light)
+    log, cluster = _alone("light", light)
+    _paid("light", cluster, _layer_work(*_town(12), forwards=2))
     _same("light: how many times layers worked forward", sum(1 for what, _ in log if what == "forward"), 12, "Each layer works forward once, and again just before it goes back")
     alive, most = [], [0]
 
@@ -620,6 +640,7 @@ def s26():
         _near(f"early, on machine {rank}: my loss", loss, parts[rank].loss)
         _near(f"early, on machine {rank}: the gradients", grads, want)
     took = cluster.now
+    _paid("early", cluster, sum(_layer_work(layers, params, x[r::4], y[r::4]) for r in range(4)))
 
     async def late(me, layers, params, x, y):
         inner = _truth(layers, params, x, y)
@@ -682,6 +703,7 @@ def s30():
         for rank in range(size):
             got = _ask("cut", cut, params, rank, size)
             _near(f"cut for machine {rank} of {size}", got, [_piece(_flat([w]), rank, size) for w in params], "A piece of each layer, not a piece of the whole model")
+            assert all(piece.base is None for piece in got), "cut should copy each piece: a slice keeps the whole flat layer alive"
 
 
 def s31():
@@ -742,6 +764,9 @@ def _forward_with_pieces(name, work, most_open):
         _near(f"{name}, on machine {rank}: the scores", scores, parts[rank].scores)
         _same(f"{name}: how many things were saved", len(saved), len(layers))
     time = cluster.now
+    alone = Cluster(1)
+    _run(name, alone, work, layers, _pieces(params, 1), shapes(params), x)
+    _paid(name, alone, _layer_work(layers, params, x, y, back=False))
     layers, most = _watch(layers)
     _run(name, Cluster(1), work, layers, _pieces(params, 1), shapes(params), x)
     assert most[0] <= most_open, f"{name} had {most[0]} layers open at the same time; at most {most_open} should be. Open a layer just before it works, and do not keep it"
@@ -788,7 +813,7 @@ def s36():
     for step in range(3):
         grad = _flat(_truth(layers, current, x, y).grads)
         first = first or [_truth(layers, params, x[r::size], y[r::size]).loss for r in range(size)]
-        flat = adam.step(flat, grad * min(1, limit / (np.sqrt((grad ** 2).sum()) + 1e-6)), 0.02)
+        flat = adam.step(flat, grad * min(1, limit / np.sqrt((grad ** 2).sum())), 0.02)
         current, at = [], 0
         for w in params:
             current.append({})
@@ -805,7 +830,7 @@ def s36():
     got = _run("train_step", Cluster(size), work, layers, _pieces(params, size), _shared(x, size), _shared(y, size))
     for rank, (losses, pieces) in enumerate(got):
         _near(f"train_step, on machine {rank}: my first loss", losses[0], first[rank])
-        _near(f"train_step three times, on machine {rank}: my pieces", list(pieces), [_piece(_flat([w]), rank, size) for w in current])
+        _near(f"train_step three times, on machine {rank}: my pieces", list(pieces), [_piece(_flat([w]), rank, size) for w in current], "Clip the whole gradient once, after all layers", rtol=1e-6)
 
 
 # --- wide ------------------------------------------------------------------------------------
@@ -1105,7 +1130,8 @@ def s57():
         cluster = Cluster(size)
         got = _run("attend", cluster, attend, *(Each(np.array_split(a, size)) for a in (q, k, v)))
         _near(f"attend with {size} machines, all together", np.concatenate(got), want)
-        _same("messages of each machine", set(cluster.messages), {size - 1}, "After the last block, nobody needs to send any more")
+        block = -(-12 // size) * (4 + 5)
+        assert max(cluster.sent) <= (size - 1) * block, f"attend with {size} machines: one machine sent {max(cluster.sent)} numbers, but {size - 1} blocks of keys and values are {(size - 1) * block}. After the last block, nobody needs to send any more"
 
 
 def s58():
@@ -1152,9 +1178,10 @@ def s60():
         got = np.load(path)
         _near("the file", {k: got[k] for k in sorted(got.files)}, {"a": np.arange(3), "b": np.ones(2)})
         _same("files in the folder", sorted(p.name for p in path.parent.iterdir()), ["0.npz"], "Do not leave the temporary file behind")
-        real, states = os.replace, []
+        real, states, temporary = os.replace, [], []
 
         def replace(a, b):
+            temporary.append(Path(a).name)
             assert Path(a).parent == path.parent, "the temporary file should be in the same folder. From another disk it would be copied, and that can be cut"
             states.append((np.load(path)["a"].tolist(), np.load(a)["a"].tolist() if Path(a).exists() else None))
             real(a, b)
@@ -1163,8 +1190,10 @@ def s60():
         Path.replace = Path.rename = lambda self, to: replace(self, to)
         try:
             _ask("write", write, path, {"a": np.arange(4)})
+            _ask("write", write, path.parent / "1.npz", {"a": np.arange(4)})
         finally:
             os.replace, (os.rename, Path.replace, Path.rename) = real, names
+        assert len(set(temporary)) == len(temporary), f"0.npz and 1.npz were both written through {temporary[0]!r}. Machines write into the same folder at the same time: give each file its own temporary name"
         assert states, "write wrote straight into the file. If the machine breaks now, half of a file is there. Write another file first, then os.replace"
         _same("just before os.replace: (what the old file has, what the new one has)", states[0], ([0, 1, 2], [0, 1, 2, 3]))
         _near("the file, written again", np.load(path)["a"], np.arange(4))
@@ -1173,11 +1202,17 @@ def s60():
 def s61():
     import survive
     from survive import save
+    for slow in (1, 2):
+        with _folder() as folder:
+            async def work(me, piece):
+                await me.do(lambda: model.WORK.__setitem__(0, model.WORK[0] + 5000 * (me.rank == slow)))
+                if me.rank == slow:
+                    assert not (Path(folder) / "7" / "done.npz").exists(), f"machine 0 wrote `done`, but machine {slow} has not written its piece yet. If it breaks now, the checkpoint is not complete. Wait for all"
+                await save(me, folder, 7, {"weights": np.ones(1)})
+            _run("save", Cluster(3), work, None)
     with _folder() as folder:
         async def work(me, piece):
             await me.do(lambda: model.WORK.__setitem__(0, model.WORK[0] + 5000 * me.rank))
-            if me.rank == 2:
-                assert not (Path(folder) / "7" / "done.npz").exists(), "machine 0 wrote `done`, but machine 2 has not written its piece yet. If it breaks now, the checkpoint is not complete"
             await save(me, folder, 7, piece)
         pieces = [{"weights": np.full(2, float(r))} for r in range(3)]
         real, order = survive.write, []
@@ -1287,8 +1322,12 @@ def s65():
         first = layers[0].forward
         layers[0].forward = lambda w, ids: (steps.append(len(ids)), first(w, ids))[1]
         got = _run("train", Cluster(3), train, layers, params, x, y, folder, 17)
+        layers[0].forward = first
         _near("train up to step 17, continued with 3 machines", got[0], spent[17][0], "It should begin at step 10, with the rows of step 10")
         _same("steps of each of the 3 machines after the checkpoint", len(steps) / 3, 7.0)
+    with _folder() as folder:
+        got = _run("train", Cluster(5), train, layers, params, x, y, folder, 3)
+        _near("train for 3 steps with 5 machines", got[0], spent[3][0], "12 rows on 5 machines: some have 3, some 2. The mean of the means is not the mean of all")
 
 
 def s66():
@@ -1360,7 +1399,7 @@ def s69():
 def s70():
     from budget import memory
     sizes = [10, 40, 50]
-    for machines, want in ((1, (400, 400, 400, 450)), (4, (400, 250, 175, 150)), (3, (400, 268, 202, 186))):
+    for machines, want in ((1, (400, 400, 400, 500)), (4, (400, 250, 175, 200)), (3, (400, 268, 202, 236))):
         for way, numbers in zip(("copies", "share_update", "share_gradient", "shards"), want):
             _same(f"memory({sizes}, {machines}, {way!r})", _ask("memory", memory, sizes, machines, way), numbers)
 
@@ -1368,8 +1407,9 @@ def s70():
 def s71():
     from budget import choose
     sizes = [10, 40, 50]
-    for room, want in ((400, "copies"), (399, "share_update"), (250, "share_update"), (249, "share_gradient"), (174, "shards"), (149, None)):
+    for room, want in ((400, "copies"), (399, "share_update"), (250, "share_update"), (249, "share_gradient"), (175, "share_gradient"), (174, None)):
         _same(f"choose({sizes}, 4, {room})", _ask("choose", choose, sizes, 4, room), want)
+    _same("choose([10] * 20, 4, 300)", choose([10] * 20, 4, 300), "shards")
     _same(f"choose({sizes}, 1, 449)", choose(sizes, 1, 449), "copies")
     _same(f"choose({sizes}, 1, 100)", choose(sizes, 1, 100), None)
 

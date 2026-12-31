@@ -8,7 +8,7 @@ A text with a million tokens does not fit into one machine. Each has a part of t
 
 ## Your task
 
-state is (top, weight, mix): the best score so far, the sum of exp(score - top), and the sum of exp(score - top) * v. Add new scores (queries, keys) and their v. If top grows, the old sums shrink by exp(old top - new top). Return the new state.
+state is (top, weight, mix): the best score so far for each query, shape (queries, 1), the sum of exp(score - top), and the sum of exp(score - top) * v. Add new scores (queries, keys) and their v. If top grows, the old sums shrink by exp(old top - new top). Return the new state.
 
 ## Example
 

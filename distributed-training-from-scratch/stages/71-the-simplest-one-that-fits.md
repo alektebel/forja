@@ -4,7 +4,7 @@
 
 ## Context
 
-The way with the least memory sends the most, and is the hardest to repair at three in the morning. So take it only if you must.
+The ways that need less memory send more messages, wait more, and are harder to repair at three in the morning. So take one only if you must.
 
 ## Your task
 

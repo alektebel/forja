@@ -8,7 +8,7 @@ A large model is trained by thousands of machines. Each has its own memory, and 
 
 ## Your task
 
-Send x to the machine on your right, rank + 1. The right neighbour of the last machine is machine 0. Return what your left neighbour sent.
+Send x to the machine on your right, rank + 1. The right neighbour of the last machine is machine 0. Return what your left neighbour sent. `me.send(to, x)` sends; `await me.recv(rank)` waits for a message. The top of cluster.py tells more.
 
 ## Example
 

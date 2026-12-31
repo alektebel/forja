@@ -9,7 +9,7 @@
       "talk"
     ],
     "context": "A large model is trained by thousands of machines. Each has its own memory, and sees nothing of the others. They can only send messages. All of them run your function at the same time, each with its own `me`.",
-    "task": "Send x to the machine on your right, rank + 1. The right neighbour of the last machine is machine 0. Return what your left neighbour sent.",
+    "task": "Send x to the machine on your right, rank + 1. The right neighbour of the last machine is machine 0. Return what your left neighbour sent. `me.send(to, x)` sends; `await me.recv(rank)` waits for a message. The top of cluster.py tells more.",
     "example": ">>> Cluster(4).run(shift, Each([10, 11, 12, 13]))\n[13, 10, 11, 12]",
     "predict": "All machines first wait, and send after that. What happens?",
     "hints": [
@@ -138,7 +138,7 @@
       "talk"
     ],
     "context": "The ring sends little, but it needs 2 * (size - 1) steps, and each step waits for the wire. For a single number, that is silly. Real libraries also choose by length.",
-    "task": "Return the sum of all x on every machine. If x has fewer than SHORT numbers, use reduce and then broadcast. Otherwise use all_reduce. x can have any shape, and the answer has the same one.",
+    "task": "Return the sum of all x on every machine. If x has fewer than SHORT numbers, use reduce and then broadcast. Otherwise use all_reduce. x is an array of any shape, and the answer has the same one. One number goes as np.array(3.0).",
     "example": ">>> cluster = Cluster(8)\n>>> cluster.run(total, np.array(1.0))[5], round(cluster.now, 2)\n(np.float64(8.0), 6.06)\n>>> _ = cluster.run(all_reduce, np.ones(8)); round(cluster.now, 2)\n14.14",
     "predict": "The wires get 10 times faster, but the way is as long as before. Should SHORT grow or shrink?",
     "hints": [
@@ -287,7 +287,7 @@
     "context": "What the layers save needs more memory than the weights. You can forget it, keep only the input of each layer, and compute the rest again when you need it. It is called checkpointing.",
     "task": "Return the same as gradients. On the way forward, keep only the input of each layer. On the way back, call layer.forward again with that input, just before layer.backward. Never keep what more than one layer saved.",
     "example": ">>> layers, params = small(); x, y = examples(4, 6)\n>>> cluster = Cluster(1)\n>>> a = cluster.run(gradients, layers, params, x, y)[0]; short = cluster.now\n>>> b = cluster.run(light, layers, params, x, y)[0]\n>>> np.allclose(flatten(a[1]), flatten(b[1])), round(cluster.now / short, 1)\n(True, 1.3)",
-    "predict": "You compute every layer twice on the way forward. Why does it not take twice as long?",
+    "predict": "Each layer now works forward twice, and back once. Why does it not take twice as long?",
     "hints": [
       "Two loops: the first one fills a list of inputs.",
       "Give the saved part no name that lives on."
@@ -464,7 +464,7 @@
     "tags": [
       "copies"
     ],
-    "context": "Now put it together: the network works while the machine computes. On a large cluster this hides almost all of the sending.",
+    "context": "Now put it together: the network works while the machine computes. If sending a bucket takes less time than computing the next one, almost nothing of the sending is left to wait for.",
     "task": "Do what gradients does. But go back layer by layer yourself, and give each gradient to reducer.ready(i, grad) at once. Return your own loss, and what reducer.finish() returns.",
     "example": ">>> layers, params = small(); x, y = examples(4, 6)\n>>> async def work(me):\n...     return await early(me, layers, params, x, y, Reducer(me, buckets([1, 1, 1, 1, 1, 1], 2)))\n>>> loss, grads = Cluster(2).run(work)[0]\n>>> np.allclose(flatten(grads), flatten(Cluster(1).run(gradients, layers, params, x, y)[0][1]))\nTrue",
     "predict": "Sending takes longer than computing. How long does a step take then?",
@@ -500,7 +500,7 @@
     "tags": [
       "shards"
     ],
-    "context": "If you update only your piece, you need only your piece of the gradient. all_reduce does too much. This is the second step of ZeRO, and it sends half as much.",
+    "context": "If you update only your piece, you need only your piece of the gradient. all_reduce does too much. This is the second step of ZeRO.",
     "task": "flat is your whole gradient. Return your piece of the mean over all machines.",
     "example": ">>> Cluster(2).run(share_gradient, Each([np.array([1.0, 2]), np.array([3.0, 6])]))\n[array([2.]), array([4.])]",
     "predict": "How many numbers does each machine send now, compared with all_reduce?",
@@ -669,6 +669,9 @@
     "hints": [
       "a[:, s] takes columns, a[s] takes rows.",
       "slices(how many, size)[rank] is your slice."
+    ],
+    "out_of_scope": [
+      "The number of machines must divide the number of heads."
     ]
   },
   {
@@ -1008,7 +1011,7 @@
       "ring"
     ],
     "context": "A text with a million tokens does not fit into one machine. Each has a part of the keys and values. So you must compute attention without ever seeing all scores together.",
-    "task": "state is (top, weight, mix): the best score so far, the sum of exp(score - top), and the sum of exp(score - top) * v. Add new scores (queries, keys) and their v. If top grows, the old sums shrink by exp(old top - new top). Return the new state.",
+    "task": "state is (top, weight, mix): the best score so far for each query, shape (queries, 1), the sum of exp(score - top), and the sum of exp(score - top) * v. Add new scores (queries, keys) and their v. If top grows, the old sums shrink by exp(old top - new top). Return the new state.",
     "example": ">>> state = take_in((-np.inf, 0.0, 0.0), np.array([[5.0]]), np.array([[10.0]]))\n>>> top, weight, mix = take_in(state, np.array([[5.0]]), np.array([[20.0]]))\n>>> (mix / weight).tolist()\n[[15.0]]",
     "predict": "Why do you need top at all?",
     "hints": [
@@ -1083,12 +1086,15 @@
       "survive"
     ],
     "context": "A cluster with thousands of machines loses one every few hours. So the weights must be saved. But the machine can also break while it writes, and then half of a file is there.",
-    "task": "Write the dict of arrays to `path` with np.savez. First write another file in the same folder, and then os.replace it to `path`: that happens in one moment. Make the folder if it is missing.",
+    "task": "Write the dict of arrays to `path` with np.savez. First write another file in the same folder, with a name of its own for each path, and then os.replace it to `path`: that happens in one moment. Make the folder if it is missing.",
     "example": ">>> folder = Path(tempfile.mkdtemp())\n>>> write(folder / \"5\" / \"0.npz\", {\"a\": np.arange(3)})\n>>> np.load(folder / \"5\" / \"0.npz\")[\"a\"]\narray([0, 1, 2])",
     "predict": "The power fails between the two steps. What is in the folder?",
     "hints": [
       "np.savez adds .npz to a name. Give it an open file, and it does not.",
       "file.flush() and os.fsync(file.fileno()) bring the bytes to the disk before the name changes."
+    ],
+    "out_of_scope": [
+      "Only the file is synced. A real system syncs the folder too, so that the new name survives a power cut."
     ]
   },
   {
@@ -1173,12 +1179,12 @@
       "survive"
     ],
     "context": "Now everything comes together: the rows of each step, the gradients, their mean, the shared Adam, and a checkpoint from time to time.",
-    "task": "Resume. For each step up to `steps`: take my_rows (count is len(x)), compute the gradients, average them as one vector, and share_update. If step + 1 is a multiple of `every`, save your pieces of weights, m and v as step + 1. Return the flat weights.",
+    "task": "Resume. For each step up to `steps`: take my_rows (count is len(x)), compute the gradients, take their mean over the tokens of all machines with weigh, flatten it, and share_update. If step + 1 is a multiple of `every`, save your pieces of weights, m and v as step + 1. Return the flat weights.",
     "example": ">>> layers, params = small(); x, y = examples(); folder = tempfile.mkdtemp()\n>>> a = Cluster(4).run(train, layers, params, x, y, folder, 10)[0]\n>>> b = Cluster(3).run(train, layers, params, x, y, folder, 12)[0]\n>>> newest(folder), np.allclose(b, Cluster(1).run(train, layers, params, x, y, tempfile.mkdtemp(), 12)[0])\n(10, True)",
     "predict": "Why is it saved as step + 1, and not as step?",
     "hints": [
       "unflatten(flat, shapes(params)) gives the weights that `gradients` wants.",
-      "total(me, flatten(grads)) / me.size is the mean."
+      "y[rows].size is the number of your tokens."
     ]
   },
   {
@@ -1263,9 +1269,9 @@
       "budget"
     ],
     "context": "You know four ways to share memory. Now count, before you rent the machines. For each weight there are four numbers: the weight, its gradient, m and v.",
-    "task": "copies: 4 whole. share_update: m and v in pieces. share_gradient: the gradient too. shards: all four in pieces, and one open layer, the largest. A piece is all weights / machines, rounded up. Return the numbers that one machine keeps.",
-    "example": ">>> [memory([10, 40, 50], 4, way) for way in WAYS]\n[400, 250, 175, 150]",
-    "predict": "With very many machines, what is left of each way?",
+    "task": "copies: 4 whole. share_update: m and v in pieces. share_gradient: the gradient too. shards: all four in pieces, and two open layers of the largest size: one works while the next one comes; going back, a layer and its gradient. A piece is all weights / machines, rounded up. Return the numbers that one machine keeps.",
+    "example": ">>> [memory([10, 40, 50], 4, way) for way in WAYS]\n[400, 250, 175, 200]",
+    "predict": "Why does shards need the most here, and when does it need the least?",
     "hints": [
       "Count how many of the four are whole, and how many are pieces.",
       "-(-a // b) rounds up."
@@ -1283,7 +1289,7 @@
     "tags": [
       "budget"
     ],
-    "context": "The way with the least memory sends the most, and is the hardest to repair at three in the morning. So take it only if you must.",
+    "context": "The ways that need less memory send more messages, wait more, and are harder to repair at three in the morning. So take one only if you must.",
     "task": "Return the first of WAYS with which each machine needs at most `room` numbers. If none fits, return None.",
     "example": ">>> choose([10, 40, 50], 4, 300), choose([10, 40, 50], 4, 100)\n('share_update', None)",
     "predict": "Nothing fits. What else have you built that can help?",

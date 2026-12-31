@@ -23,7 +23,7 @@ Return the same as gradients. On the way forward, keep only the input of each la
 
 ## Predict
 
-> You compute every layer twice on the way forward. Why does it not take twice as long?
+> Each layer now works forward twice, and back once. Why does it not take twice as long?
 
 ## Check
 
