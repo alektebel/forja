@@ -1,0 +1,185 @@
+[
+  {
+    "id": 1,
+    "file": "timing.py",
+    "title": "A clock that waits",
+    "target": "elapsed",
+    "optional": false,
+    "tags": [
+      "timing"
+    ],
+    "context": "A GPU call returns at once: the work waits in a queue. A clock around the call measures the queue, not the work. devices.FakeGPU behaves like that, so you can try it here.",
+    "task": "Return the seconds that work() takes: sync(), read clock(), call work(), sync() again, and return the difference of the two clock readings.",
+    "example": ">>> gpu = FakeGPU()\n>>> elapsed(gpu.job(3.0), gpu.sync, gpu.clock)\n3.0",
+    "predict": "Without the first sync(), what does elapsed measure if work was still waiting from before?",
+    "hints": [
+      "Without the second sync(), the clock stops while the work still waits.",
+      "On a real GPU, sync is torch.cuda.synchronize."
+    ]
+  },
+  {
+    "id": 2,
+    "file": "timing.py",
+    "title": "Warm up, then the median",
+    "target": "timed",
+    "optional": false,
+    "tags": [
+      "timing"
+    ],
+    "context": "The first calls are slow: kernels are chosen, memory is found. And one call in many is slow because something else ran. So skip a few, and take the median of the rest.",
+    "task": "Call work() `warmup` times without timing it. Then time it `repeats` times with elapsed, and return the median (with an even count, the mean of the two in the middle).",
+    "example": ">>> gpu = FakeGPU(); costs = iter([9.0, 9.0, 1.0, 2.0, 8.0, 1.0, 2.0])\n>>> timed(lambda: gpu.job(next(costs))(), gpu.sync, gpu.clock)\n2.0",
+    "predict": "nccl-tests and many papers show the fastest run instead. Which number will you see more often in training?",
+    "hints": [
+      "statistics.median does the even case for you.",
+      "The warm-up calls need no sync: elapsed starts with one."
+    ]
+  },
+  {
+    "id": 3,
+    "file": "link.py",
+    "title": "There and back",
+    "target": "echo",
+    "optional": false,
+    "tags": [
+      "link"
+    ],
+    "context": "Two processes have two clocks, so rank 0 cannot time a message that rank 1 receives. Ping-pong: rank 0 sends, rank 1 sends it back, and rank 0 times the round trip.",
+    "task": "If first: peer.send(x), then peer.recv(x), and return what recv gives. Else: peer.recv(x), then peer.send(x), and return x. recv fills x with what came.",
+    "example": ">>> class Mirror:\n...     def send(self, x): self.x = list(x)\n...     def recv(self, x): x[:] = self.x; return x\n>>> echo(Mirror(), [1, 2], True)\n[1, 2]",
+    "predict": "If both ranks sent first, who would be listening?",
+    "hints": [
+      "Only the order differs between the two sides.",
+      "bench.py times rank 0's round trip and halves it."
+    ]
+  },
+  {
+    "id": 4,
+    "file": "link.py",
+    "title": "Latency and bandwidth",
+    "target": "fit_link",
+    "optional": false,
+    "tags": [
+      "link"
+    ],
+    "context": "A message of n bytes takes alpha + beta * n seconds: alpha to start, beta for each byte. From measured times, find the line closest to them.",
+    "task": "Least squares. beta = sum((n - mean n) (t - mean t)) / sum((n - mean n)^2); alpha = mean t - beta * mean n. Return (alpha, beta). If all sizes are the same, raise ValueError.",
+    "example": ">>> fit_link([0, 10, 20], [5.0, 7.0, 9.0])\n(5.0, 0.2)",
+    "predict": "Messages from 1 kB to 256 MB: which ones decide beta, and which decide alpha?",
+    "hints": [
+      "The line goes through the point (mean n, mean t).",
+      "The divisor is 0 when all sizes are equal."
+    ],
+    "out_of_scope": [
+      "Weighting the small messages more, so that alpha comes out better."
+    ]
+  },
+  {
+    "id": 5,
+    "file": "link.py",
+    "title": "When does size pay?",
+    "target": "half_size",
+    "optional": false,
+    "tags": [
+      "link"
+    ],
+    "context": "A small message is all latency; a large one, all bandwidth. Between them is the size where both take as long. There the link gives half of its best bandwidth.",
+    "task": "Return alpha / beta: the size in bytes where starting takes as long as sending.",
+    "example": ">>> half_size(20e-6, 1 / 10e9)\n200000.0",
+    "predict": "Gradients of 1,000 small layers, sent one by one at alpha 20 us: what does that cost, and what fixes it?",
+    "hints": [
+      "alpha = beta * n, solved for n.",
+      "One line."
+    ]
+  },
+  {
+    "id": 6,
+    "file": "collective.py",
+    "title": "The model of an all-reduce",
+    "target": "ring_time",
+    "optional": false,
+    "tags": [
+      "collective"
+    ],
+    "context": "A ring all-reduce of p ranks takes 2 (p - 1) steps: half to add the pieces (reduce-scatter), half to share them (all-gather). Each step sends one piece of nbytes / p.",
+    "task": "Return 2 * (ranks - 1) * (alpha + beta * nbytes / ranks).",
+    "example": ">>> ring_time(1000, 2, 1.0, 0.01)\n12.0",
+    "predict": "With 2 ranks, how many bytes does each one send in all, for nbytes of gradients?",
+    "hints": [
+      "With one rank, the answer is 0.",
+      "interconnects-from-scratch builds the ring step by step; here you only price it."
+    ]
+  },
+  {
+    "id": 7,
+    "file": "collective.py",
+    "title": "The number nccl-tests prints",
+    "target": "bus_bandwidth",
+    "optional": false,
+    "tags": [
+      "collective"
+    ],
+    "context": "bytes / seconds (algbw) depends on the number of ranks. nccl-tests also prints busbw: what each link carried, which you can put next to the link's own speed.",
+    "task": "Return nbytes / seconds * 2 * (ranks - 1) / ranks: the busbw of an all-reduce.",
+    "example": ">>> bus_bandwidth(8e9, 2.0, 4)\n6000000000.0",
+    "predict": "With 2 ranks, how do algbw and busbw compare?",
+    "hints": [
+      "2 (p - 1) / p is the share of the data that each link carries, twice.",
+      "Other collectives have other factors."
+    ]
+  },
+  {
+    "id": 8,
+    "file": "collective.py",
+    "title": "No bridge between the cards",
+    "target": "through_host",
+    "optional": false,
+    "tags": [
+      "collective"
+    ],
+    "context": "GeForce cards usually cannot copy to each other directly (no P2P). Then a message goes down to host memory and up again. Cut in chunks, the way up of one chunk runs while the next goes down.",
+    "task": "Each chunk is nbytes / chunks. first = chunk / down, second = chunk / up. Return first + second + (chunks - 1) * max(first, second).",
+    "example": ">>> through_host(100, 10, 20, 4)\n11.25",
+    "predict": "With very many chunks, what does the time get close to? And what goes wrong with too many?",
+    "hints": [
+      "With one chunk, it is all the way down, then all the way up.",
+      "After the first chunk, each one adds the slower of the two copies."
+    ]
+  },
+  {
+    "id": 9,
+    "file": "speed.py",
+    "title": "How fast is each GPU?",
+    "target": "matmul_rate",
+    "optional": false,
+    "tags": [
+      "speed"
+    ],
+    "context": "Your two GPUs are not the same. Before you share work, measure each: an n x n matmul has n^3 multiplies and n^3 adds.",
+    "task": "Return 2 * n ** 3 / seconds: floating point operations per second.",
+    "example": ">>> matmul_rate(1000, 2.0)\n1000000000.0",
+    "predict": "A 4096 matmul takes 11 ms on one GPU and 13 ms on the other. Out of 24 layers, how many for each?",
+    "hints": [
+      "Count a multiply and an add as two.",
+      "One line."
+    ]
+  },
+  {
+    "id": 10,
+    "file": "speed.py",
+    "title": "Share in whole pieces",
+    "target": "shares",
+    "optional": false,
+    "tags": [
+      "speed"
+    ],
+    "context": "Split the work in proportion: by speed for compute, by memory for what must be kept. Layers come whole, and they must add up.",
+    "task": "Give each weight int(total * w / sum(weights)) pieces. Then give one more to each of the largest remainders until all `total` are given (equal remainders: the earlier one first). Return the list.",
+    "example": ">>> shares([16, 8], 24)\n[16, 8]",
+    "predict": "Memory says 16 : 8, speed says 1.2 : 1.0. Which wins, and when?",
+    "hints": [
+      "The remainder of i is exact - int(exact).",
+      "sorted with key=lambda i: -remainder keeps equal ones in order."
+    ]
+  }
+]

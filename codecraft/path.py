@@ -480,6 +480,15 @@ PHASES = [
                 "give its numbers. Machines die in the middle, and the run goes "
                 "on from the last checkpoint. The same functions run in real "
                 "processes, and agree with PyTorch."},
+        {"id": "H10", "title": "Two GPUs",
+         "course": "two-gpus-from-scratch",
+         "kind": "ready", "prereq": ["H1"],
+         "why": "Two real GPUs that are not the same, on PCIe without NVLink. "
+                "First measure: a timer that waits for the GPU, latency and "
+                "bandwidth of the link by ping-pong and least squares, the "
+                "all-reduce against its model, the copy through host memory, and "
+                "work shared by speed and by memory. The checks run on a pretend "
+                "GPU; bench.py runs the same functions with NCCL on your cards."},
         {"id": "H2", "title": "Inference and serving", "course": None,
          "kind": "salvage", "prereq": ["A3"],
          "why": "Superseded by phase I, which is this list as a twelve-stage spine: "

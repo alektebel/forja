@@ -40,6 +40,7 @@ BASELINE = {
     "tcp-ip-from-scratch": 54,
     "concurrent-servers-from-scratch": 56,
     "distributed-training-from-scratch": 71,
+    "two-gpus-from-scratch": 10,
 }
 
 # Suffix -> (primary marker that cannot lie, fallback comment marker). The

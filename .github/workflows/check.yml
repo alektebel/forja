@@ -44,3 +44,4 @@ jobs:
         run: |
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu
           python3 distributed-training-from-scratch/validate_course.py torch
+          python3 two-gpus-from-scratch/validate_course.py torch

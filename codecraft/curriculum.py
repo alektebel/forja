@@ -389,6 +389,14 @@ COURSE_INFO = {
         "level": "advanced",
         "order": 12,
     },
+    "two-gpus-from-scratch": {
+        "title": "Two GPUs From Scratch",
+        "blurb": "Two real GPUs that differ, on PCIe: measure the link and each card, "
+                 "then share the work by speed and by memory. The checks need no GPU; "
+                 "bench.py runs your functions on your cards.",
+        "level": "advanced",
+        "order": 13,
+    },
     "infrastructure-from-scratch": {
         "title": "Infrastructure From Scratch",
         "blurb": "One link shortener that grows until it survives a dead database and "
