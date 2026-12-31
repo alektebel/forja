@@ -442,7 +442,7 @@ const HOME_MORE = [
   ["dynamo", "dynamo-paper", "Dynamo", "Distributed", "Consistent hashing, quorums, hinted handoff", "dynamo"],
   ["queue-and-workers", "queue-and-workers-from-scratch", "Queue & workers", "Distributed", "Leases, retries, dead letters", "queue"],
   ["durable-execution", "durable-execution-from-scratch", "Durable execution", "Distributed", "Replayable workflows", "durable"],
-  ["distributed-training", "distributed-training-from-scratch", "Distributed training", "Distributed", "Data, tensor and pipeline parallel", "disttrain"],
+  ["distributed-training", "distributed-training-from-scratch", "Distributed training", "Distributed", "One GPT on many machines: DDP, FSDP, pipelines, survival", "disttrain"],
   ["tcp-ip", "tcp-ip-from-scratch", "TCP/IP", "Networking", "From bytes on a cable to a page for the real curl", "tcp"],
   ["websocket", "websocket-from-scratch", "WebSocket", "Networking", "Framing, masking, the upgrade", "websocket"],
   ["mqtt-broker", "mqtt-broker-from-scratch", "MQTT broker", "Networking", "Topics, QoS and retained messages", "mqtt"],

@@ -381,6 +381,14 @@ COURSE_INFO = {
         "level": "intermediate",
         "order": 11,
     },
+    "distributed-training-from-scratch": {
+        "title": "Distributed Training From Scratch",
+        "blurb": "Train one small GPT on many machines: all-reduce, DDP, ZeRO and "
+                 "FSDP, tensor and pipeline parallel. Every way must give the same "
+                 "numbers as one machine, also when a machine dies.",
+        "level": "advanced",
+        "order": 12,
+    },
     "infrastructure-from-scratch": {
         "title": "Infrastructure From Scratch",
         "blurb": "One link shortener that grows until it survives a dead database and "

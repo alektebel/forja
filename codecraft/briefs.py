@@ -33,7 +33,6 @@ BESIDE = os.path.dirname(manifests.REPO_ROOT)
 # rather than derived. `brief` reports a document only when it is really there.
 CONTRACTS = {
     "G4": ".g4-dev/CONTRACT.md",
-    "H1": ".h1-dev/CONTRACT.md",
     "A8": ".h2-dev/CONTRACT.md",
     "I9": ".i9-dev/CONTRACT.md",
     "J1": ".j1-dev/CONTRACT.md",

@@ -1,0 +1,1295 @@
+[
+  {
+    "id": 1,
+    "file": "talk.py",
+    "title": "Pass it on",
+    "target": "shift",
+    "optional": false,
+    "tags": [
+      "talk"
+    ],
+    "context": "A large model is trained by thousands of machines. Each has its own memory, and sees nothing of the others. They can only send messages. All of them run your function at the same time, each with its own `me`.",
+    "task": "Send x to the machine on your right, rank + 1. The right neighbour of the last machine is machine 0. Return what your left neighbour sent.",
+    "example": ">>> Cluster(4).run(shift, Each([10, 11, 12, 13]))\n[13, 10, 11, 12]",
+    "predict": "All machines first wait, and send after that. What happens?",
+    "hints": [
+      "% me.size brings you from the end back to 0.",
+      "me.send needs no `await`, me.recv does."
+    ]
+  },
+  {
+    "id": 2,
+    "file": "talk.py",
+    "title": "One tells everybody",
+    "target": "broadcast",
+    "optional": false,
+    "tags": [
+      "talk"
+    ],
+    "context": "At the start all machines need the same weights, those of machine 0. It could send them to each one, but whoever has them can help. So 1 machine knows it, then 2, then 4, then 8.",
+    "task": "Return the x of machine 0 on every machine. In each round, every machine that has x sends it to one that does not: machine r to machine r + have, if that exists. Then `have` doubles.",
+    "example": ">>> cluster = Cluster(8)\n>>> cluster.run(broadcast, Each(list(\"abcdefgh\")))\n['a', 'a', 'a', 'a', 'a', 'a', 'a', 'a']\n>>> round(cluster.now, 1)\n3.0",
+    "predict": "How many rounds are needed for 1000 machines?",
+    "hints": [
+      "In a round, machines 0 to have - 1 send, and the next `have` machines receive.",
+      "A machine receives once, and may send in all later rounds."
+    ]
+  },
+  {
+    "id": 3,
+    "file": "talk.py",
+    "title": "Everybody tells one",
+    "target": "reduce",
+    "optional": false,
+    "tags": [
+      "talk"
+    ],
+    "context": "Now the other way. Each machine has a part of a sum, and machine 0 needs the whole. Run the film of broadcast backwards.",
+    "task": "Return the sum of all x on machine 0, and None on the others. In the first round, machine 1 sends to 0, 3 to 2, 5 to 4. In the next one, 2 sends to 0, and 6 to 4. The distance doubles. Do not change x itself.",
+    "example": ">>> Cluster(5).run(reduce, Each([1, 10, 100, 1000, 10000]))\n[11111, None, None, None, None]",
+    "predict": "Machine 0 could also receive from all others, one after the other. When is that slow?",
+    "hints": [
+      "In a round with distance `step`, machine r sends if r % (2 * step) is not 0. Then it is finished.",
+      "The partner may not exist: 4 has none if there are 5 machines."
+    ]
+  },
+  {
+    "id": 4,
+    "file": "talk.py",
+    "title": "Fair pieces",
+    "target": "slices",
+    "optional": false,
+    "tags": [
+      "talk"
+    ],
+    "context": "A tree sends the whole array in every round. For long arrays it is better to cut them, so that each machine does an equal part of the work.",
+    "task": "Return a list of `parts` slices that cover 0 to length, in order, without a hole. Their lengths differ by at most 1, and the longer ones come first. Give each slice a start and a stop.",
+    "example": ">>> slices(10, 3)\n[slice(0, 4, None), slice(4, 7, None), slice(7, 10, None)]",
+    "predict": "What do you get for 3 numbers and 5 machines?",
+    "hints": [
+      "divmod(length, parts) gives the size, and how many slices are one longer.",
+      "Slice i starts after i pieces, and after min(i, more) extra numbers."
+    ]
+  },
+  {
+    "id": 5,
+    "file": "talk.py",
+    "title": "A ring that adds",
+    "target": "reduce_scatter",
+    "optional": false,
+    "tags": [
+      "talk"
+    ],
+    "context": "Cut x into one piece for each machine. Every piece travels round the ring, and each machine adds its own part to it. At the end you hold the finished sum of one piece. All wires work all the time.",
+    "task": "In step 1, send piece rank - 1 to the right, and add what comes from the left to your piece rank - 2. In each further step both numbers are one lower. After size - 1 steps, return piece rank. Do not change x.",
+    "example": ">>> x = [np.array([1, 2, 3]), np.array([10, 20, 30]), np.array([100, 200, 300])]\n>>> [piece.tolist() for piece in Cluster(3).run(reduce_scatter, Each(x))]\n[[111], [222], [333]]",
+    "predict": "x has 1000 numbers and there are 10 machines. How many numbers does each one send?",
+    "hints": [
+      "Keep the pieces in a list. In each step, one of them leaves, and another one grows.",
+      "Piece numbers go round too: use % me.size."
+    ],
+    "out_of_scope": [
+      "The sum of floats depends a little on the order. Here all are close enough."
+    ]
+  },
+  {
+    "id": 6,
+    "file": "talk.py",
+    "title": "A ring that collects",
+    "target": "all_gather",
+    "optional": false,
+    "tags": [
+      "talk"
+    ],
+    "context": "Now everybody has one finished piece, and wants all of them. The same ring, but without adding.",
+    "task": "Return all pieces, joined in the order of the machines. First send your own piece to the right. In each further step, send what you got in the last step. The pieces may have different lengths.",
+    "example": ">>> pieces = [np.array([1, 2]), np.array([3]), np.array([4])]\n>>> [x.tolist() for x in Cluster(3).run(all_gather, Each(pieces))]\n[[1, 2, 3, 4], [1, 2, 3, 4], [1, 2, 3, 4]]",
+    "predict": "How do you know whose piece it is that comes in step 3?",
+    "hints": [
+      "In step s, counted from 0, you send the piece of machine rank - s.",
+      "np.concatenate joins a list of arrays."
+    ]
+  },
+  {
+    "id": 7,
+    "file": "talk.py",
+    "title": "The most famous one",
+    "target": "all_reduce",
+    "optional": false,
+    "tags": [
+      "talk"
+    ],
+    "context": "Everybody has a gradient, and everybody needs the sum. This function is called all-reduce, and most of the traffic in a training cluster is this. You already have both halves.",
+    "task": "Return the sum of all x on every machine. x is a vector.",
+    "example": ">>> cluster = Cluster(4)\n>>> cluster.run(all_reduce, np.ones(100))[2].sum()\nnp.float64(400.0)\n>>> cluster.sent\n[150, 150, 150, 150]",
+    "predict": "With 1000 machines in place of 4, how many numbers would each one send?",
+    "hints": [
+      "One function gives you a piece of the sum, and the other one collects pieces.",
+      "Both need an `await`."
+    ]
+  },
+  {
+    "id": 8,
+    "file": "talk.py",
+    "title": "Short or long?",
+    "target": "total",
+    "optional": false,
+    "tags": [
+      "talk"
+    ],
+    "context": "The ring sends little, but it needs 2 * (size - 1) steps, and each step waits for the wire. For a single number, that is silly. Real libraries also choose by length.",
+    "task": "Return the sum of all x on every machine. If x has fewer than SHORT numbers, use reduce and then broadcast. Otherwise use all_reduce. x can have any shape, and the answer has the same one.",
+    "example": ">>> cluster = Cluster(8)\n>>> cluster.run(total, np.array(1.0))[5], round(cluster.now, 2)\n(np.float64(8.0), 6.06)\n>>> _ = cluster.run(all_reduce, np.ones(8)); round(cluster.now, 2)\n14.14",
+    "predict": "The wires get 10 times faster, but the way is as long as before. Should SHORT grow or shrink?",
+    "hints": [
+      "x.size counts the numbers in any shape.",
+      "all_reduce wants a vector: reshape(-1), and back with reshape(x.shape)."
+    ]
+  },
+  {
+    "id": 9,
+    "file": "one.py",
+    "title": "Through all layers",
+    "target": "forward",
+    "optional": false,
+    "tags": [
+      "one"
+    ],
+    "context": "Before you share the work, you need the right answer from one machine. The model is a list of layers. Each one takes the output of the last, and saves what it needs for the way back.",
+    "task": "Give x to the first layer, its output to the next, and so on. Return the last output, and a list with what each layer saved. Call layer.forward(w, x) with `await me.do(layer.forward, w, x)`. So the machine spends time on it.",
+    "example": ">>> layers, params = small(); x, y = examples(2, 5)\n>>> scores, saved = Cluster(1).run(forward, layers, params, x)[0]\n>>> scores.shape, len(saved) == len(layers)\n((2, 5, 21), True)",
+    "predict": "Which needs more memory in training: the weights, or what is saved?",
+    "hints": [
+      "zip(layers, params) gives each layer with its weights.",
+      "layer.forward returns two things."
+    ],
+    "out_of_scope": [
+      "What a layer computes is in model.py, and in llm-from-scratch."
+    ]
+  },
+  {
+    "id": 10,
+    "file": "one.py",
+    "title": "And back again",
+    "target": "backward",
+    "optional": false,
+    "tags": [
+      "one"
+    ],
+    "context": "The gradient goes the same way back. Each layer turns the gradient of its output into the gradient of its input, and finds the gradients of its own weights on the way.",
+    "task": "Begin with the last layer and g. Call `await me.do(layer.backward, w, keep, g)`. It returns the next g and a dict of gradients. Return the last g, and the list of dicts, from the first layer to the last.",
+    "example": ">>> layers, params = small(); x, y = examples(2, 5)\n>>> async def both(me):\n...     scores, saved = await forward(me, layers, params, x)\n...     return await backward(me, layers, params, saved, np.ones_like(scores))\n>>> g, grads = Cluster(1).run(both)[0]\n>>> g is None, list(grads[-1])\n(True, ['gain', 'scores'])",
+    "predict": "Which layer finishes its gradients first, and which one last?",
+    "hints": [
+      "reversed() needs a list, and zip is none.",
+      "You collect them from the last to the first. So turn the list round at the end."
+    ]
+  },
+  {
+    "id": 11,
+    "file": "one.py",
+    "title": "The truth",
+    "target": "gradients",
+    "optional": false,
+    "tags": [
+      "one"
+    ],
+    "context": "cross_entropy says how wrong the scores are, and gives the first gradient. With this function, one machine knows the right answer. Everything that you build after it must give the same numbers.",
+    "task": "Return the loss, and the gradients of all layers. cross_entropy(scores, y) returns the loss and the gradient of the scores.",
+    "example": ">>> layers, params = small(); x, y = examples(4, 6)\n>>> loss, grads = Cluster(1).run(gradients, layers, params, x, y)[0]\n>>> round(loss, 2), grads[0][\"table\"].shape\n(3.73, (21, 8))",
+    "predict": "A cluster computes gradients that are a little wrong. Would you see it in the loss?",
+    "hints": [
+      "forward, cross_entropy, backward.",
+      "backward returns two things, and here you need only one."
+    ]
+  },
+  {
+    "id": 12,
+    "file": "one.py",
+    "title": "One long vector",
+    "target": "flatten",
+    "optional": false,
+    "tags": [
+      "one"
+    ],
+    "context": "The weights are many small arrays. Each message costs waiting time, so nobody wants to send hundreds of them. One long vector is better.",
+    "task": "Return one vector with all numbers of all arrays: layer after layer, and in each layer in the order of its dict.",
+    "example": ">>> flatten([{\"a\": np.array([[1, 2], [3, 4]])}, {\"b\": np.array([5])}])\narray([1, 2, 3, 4, 5])",
+    "predict": "Two machines have the same arrays, but in another order in their dicts. What goes wrong?",
+    "hints": [
+      "a.reshape(-1) makes a vector of any array.",
+      "One list with two `for` can go through all layers and all arrays."
+    ]
+  },
+  {
+    "id": 13,
+    "file": "one.py",
+    "title": "Back into shape",
+    "target": "unflatten",
+    "optional": false,
+    "tags": [
+      "one"
+    ],
+    "context": "The vector has arrived, and the layers want their arrays back. The vector does not know where one ends. The shapes do.",
+    "task": "Undo flatten. `shapes` is a list of dicts like params, but with a shape in place of each array. Return a list of dicts of arrays.",
+    "example": ">>> unflatten(np.arange(5), [{\"a\": (2, 2)}, {\"b\": (1,)}])\n[{'a': array([[0, 1],\n       [2, 3]])}, {'b': array([4])}]",
+    "predict": "The vector is one number too short. Where will you see it?",
+    "hints": [
+      "Remember where you are in the vector, and go on by the size of each array.",
+      "np.prod(shape) is the number of numbers in an array."
+    ]
+  },
+  {
+    "id": 14,
+    "file": "one.py",
+    "title": "Collect",
+    "target": "add",
+    "optional": false,
+    "tags": [
+      "one"
+    ],
+    "context": "Often you have gradients from two parts of the work, and need one. Each part counts with its share: a part with half of the rows counts one half.",
+    "task": "Return grads + more * share, as a new list of dicts. Do not change the old ones.",
+    "example": ">>> add([{\"w\": np.array([1.0, 2.0])}], [{\"w\": np.array([10.0, 10.0])}], 0.5)\n[{'w': array([6., 7.])}]",
+    "predict": "Why is it dangerous to write a += b here?",
+    "hints": [
+      "zip(grads, more) gives you two dicts for each layer.",
+      "Both dicts have the same names."
+    ]
+  },
+  {
+    "id": 15,
+    "file": "one.py",
+    "title": "Too large for the memory",
+    "target": "accumulate",
+    "optional": false,
+    "tags": [
+      "one"
+    ],
+    "context": "A batch of 64 rows may not fit into memory. But the gradient is a mean over rows. So you can take a few rows at a time, and add up.",
+    "task": "Cut the rows of x and y with slices into `parts` parts. For each part, compute gradients. Add the loss and the gradients, each times its share of the rows. Return both. You may start with 0.0 in place of each array.",
+    "example": ">>> layers, params = small(); x, y = examples(7, 6)\n>>> whole = Cluster(1).run(gradients, layers, params, x, y)[0]\n>>> parts = Cluster(1).run(accumulate, layers, params, x, y, 3)[0]\n>>> np.allclose(flatten(whole[1]), flatten(parts[1]))\nTrue",
+    "predict": "7 rows in 3 parts give 3, 2 and 2. What is wrong with dividing the sum by 3?",
+    "hints": [
+      "The share of a part is its rows divided by all rows.",
+      "{name: 0.0 for name in w} is a good start for one layer: `add` can add an array to 0.0."
+    ]
+  },
+  {
+    "id": 16,
+    "file": "one.py",
+    "title": "Compute it twice",
+    "target": "light",
+    "optional": false,
+    "tags": [
+      "one"
+    ],
+    "context": "What the layers save needs more memory than the weights. You can forget it, keep only the input of each layer, and compute the rest again when you need it. It is called checkpointing.",
+    "task": "Return the same as gradients. On the way forward, keep only the input of each layer. On the way back, call layer.forward again with that input, just before layer.backward. Never keep what more than one layer saved.",
+    "example": ">>> layers, params = small(); x, y = examples(4, 6)\n>>> cluster = Cluster(1)\n>>> a = cluster.run(gradients, layers, params, x, y)[0]; short = cluster.now\n>>> b = cluster.run(light, layers, params, x, y)[0]\n>>> np.allclose(flatten(a[1]), flatten(b[1])), round(cluster.now / short, 1)\n(True, 1.3)",
+    "predict": "You compute every layer twice on the way forward. Why does it not take twice as long?",
+    "hints": [
+      "Two loops: the first one fills a list of inputs.",
+      "Give the saved part no name that lives on."
+    ]
+  },
+  {
+    "id": 17,
+    "file": "data.py",
+    "title": "The same dice",
+    "target": "order",
+    "optional": false,
+    "tags": [
+      "data"
+    ],
+    "context": "Every machine must know which rows it takes. A boss who hands them out would be slow. Better: all throw the same dice.",
+    "task": "Return the numbers 0 to count - 1 in a mixed order. Use shuffle of Random(epoch). So every machine gets the same order, and each epoch has its own.",
+    "example": ">>> order(6, 0) == order(6, 0), order(6, 0) == order(6, 1), sorted(order(6, 1))\n(True, False, [0, 1, 2, 3, 4, 5])",
+    "predict": "What would happen if each machine used Random() without a number?",
+    "hints": [
+      "shuffle changes the list, and returns None.",
+      "Make the list first: list(range(count))."
+    ]
+  },
+  {
+    "id": 18,
+    "file": "data.py",
+    "title": "Who takes which rows?",
+    "target": "my_rows",
+    "optional": false,
+    "tags": [
+      "data"
+    ],
+    "context": "In each step, all machines together take `batch` rows. The rows depend only on the step, not on the number of machines. That will save you when one of them breaks.",
+    "task": "An epoch has count // batch steps, and the rest of the rows is left out. Find the epoch of this step, and take its order. Take the `batch` rows of this step from it. Return every size-th of them, beginning with number `rank`.",
+    "example": ">>> [my_rows(0, 10, 4, rank, 2) for rank in (0, 1)] == [order(10, 0)[0:4:2], order(10, 0)[1:4:2]]\nTrue\n>>> my_rows(2, 10, 4, 0, 1) == order(10, 1)[:4]\nTrue",
+    "predict": "The run stops at step 1000. What must you write down to go on with the right rows?",
+    "hints": [
+      "divmod(step, steps in an epoch) gives the epoch, and the step in it.",
+      "rows[rank::size] takes every size-th row."
+    ]
+  },
+  {
+    "id": 19,
+    "file": "copies.py",
+    "title": "The mean of all",
+    "target": "average",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "The simplest way to use many machines: each has a copy of the model and its own rows. The mean of their gradients is the gradient of all rows. So all copies take the same step, and stay the same.",
+    "task": "Return the mean of everybody's gradients, in the same form as grads. Send them as one vector. shapes(grads) gives the shapes for unflatten.",
+    "example": ">>> Cluster(2).run(average, Each([[{\"w\": np.array([1.0])}], [{\"w\": np.array([4.0])}]]))\n[[{'w': array([2.5])}], [{'w': array([2.5])}]]",
+    "predict": "The copies stay the same only if one more thing is the same. Which one?",
+    "hints": [
+      "flatten, total, unflatten.",
+      "total gives the sum. You want the mean."
+    ]
+  },
+  {
+    "id": 20,
+    "file": "copies.py",
+    "title": "Train together",
+    "target": "train_step",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "Now four machines train one model. PyTorch calls it DistributedDataParallel. After this stage, start `python3 real.py`: your functions then run in four real processes.",
+    "task": "Compute the gradients with your rows, average them, and let adam.step(flat weights, flat gradient, lr) give the new flat weights. Return the mean loss of all machines as a float, and the new params.",
+    "example": ">>> layers, params = small(); x, y = examples(8, 6)\n>>> adam = Adam(flatten(params).size)\n>>> ends = Cluster(4).run(train_step, layers, params, adam, Each(np.split(x, 4)), Each(np.split(y, 4)), 0.01)\n>>> len({loss for loss, _ in ends}), np.array_equal(flatten(ends[0][1]), flatten(ends[3][1]))\n(1, True)",
+    "predict": "Everybody computes the same Adam step. What is wasted here?",
+    "hints": [
+      "The loss is a number, and total wants an array: np.array(loss).",
+      "shapes(params) for unflatten."
+    ]
+  },
+  {
+    "id": 21,
+    "file": "copies.py",
+    "title": "Who has more counts more",
+    "target": "weigh",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "The mean of means is right only if all have the same number of tokens. Often they do not: one has 5 rows, another one 4. This mistake is in many real programs, and nothing crashes.",
+    "task": "My grads are the mean over my own `tokens`. Return the mean over the tokens of all machines. You can multiply your grads by the right number, and then call average. Do not change grads.",
+    "example": ">>> grads = [[{\"w\": np.array([10.0])}], [{\"w\": np.array([0.0])}]]\n>>> Cluster(2).run(weigh, Each(grads), Each([1, 9]))[0]\n[{'w': array([1.])}]",
+    "predict": "What would average alone say in this example?",
+    "hints": [
+      "total(me, np.array(float(tokens))) counts the tokens of all.",
+      "average divides by me.size at the end. Think of that in your number."
+    ]
+  },
+  {
+    "id": 22,
+    "file": "copies.py",
+    "title": "Pack the boxes",
+    "target": "buckets",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "The last layer finishes its gradient first, and could already send it. One message for each layer is too many, and one for all is too late. So we pack them into boxes of a good size. PyTorch calls them buckets.",
+    "task": "Go from the last layer to the first. Put each one into the last bucket, if that then has at most `limit` numbers. Otherwise begin a new one. A layer that is too large alone gets its own bucket. Return lists of layer numbers.",
+    "example": ">>> buckets([5, 5, 5, 5], 10)\n[[3, 2], [1, 0]]\n>>> buckets([4, 4, 9, 1], 5)\n[[3], [2], [1], [0]]",
+    "predict": "Why from the last layer to the first?",
+    "hints": [
+      "Remember how much room is left in the last bucket.",
+      "At the start there is no bucket at all."
+    ]
+  },
+  {
+    "id": 23,
+    "file": "copies.py",
+    "title": "Off it goes",
+    "target": "Reducer.launch",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "A bucket can leave while the machine computes the next layer. But all machines must send their buckets in the same order, or they would add layer 3 of one to layer 5 of another.",
+    "task": "self.jobs has one entry for each bucket that has left. Look at the next bucket. If all its layers are in self.grads, call self.me.start(average, list of these gradients), and append the job. Go on until a bucket is not full.",
+    "example": ">>> me = SimpleNamespace(start=lambda f, grads: print(\"off:\", grads))\n>>> reducer = Reducer(me, [[2, 1], [0]])\n>>> reducer.grads = {0: \"g0\", 2: \"g2\"}; reducer.launch()\n>>> reducer.grads[1] = \"g1\"; reducer.launch()\noff: ['g2', 'g1']\noff: ['g0']",
+    "predict": "In the example, g0 was ready before g1. Why did it have to wait?",
+    "hints": [
+      "self.buckets[len(self.jobs):] are those that are still here.",
+      "me.start wants the function and its arguments. It gives `me` itself."
+    ]
+  },
+  {
+    "id": 24,
+    "file": "copies.py",
+    "title": "One layer is ready",
+    "target": "Reducer.ready",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "The way back calls this after each layer. In PyTorch it is a hook: a function that is called when a gradient is ready.",
+    "task": "Keep the gradients of layer i in self.grads. Then see if a bucket can leave.",
+    "example": ">>> me = SimpleNamespace(start=lambda f, grads: print(\"off:\", grads))\n>>> reducer = Reducer(me, [[2, 1], [0]])\n>>> reducer.ready(2, \"g2\"); reducer.ready(1, \"g1\")\noff: ['g2', 'g1']",
+    "predict": "Which bucket leaves first in a model with 100 layers?",
+    "hints": [
+      "You have already written the second half.",
+      "It does not wait for anything, so it is no `async def`."
+    ]
+  },
+  {
+    "id": 25,
+    "file": "copies.py",
+    "title": "Wait for the last one",
+    "target": "Reducer.finish",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "All layers are computed, but some buckets are still travelling. Nobody may change a weight before all of them have arrived.",
+    "task": "Await each job. It returns the averaged gradients of its bucket, in the order of the bucket. Put them into self.grads. Return a list with the gradients of all layers, from layer 0 on.",
+    "example": ">>> async def work(me):\n...     reducer = Reducer(me, [[1], [0]])\n...     reducer.ready(1, {\"w\": np.array([me.rank])}); reducer.ready(0, {\"w\": np.array([5])})\n...     return await reducer.finish()\n>>> Cluster(2).run(work)[0]\n[{'w': array([5.])}, {'w': array([0.5])}]",
+    "predict": "Why is a job awaited here, and not where it was started?",
+    "hints": [
+      "zip(self.buckets, self.jobs) gives each bucket with its job.",
+      "Layers arrive from the last to the first. Sort their numbers."
+    ]
+  },
+  {
+    "id": 26,
+    "file": "copies.py",
+    "title": "Send while you compute",
+    "target": "early",
+    "optional": false,
+    "tags": [
+      "copies"
+    ],
+    "context": "Now put it together: the network works while the machine computes. On a large cluster this hides almost all of the sending.",
+    "task": "Do what gradients does. But go back layer by layer yourself, and give each gradient to reducer.ready(i, grad) at once. Return your own loss, and what reducer.finish() returns.",
+    "example": ">>> layers, params = small(); x, y = examples(4, 6)\n>>> async def work(me):\n...     return await early(me, layers, params, x, y, Reducer(me, buckets([1, 1, 1, 1, 1, 1], 2)))\n>>> loss, grads = Cluster(2).run(work)[0]\n>>> np.allclose(flatten(grads), flatten(Cluster(1).run(gradients, layers, params, x, y)[0][1]))\nTrue",
+    "predict": "Sending takes longer than computing. How long does a step take then?",
+    "hints": [
+      "Use forward for the first half, and a loop from the last layer to 0 for the second.",
+      "layers[i].backward needs params[i], saved[i] and g."
+    ]
+  },
+  {
+    "id": 27,
+    "file": "shards.py",
+    "title": "Why keep it four times?",
+    "target": "share_update",
+    "optional": false,
+    "tags": [
+      "shards"
+    ],
+    "context": "Adam keeps two numbers for each weight, m and v, and all copies are the same. That is memory for nothing. Let each machine keep one piece, and update only that. This is the first step of ZeRO.",
+    "task": "flat has all weights, grad the whole mean gradient. Take your piece of both, with slices. adam.step gives the new weights of your piece. Return all new weights, from all machines.",
+    "example": ">>> async def work(me):\n...     adam = Adam(2)                  # only my 2 of 4 numbers\n...     return await share_update(me, np.zeros(4), np.array([1.0, -1, 1, -1]), adam, 0.1)\n>>> Cluster(2).run(work)[0].round(3)\narray([-0.1,  0.1, -0.1,  0.1])",
+    "predict": "Why can you cut Adam into pieces, but not a layer?",
+    "hints": [
+      "slices(len(flat), me.size)[me.rank] is your piece.",
+      "Everybody has a new piece now. Which function collects them?"
+    ]
+  },
+  {
+    "id": 28,
+    "file": "shards.py",
+    "title": "Half of the way",
+    "target": "share_gradient",
+    "optional": false,
+    "tags": [
+      "shards"
+    ],
+    "context": "If you update only your piece, you need only your piece of the gradient. all_reduce does too much. This is the second step of ZeRO, and it sends half as much.",
+    "task": "flat is your whole gradient. Return your piece of the mean over all machines.",
+    "example": ">>> Cluster(2).run(share_gradient, Each([np.array([1.0, 2]), np.array([3.0, 6])]))\n[array([2.]), array([4.])]",
+    "predict": "How many numbers does each machine send now, compared with all_reduce?",
+    "hints": [
+      "One of the two halves of all_reduce does it.",
+      "The mean, not the sum."
+    ]
+  },
+  {
+    "id": 29,
+    "file": "shards.py",
+    "title": "How long is the whole?",
+    "target": "clip",
+    "optional": false,
+    "tags": [
+      "shards"
+    ],
+    "context": "Before each step, a gradient that is too long is made shorter. But now nobody sees the whole gradient. If each one measured only its own piece, the pieces would no longer fit together.",
+    "task": "Return your piece, made shorter so that the whole gradient has at most the length `limit`. The length is the square root of the sum of all squares, over all machines. A short gradient stays as it is.",
+    "example": ">>> pieces = Each([np.array([3.0]), np.array([4.0])])\n>>> [piece.round(2).tolist() for piece in Cluster(2).run(clip, pieces, 1.0)]\n[[0.6], [0.8]]\n>>> Cluster(2).run(clip, pieces, 100.0)\n[array([3.]), array([4.])]",
+    "predict": "Each machine clips its own piece to 1. How long can the whole then be with 100 machines?",
+    "hints": [
+      "One number from each machine is enough. total adds them.",
+      "The factor is limit / length, but never more than 1. Take care if the length is 0."
+    ]
+  },
+  {
+    "id": 30,
+    "file": "shards.py",
+    "title": "Nobody has everything",
+    "target": "cut",
+    "optional": false,
+    "tags": [
+      "shards"
+    ],
+    "context": "The last step of ZeRO, called FSDP in PyTorch: the weights are cut too. Now a model can be larger than the memory of any machine.",
+    "task": "Return a list with one vector for each layer: the piece of machine `rank` of that layer's flat weights. Copy it, so that the large array can go.",
+    "example": ">>> params = [{\"a\": np.arange(4)}, {\"b\": np.arange(10, 13)}]\n>>> cut(params, 0, 2), cut(params, 1, 2)\n([array([0, 1]), array([10, 11])], [array([2, 3]), array([12])])",
+    "predict": "Why not cut the whole model once, so that machine 0 gets the first layers?",
+    "hints": [
+      "flatten wants a list of layers. One layer is a list of one.",
+      "A slice of an array still holds on to the whole array. .copy() does not."
+    ]
+  },
+  {
+    "id": 31,
+    "file": "shards.py",
+    "title": "Only for a moment",
+    "target": "open_layer",
+    "optional": false,
+    "tags": [
+      "shards"
+    ],
+    "context": "A layer cannot work with a quarter of its weights. So just before it works, all machines put their pieces together, and right after that they throw the whole away.",
+    "task": "piece is your piece of one layer, and shape is the dict with the shapes of its arrays. Return the dict with the whole arrays.",
+    "example": ">>> Cluster(2).run(open_layer, Each([np.array([1, 2]), np.array([3])]), {\"a\": (1, 2), \"b\": (1,)})[1]\n{'a': array([[1, 2]]), 'b': array([3])}",
+    "predict": "How often is each layer opened in one training step?",
+    "hints": [
+      "First all pieces, then the shapes.",
+      "unflatten wants a list of layers, and returns one."
+    ]
+  },
+  {
+    "id": 32,
+    "file": "shards.py",
+    "title": "Only my piece",
+    "target": "close_layer",
+    "optional": false,
+    "tags": [
+      "shards"
+    ],
+    "context": "On the way back, a layer has its whole gradient, from my rows only. Others have it from their rows. I need the mean, but only for my piece.",
+    "task": "grad is the dict of arrays of one layer. Return your piece of the mean gradient, as a vector.",
+    "example": ">>> grads = [{\"a\": np.array([[1.0, 2.0]])}, {\"a\": np.array([[3.0, 6.0]])}]\n>>> Cluster(2).run(close_layer, Each(grads))\n[array([2.]), array([4.])]",
+    "predict": "open_layer collects, and close_layer adds. Which two functions from talk.py are behind them?",
+    "hints": [
+      "You wrote the hard part two stages before `cut`.",
+      "flatten([grad]) makes the vector."
+    ]
+  },
+  {
+    "id": 33,
+    "file": "shards.py",
+    "title": "Open, work, forget",
+    "target": "forward",
+    "optional": false,
+    "tags": [
+      "shards"
+    ],
+    "context": "Now all layers in this way. At each moment, only one layer is whole.",
+    "task": "Do the same as forward in one.py. But for each layer, first open it with your piece and its shape. Do not keep the opened weights. Return the last output, and the list of what was saved.",
+    "example": ">>> layers, params = small(); x, y = examples(2, 5)\n>>> pieces = Each([cut(params, rank, 3) for rank in range(3)])\n>>> scores, saved = Cluster(3).run(forward, layers, pieces, shapes(params), x)[0]\n>>> np.allclose(scores, Cluster(1).run(one.forward, layers, params, x)[0][0])\nTrue",
+    "predict": "The machine waits while a layer is opened. How could you hide that?",
+    "hints": [
+      "zip can take three lists.",
+      "If w gets a new value for each layer, the old one is free."
+    ]
+  },
+  {
+    "id": 34,
+    "file": "shards.py",
+    "title": "Open, back, close",
+    "target": "backward",
+    "optional": false,
+    "tags": [
+      "shards"
+    ],
+    "context": "On the way back each layer is opened again, because its gradient needs the weights. Then its own gradient is closed.",
+    "task": "Do the same as backward in one.py. But open each layer before it works, and close its gradient after that. Return g, and the list of your pieces of the mean gradients, from the first layer on.",
+    "example": ">>> layers, params = small(); x, y = examples(2, 5)\n>>> async def work(me):\n...     pieces = cut(params, me.rank, me.size)\n...     scores, saved = await forward(me, layers, pieces, shapes(params), x)\n...     return await backward(me, layers, pieces, shapes(params), saved, scores)\n>>> g, mine = Cluster(2).run(work)[0]\n>>> [len(piece) for piece in mine] == [len(piece) for piece in cut(params, 0, 2)]\nTrue",
+    "predict": "Could you keep the layers open from the way forward?",
+    "hints": [
+      "It is one.backward with one line more before the layer, and one after it.",
+      "Go through layers, pieces, shapes and saved together, from the end."
+    ]
+  },
+  {
+    "id": 35,
+    "file": "shards.py",
+    "title": "Open the next one early",
+    "target": "ahead",
+    "optional": false,
+    "tags": [
+      "shards"
+    ],
+    "context": "While layer 3 works, the network is quiet. In this time, layer 4 can already come. Then nobody has to wait for it.",
+    "task": "The same as forward. But start open_layer for the first layer before the loop. In the loop: await the weights that are coming, start open_layer for the next layer, if there is one, and only then let this layer work.",
+    "example": ">>> layers, params = small(); x, y = examples(8, 12)\n>>> pieces, cluster = Each([cut(params, rank, 3) for rank in range(3)]), Cluster(3)\n>>> _ = cluster.run(forward, layers, pieces, shapes(params), x); slow = cluster.now\n>>> _ = cluster.run(ahead, layers, pieces, shapes(params), x); cluster.now < slow\nTrue",
+    "predict": "How many layers are whole at the same time now?",
+    "hints": [
+      "me.start(open_layer, piece, shape) gives a job that you can await later.",
+      "If you start it after me.do, you win nothing."
+    ]
+  },
+  {
+    "id": 36,
+    "file": "shards.py",
+    "title": "The whole step in pieces",
+    "target": "train_step",
+    "optional": false,
+    "tags": [
+      "shards"
+    ],
+    "context": "All parts are there. Nobody ever has the whole model, the whole gradient or the whole Adam, and the result is still the same.",
+    "task": "Use ahead, cross_entropy and backward. Join your pieces of the gradient to one vector, and clip it. adam.step takes your joined weights, the gradient and lr. Return your loss, and the new pieces, as a list with one vector for each layer.",
+    "example": ">>> layers, params = small(); x, y = examples(6, 6)\n>>> async def work(me, x, y):\n...     pieces = cut(params, me.rank, me.size)\n...     adam = Adam(sum(len(piece) for piece in pieces))\n...     return await train_step(me, layers, pieces, shapes(params), adam, x, y, 0.01, 1.0)\n>>> loss, pieces = Cluster(3).run(work, Each(np.split(x, 3)), Each(np.split(y, 3)))[0]\n>>> len(pieces) == len(layers)\nTrue",
+    "predict": "Which numbers does one machine keep between two steps?",
+    "hints": [
+      "np.concatenate joins, and np.split(flat, places) cuts at these places.",
+      "np.cumsum of the lengths tells you where each layer ends. The last end is no cut."
+    ]
+  },
+  {
+    "id": 37,
+    "file": "wide.py",
+    "title": "Cut the layer itself",
+    "target": "cut",
+    "optional": false,
+    "tags": [
+      "wide"
+    ],
+    "context": "Until now every machine did whole layers with its own rows. Now they share the same rows, and each does a part of the layer. The width between the two multiplications is cut: heads in Attention, neurons in Think.",
+    "task": "Return the part of machine `rank` as a new dict. Arrays in COLUMNS: your slice of the columns. Arrays in ROWS: your slice of the rows. All others stay whole.",
+    "example": ">>> w = {\"gain\": np.ones(2), \"up\": np.arange(8).reshape(2, 4), \"down\": np.arange(8).reshape(4, 2)}\n>>> cut(w, 1, 2)\n{'gain': array([1., 1.]), 'up': array([[2, 3],\n       [6, 7]]), 'down': array([[4, 5],\n       [6, 7]])}",
+    "predict": "Why is `up` cut one way, and `down` the other way?",
+    "hints": [
+      "a[:, s] takes columns, a[s] takes rows.",
+      "slices(how many, size)[rank] is your slice."
+    ]
+  },
+  {
+    "id": 38,
+    "file": "wide.py",
+    "title": "One sum at the end",
+    "target": "forward",
+    "optional": false,
+    "tags": [
+      "wide"
+    ],
+    "context": "x @ up @ down is a sum over the neurons. If you have half of the neurons, you get half of the sum. So all parts work alone, and add up once.",
+    "task": "layer.part(w, x) computes the layer without `x +`, and returns the output and what it saved. Add the parts of all machines, and add x. Return that, and what your own part saved.",
+    "example": ">>> layers, params = small(); x = np.ones((1, 3, 8))\n>>> parts = Each([cut(params[2], rank, 2) for rank in range(2)])\n>>> y, saved = Cluster(2).run(forward, layers[2], parts, x)[0]\n>>> np.allclose(y, layers[2].forward(params[2], x)[0])\nTrue",
+    "predict": "What happens if every machine adds x before the sum?",
+    "hints": [
+      "await me.do(layer.part, w, x)",
+      "total works for arrays of any shape."
+    ]
+  },
+  {
+    "id": 39,
+    "file": "wide.py",
+    "title": "The one that is not cut",
+    "target": "share_gain",
+    "optional": false,
+    "tags": [
+      "wide"
+    ],
+    "context": "`gain` is whole on every machine, but each saw only its own heads or neurons. So each has only a part of the gradient of gain. If you forget this, the copies of gain slowly drift apart.",
+    "task": "Return a dict like grads, in which `gain` is the sum over all machines. The others stay. Do not change grads itself.",
+    "example": ">>> grads = [{\"gain\": np.array([1.0]), \"up\": 7}, {\"gain\": np.array([2.0]), \"up\": 8}]\n>>> Cluster(2).run(share_gain, Each(grads))\n[{'gain': array([3.]), 'up': 7}, {'gain': array([3.]), 'up': 8}]",
+    "predict": "Here it is the sum, and in average it was the mean. Why?",
+    "hints": [
+      "{**grads, name: value} is a copy with one new value.",
+      "total adds."
+    ]
+  },
+  {
+    "id": 40,
+    "file": "wide.py",
+    "title": "The mirror",
+    "target": "backward",
+    "optional": false,
+    "tags": [
+      "wide"
+    ],
+    "context": "The way back has the same form as the way forward: my part of the gradient of x, then a sum over all machines.",
+    "task": "layer.part_back(w, saved, g) returns the gradient of x from your part, and the gradients of your weights. Return g + the sum of the first ones, and the second ones with a shared gain.",
+    "example": ">>> layers, params = small(); x = np.ones((1, 3, 8)); g = np.ones((1, 3, 8))\n>>> async def work(me, w):\n...     y, saved = await forward(me, layers[2], w, x)\n...     return await backward(me, layers[2], w, saved, g)\n>>> gx, grads = Cluster(2).run(work, Each([cut(params[2], rank, 2) for rank in range(2)]))[0]\n>>> gx.shape, grads[\"up\"].shape\n((1, 3, 8), (8, 16))",
+    "predict": "How many sums over all machines does one layer need for a whole step?",
+    "hints": [
+      "forward was x + total(part). The gradient of that is g + total(...).",
+      "await me.do(layer.part_back, w, saved, g)"
+    ]
+  },
+  {
+    "id": 41,
+    "file": "wide.py",
+    "title": "A table in pieces",
+    "target": "look_up",
+    "optional": false,
+    "tags": [
+      "wide"
+    ],
+    "context": "The first layer is a table with a row for each letter. Large models have 200 000 rows, so it is cut too. Now you may be asked for a row that you do not have.",
+    "task": "ids has the numbers of letters, and table only your rows. Your first row is the first number of your slice of len(LETTERS). Make zeros, fill in the rows that you have, and add everybody's arrays.",
+    "example": ">>> table = np.arange(len(LETTERS) * 2.0).reshape(-1, 2)\n>>> pieces = Each(np.array_split(table, 3))\n>>> Cluster(3).run(look_up, pieces, np.array([[0, 19]]))[1]\narray([[[ 0.,  1.],\n        [38., 39.]]])",
+    "predict": "What do you get if you forget that your table does not begin with letter 0?",
+    "hints": [
+      "A mask tells you which ids are yours: (ids >= start) & (ids < stop).",
+      "y[mask] = table[ids[mask] - start]"
+    ]
+  },
+  {
+    "id": 42,
+    "file": "wide.py",
+    "title": "Back to the table",
+    "target": "look_up_back",
+    "optional": false,
+    "tags": [
+      "wide"
+    ],
+    "context": "On the way back, each row of the table gets the gradients of all places where its letter stood. You care only for your rows, so there is nothing to send.",
+    "task": "g has a gradient for each place in ids. Return an array like your table: in each row the sum of the gradients of all places with this letter.",
+    "example": ">>> me = SimpleNamespace(rank=0, size=2)\n>>> look_up_back(me, np.zeros((10, 1)), np.array([3, 3, 15]), np.array([[1.0], [2.0], [9.0]]))[3]\narray([3.])",
+    "predict": "The letter e comes 12 times. What would `grad[ids] += g` do?",
+    "hints": [
+      "np.add.at(grad, rows, g) adds every time, also if a row comes twice.",
+      "The same mask and the same start as in look_up."
+    ]
+  },
+  {
+    "id": 43,
+    "file": "wide.py",
+    "title": "Sum up without seeing",
+    "target": "log_sum",
+    "optional": false,
+    "tags": [
+      "wide"
+    ],
+    "context": "The probability of a letter is exp(score) / the sum over all letters. But each machine has the scores of only a few letters. Sending all scores would be a lot. One number for each token is enough.",
+    "task": "scores has your columns. Return log(sum(exp(scores))) over all columns of all machines, for each token. First do it for your own columns, then all_gather, then again over the machines. Subtract the largest score before exp, and add it after log.",
+    "example": ">>> scores = Each([np.array([[1000.0, 1000.0]]), np.array([[1000.0, 1000.0]])])\n>>> Cluster(2).run(log_sum, scores)[0].round(3)\narray([1001.386])",
+    "predict": "Why does log(sum(exp(x))) of logs of sums give the log of the whole sum?",
+    "hints": [
+      "scores.max(-1) is the largest one for each token. [..., None] gives it an axis again.",
+      "all_gather wants a vector. After it, reshape(me.size, ...) has one row for each machine."
+    ]
+  },
+  {
+    "id": 44,
+    "file": "wide.py",
+    "title": "The loss in pieces",
+    "target": "loss",
+    "optional": false,
+    "tags": [
+      "wide"
+    ],
+    "context": "With log_sum, everybody can compute the probabilities of their own letters. Only one machine has the score of the right letter. The others contribute 0.",
+    "task": "Return the mean of log_sum - score of the right letter, as a float, and the gradient of your columns: (exp(scores - log_sum) - 1 where the right letter is) / y.size.",
+    "example": ">>> scores = np.zeros((1, 2, len(LETTERS))); y = np.array([[0, 19]])\n>>> value, g = Cluster(4).run(loss, Each(np.array_split(scores, 4, -1)), y)[0]\n>>> round(value, 3), g[0, 0, :2].round(3).tolist()\n(3.045, [-0.476, 0.024])",
+    "predict": "How many numbers does one machine send for one token, with 200 000 letters?",
+    "hints": [
+      "y[..., None] == np.arange(start, stop) is True where the right letter is one of yours.",
+      "total((scores * right).sum(-1)) is the score of the right letter, on all machines."
+    ]
+  },
+  {
+    "id": 45,
+    "file": "wide.py",
+    "title": "All layers, all wide",
+    "target": "forward_all",
+    "optional": false,
+    "tags": [
+      "wide"
+    ],
+    "context": "Now the whole model. The table and the last layer are special, and all others use your forward.",
+    "task": "Look up x with params[0][\"table\"]. Then forward for all layers but the first and the last. The last layer works alone, with its own forward and me.do. Return its scores, and what was saved, one entry for each layer. For the first, save x.",
+    "example": ">>> layers, params = small(); x, y = examples(2, 5)\n>>> parts = Each([[cut(w, rank, 2) for w in params] for rank in range(2)])\n>>> scores, saved = Cluster(2).run(forward_all, layers, parts, x)[1]\n>>> scores.shape, len(saved)\n((2, 5, 10), 6)",
+    "predict": "Why does the last layer need no sum?",
+    "hints": [
+      "layers[1:-1] leaves out the first and the last.",
+      "await me.do(layers[-1].forward, params[-1], h)"
+    ]
+  },
+  {
+    "id": 46,
+    "file": "wide.py",
+    "title": "All the way back",
+    "target": "backward_all",
+    "optional": false,
+    "tags": [
+      "wide"
+    ],
+    "context": "The last layer used the whole x, but only your columns of the scores. So its gradient of x is only a part, and so is its gain.",
+    "task": "Last layer: call its backward with me.do, add the gradients of x from all machines, and share the gain. Then backward for the layers in the middle. Then look_up_back. Return the gradients of your parts, from the first layer on.",
+    "example": ">>> layers, params = small(); x, y = examples(2, 5)\n>>> async def work(me, params):\n...     scores, saved = await forward_all(me, layers, params, x)\n...     value, g = await loss(me, scores, y)\n...     return await backward_all(me, layers, params, saved, g)\n>>> grads = Cluster(2).run(work, Each([[cut(w, rank, 2) for w in params] for rank in range(2)]))[0]\n>>> [list(grad)[0] for grad in grads]\n['table', 'gain', 'gain', 'gain', 'gain', 'gain']",
+    "predict": "Which two sums would you forget most easily, because nothing crashes without them?",
+    "hints": [
+      "Collect the list from the last to the first, and turn it round.",
+      "{\"table\": ...} is the dict of the first layer."
+    ]
+  },
+  {
+    "id": 47,
+    "file": "line.py",
+    "title": "The first half of a line",
+    "target": "feed",
+    "optional": false,
+    "tags": [
+      "line"
+    ],
+    "context": "There is a third way to cut a model: the first machine takes the first layers, the next one goes on. Only the output between two layers has to travel.",
+    "task": "Your layers and params are only your own. Machine 0 starts with x, and all others receive from the machine before them. Run your layers with forward from one.py. Send the output on, if you are not the last. Return the output, and what was saved.",
+    "example": ">>> layers, params = small(); x, y = examples(2, 5)\n>>> mine = lambda things: Each([things[:3], things[3:]])\n>>> ends = Cluster(2).run(feed, mine(layers), mine(params), Each([x, None]))\n>>> [y.shape for y, _ in ends]\n[(2, 5, 8), (2, 5, 21)]",
+    "predict": "What does machine 0 do while machine 1 works?",
+    "hints": [
+      "me.rank - 1 is before you, me.rank + 1 after you.",
+      "one.forward does not care if it gets all layers or only some."
+    ]
+  },
+  {
+    "id": 48,
+    "file": "line.py",
+    "title": "The way back",
+    "target": "back",
+    "optional": false,
+    "tags": [
+      "line"
+    ],
+    "context": "The gradient runs from the last machine to the first.",
+    "task": "The last machine starts with g, and all others receive it from the machine after them. Run backward from one.py. Send the gradient of your input to the machine before you, if there is one. Return your gradients.",
+    "example": ">>> layers, params = small(); x, y = examples(2, 5)\n>>> async def work(me, layers, params):\n...     out, saved = await feed(me, layers, params, x)\n...     return await back(me, layers, params, saved, out)\n>>> mine = lambda things: Each([things[:3], things[3:]])\n>>> [len(grads) for grads in Cluster(2).run(work, mine(layers), mine(params))]\n[3, 3]",
+    "predict": "What does this way send, compared with wide layers?",
+    "hints": [
+      "The mirror of feed.",
+      "one.backward returns the gradient of the input first."
+    ]
+  },
+  {
+    "id": 49,
+    "file": "line.py",
+    "title": "Keep everybody busy",
+    "target": "plan",
+    "optional": false,
+    "tags": [
+      "line"
+    ],
+    "context": "With one batch, only one machine works at a time. With many small ones, all can work. But what was fed must be kept until it comes back, so begin to go back as early as you can.",
+    "task": "Return a list of (\"feed\", i) and (\"back\", i) for batches 0 to parts - 1. First feed as many as there are machines after you. Then, again and again: feed one more, if there is one, and take the oldest one back.",
+    "example": ">>> plan(0, 2, 3)\n[('feed', 0), ('feed', 1), ('back', 0), ('feed', 2), ('back', 1), ('back', 2)]\n>>> plan(1, 2, 3)\n[('feed', 0), ('back', 0), ('feed', 1), ('back', 1), ('feed', 2), ('back', 2)]",
+    "predict": "How many batches does machine 0 have to keep at the same time, with 8 machines?",
+    "hints": [
+      "There are size - 1 - rank machines after you. There may be fewer batches than that.",
+      "The last machine always feeds one and takes it back."
+    ]
+  },
+  {
+    "id": 50,
+    "file": "line.py",
+    "title": "The line at work",
+    "target": "gradients",
+    "optional": false,
+    "tags": [
+      "line"
+    ],
+    "context": "Now follow the plan. The network brings each batch to the right place, because everybody has the same plan.",
+    "task": "Cut the rows into `parts` with slices. For feed i, keep what it returns. For back i, the last machine calls cross_entropy with the output and the rows of y. Add up the gradients, and the loss, each times its share of the rows. Return the loss and your gradients.",
+    "example": ">>> layers, params = small(); x, y = examples(4, 6)\n>>> mine = lambda things: Each([things[:3], things[3:]])\n>>> ends = Cluster(2).run(gradients, mine(layers), mine(params), x, y, 2)\n>>> np.allclose(flatten(ends[0][1] + ends[1][1]), flatten(Cluster(1).run(one.gradients, layers, params, x, y)[0][1]))\nTrue",
+    "predict": "The layers of one machine take twice as long as the others. How fast is the line?",
+    "hints": [
+      "saved.pop(i) gives what you kept, and frees the memory.",
+      "Only the last machine has a g. The others give None to back, and `add` helps you to collect."
+    ]
+  },
+  {
+    "id": 51,
+    "file": "grid.py",
+    "title": "Rows and columns",
+    "target": "teams",
+    "optional": false,
+    "tags": [
+      "grid"
+    ],
+    "context": "Real clusters mix the ways. Imagine the machines as a grid. Each row holds one model, cut into wide layers. Each column holds copies of the same part.",
+    "task": "The machines are numbered row by row, with `columns` machines in each row. Return two teams: your row, and your column. me.team(list of ranks) makes a small `me` with new numbers from 0.",
+    "example": ">>> async def work(me):\n...     row, column = teams(me, 3)\n...     return row.ranks, column.ranks\n>>> Cluster(6).run(work)[4]\n([3, 4, 5], [1, 4])",
+    "predict": "One row should be inside of one computer. Why?",
+    "hints": [
+      "divmod(me.rank, columns) gives your row and your column.",
+      "range(start, stop, columns) makes steps of one row."
+    ]
+  },
+  {
+    "id": 52,
+    "file": "grid.py",
+    "title": "Two ways at once",
+    "target": "gradients",
+    "optional": false,
+    "tags": [
+      "grid"
+    ],
+    "context": "Now all rows of the grid compute with their own rows of data, and each machine only with its part of the layers.",
+    "task": "In your row: forward_all, loss and backward_all from wide.py. In your column: average the gradients. Return the mean loss of your column, as a float, and the gradients.",
+    "example": ">>> layers, params = small(); x, y = examples(4, 6)\n>>> parts = Each([[wide.cut(w, rank % 2, 2) for w in params] for rank in range(4)])\n>>> rows = Each([slice(0, 2), slice(0, 2), slice(2, 4), slice(2, 4)])\n>>> async def work(me, params, rows):\n...     return await gradients(me, layers, params, x[rows], y[rows], 2)\n>>> len({round(value, 9) for value, _ in Cluster(4).run(work, parts, rows)})\n1",
+    "predict": "Which team talks more often in one step?",
+    "hints": [
+      "Give `row` in place of `me` to the functions of wide.py.",
+      "average and total work with `column` in the same way."
+    ]
+  },
+  {
+    "id": 53,
+    "file": "experts.py",
+    "title": "Everybody to everybody",
+    "target": "all_to_all",
+    "optional": false,
+    "tags": [
+      "experts"
+    ],
+    "context": "The last pattern: each machine has something different for every other one. Large models with experts do this in each layer.",
+    "task": "parts[i] is for machine i. Return a list, in which entry i came from machine i. Your own part stays with you. Send first to the machine right after you, then to the next one, so that nobody gets everything at once.",
+    "example": ">>> Cluster(3).run(all_to_all, Each([[\"aa\", \"ab\", \"ac\"], [\"ba\", \"bb\", \"bc\"], [\"ca\", \"cb\", \"cc\"]]))\n[['aa', 'ba', 'ca'], ['ab', 'bb', 'cb'], ['ac', 'bc', 'cc']]",
+    "predict": "All send to machine 0 first, then to machine 1. Why is that slower?",
+    "hints": [
+      "In step s, send to (rank + s) % size.",
+      "You can send everything first, and then receive."
+    ]
+  },
+  {
+    "id": 54,
+    "file": "experts.py",
+    "title": "Which expert?",
+    "target": "route",
+    "optional": false,
+    "tags": [
+      "experts"
+    ],
+    "context": "A layer can have many experts, and each token visits only one. So the model has more weights, but not more work. A router gives each token a score for each expert.",
+    "task": "scores is (tokens, experts). Go through the tokens in order. Each one takes its best expert, if fewer than `limit` tokens have taken it already. Otherwise it gets -1. Return an array with a number for each token.",
+    "example": ">>> route(np.array([[9, 1], [8, 2], [7, 3], [1, 5]]), 2)\narray([ 0,  0, -1,  1])",
+    "predict": "A token with -1 is not lost. Where does it still go?",
+    "hints": [
+      "scores.argmax(1) is the best expert of each token.",
+      "Count for each expert how much room is left."
+    ],
+    "out_of_scope": [
+      "Real routers often send a token to more than one expert, and mix the answers."
+    ]
+  },
+  {
+    "id": 55,
+    "file": "experts.py",
+    "title": "There and back",
+    "target": "visit",
+    "optional": false,
+    "tags": [
+      "experts"
+    ],
+    "context": "Expert i lives on machine i. The tokens must travel to it, and the answers must come back to the right places.",
+    "task": "x is (tokens, width), and chosen has the expert of each token. Send each machine the tokens for its expert. Call expert(tokens) for what you got from each machine. Send the answers back. Return an array like x, with 0 for tokens with -1.",
+    "example": ">>> async def work(me, x, chosen):\n...     return await visit(me, lambda part: part + 100 * me.rank, x, chosen)\n>>> x = np.array([[1.0], [2.0], [3.0]])\n>>> Cluster(2).run(work, x, np.array([1, 0, -1]))[0].tolist()\n[[101.0], [2.0], [0.0]]",
+    "predict": "How does the answer find its way back, though no token carries its number?",
+    "hints": [
+      "all_to_all twice: tokens there, answers back.",
+      "x[chosen == i] takes the tokens in order. y[chosen == i] = ... puts them back in the same order."
+    ]
+  },
+  {
+    "id": 56,
+    "file": "ring.py",
+    "title": "A softmax in pieces",
+    "target": "take_in",
+    "optional": false,
+    "tags": [
+      "ring"
+    ],
+    "context": "A text with a million tokens does not fit into one machine. Each has a part of the keys and values. So you must compute attention without ever seeing all scores together.",
+    "task": "state is (top, weight, mix): the best score so far, the sum of exp(score - top), and the sum of exp(score - top) * v. Add new scores (queries, keys) and their v. If top grows, the old sums shrink by exp(old top - new top). Return the new state.",
+    "example": ">>> state = take_in((-np.inf, 0.0, 0.0), np.array([[5.0]]), np.array([[10.0]]))\n>>> top, weight, mix = take_in(state, np.array([[5.0]]), np.array([[20.0]]))\n>>> (mix / weight).tolist()\n[[15.0]]",
+    "predict": "Why do you need top at all?",
+    "hints": [
+      "top has the shape (queries, 1): use max(-1, keepdims=True) and np.maximum.",
+      "exp(-inf) is 0, so the first block needs no special case."
+    ]
+  },
+  {
+    "id": 57,
+    "file": "ring.py",
+    "title": "The keys go round",
+    "target": "attend",
+    "optional": false,
+    "tags": [
+      "ring"
+    ],
+    "context": "Every machine keeps its queries, and the blocks of keys and values travel round the ring. At the end each query has seen every key, and nobody ever had more than one block.",
+    "task": "Take in your own block with q @ k.T. Then shift k and v, take in the next ones, and so on for all blocks. After the last one, do not send any more. Return mix / weight.",
+    "example": ">>> q, k, v = np.eye(4), np.eye(4), np.arange(4.0)[:, None]\n>>> p = np.exp(q @ k.T); right = p @ v / p.sum(1, keepdims=True)\n>>> parts = Cluster(2).run(attend, *(Each(np.split(a, 2)) for a in (q, k, v)))\n>>> np.allclose(np.concatenate(parts), right)\nTrue",
+    "predict": "Which way sends less: the blocks go round, or everybody collects all of them with all_gather?",
+    "hints": [
+      "shift can send a pair: (k, v).",
+      "Start with (-np.inf, 0.0, 0.0)."
+    ],
+    "out_of_scope": [
+      "A GPT must not look at later tokens. Then blocks that come later in the text get no weight."
+    ]
+  },
+  {
+    "id": 58,
+    "file": "short.py",
+    "title": "Only 8 digits",
+    "target": "bf16",
+    "optional": false,
+    "tags": [
+      "short"
+    ],
+    "context": "Short numbers need half of the memory and half of the wire. The type bfloat16 keeps the size of a number, but only 8 binary digits of it.",
+    "task": "Round each number to 8 binary digits, counted from its first one. np.frexp(x) splits x into a part from 0.5 to 1 and a power of 2. Round the part to steps of 1/256, and put both together with np.ldexp.",
+    "example": ">>> bf16(np.array([1.0, 1.001, 0.1, 255.5]))\narray([1.00000000e+00, 1.00000000e+00, 1.00097656e-01, 2.56000000e+02])",
+    "predict": "What is the next number after 1 that bf16 knows?",
+    "hints": [
+      "part * 256 has 8 digits before the point.",
+      "np.round rounds to whole numbers."
+    ]
+  },
+  {
+    "id": 59,
+    "file": "short.py",
+    "title": "Small steps get lost",
+    "target": "Master.step",
+    "optional": false,
+    "tags": [
+      "short"
+    ],
+    "context": "Late in training, a weight of 1 changes by 0.0001. In bf16, 1 + 0.0001 is 1. All steps are lost, and the model stops to learn, without an error.",
+    "task": "self.adam.step(weights, grad, lr) returns new weights. Use it with self.exact, and keep the result there. Return the short copy.",
+    "example": ">>> master = Master(np.array([1.0]), Adam(1))\n>>> [float(master.step(np.array([1.0]), 0.001)[0]) for _ in range(4)]\n[1.0, 0.99609375, 0.99609375, 0.99609375]\n>>> master.exact.round(4)\narray([0.996])",
+    "predict": "How would the list look without self.exact?",
+    "hints": [
+      "The exact weights never go through bf16.",
+      "Two lines are enough."
+    ]
+  },
+  {
+    "id": 60,
+    "file": "survive.py",
+    "title": "All or nothing",
+    "target": "write",
+    "optional": false,
+    "tags": [
+      "survive"
+    ],
+    "context": "A cluster with thousands of machines loses one every few hours. So the weights must be saved. But the machine can also break while it writes, and then half of a file is there.",
+    "task": "Write the dict of arrays to `path` with np.savez. First write another file in the same folder, and then os.replace it to `path`: that happens in one moment. Make the folder if it is missing.",
+    "example": ">>> folder = Path(tempfile.mkdtemp())\n>>> write(folder / \"5\" / \"0.npz\", {\"a\": np.arange(3)})\n>>> np.load(folder / \"5\" / \"0.npz\")[\"a\"]\narray([0, 1, 2])",
+    "predict": "The power fails between the two steps. What is in the folder?",
+    "hints": [
+      "np.savez adds .npz to a name. Give it an open file, and it does not.",
+      "file.flush() and os.fsync(file.fileno()) bring the bytes to the disk before the name changes."
+    ]
+  },
+  {
+    "id": 61,
+    "file": "survive.py",
+    "title": "When is it complete?",
+    "target": "save",
+    "optional": false,
+    "tags": [
+      "survive"
+    ],
+    "context": "Each machine writes its own piece. If one breaks before it has written, the other files are worth nothing. How will a later run know?",
+    "task": "Write your dict to folder/step/rank.npz. Wait until everybody has written: a `total` of anything does that. Then machine 0 writes done.npz, with `size`: how many machines there are.",
+    "example": ">>> folder = tempfile.mkdtemp()\n>>> _ = Cluster(2).run(save, folder, 30, {\"weights\": np.ones(2)})\n>>> sorted(path.name for path in Path(folder, \"30\").iterdir())\n['0.npz', '1.npz', 'done.npz']",
+    "predict": "Why must machine 0 not write `done` right after its own piece?",
+    "hints": [
+      "No machine gets out of total before all have come in.",
+      "np.array(me.size) is an array too, so `write` can take it."
+    ]
+  },
+  {
+    "id": 62,
+    "file": "survive.py",
+    "title": "Where do we go on?",
+    "target": "newest",
+    "optional": false,
+    "tags": [
+      "survive"
+    ],
+    "context": "The program starts again and looks into the folder. A checkpoint without `done` does not count, however new it is.",
+    "task": "Return the highest step that has a done.npz, as an int. If there is none, return None.",
+    "example": ">>> folder = Path(tempfile.mkdtemp())\n>>> newest(folder) is None\nTrue\n>>> for step in (90, 100): write(folder / str(step) / \"done.npz\", {})\n>>> newest(folder)\n100",
+    "predict": "Names of files are texts. Which is the larger text, \"90\" or \"100\"?",
+    "hints": [
+      "Path(folder).glob(\"*/done.npz\") finds them. .parent.name is the step.",
+      "max has a `default` for an empty list."
+    ]
+  },
+  {
+    "id": 63,
+    "file": "survive.py",
+    "title": "Four wrote, three read",
+    "target": "load",
+    "optional": false,
+    "tags": [
+      "survive"
+    ],
+    "context": "One machine is gone, and nobody will bring a new one at night. So three machines must read what four have written.",
+    "task": "done.npz says how many files there are. Read all of them, and join the pieces of each array in the order of the ranks. Return a dict with the piece of machine `rank` of `size`.",
+    "example": ">>> folder = tempfile.mkdtemp()\n>>> _ = Cluster(4).run(save, folder, 1, Each([{\"m\": np.array([r])} for r in range(4)]))\n>>> [load(folder, 1, rank, 3)[\"m\"].tolist() for rank in range(3)]\n[[0, 1], [2], [3]]",
+    "predict": "Here everybody reads everything. What would you change for a model of 1000 GB?",
+    "hints": [
+      "np.load(path).files are the names of the arrays in a file.",
+      "slices gives the new pieces, as when they were first cut."
+    ]
+  },
+  {
+    "id": 64,
+    "file": "survive.py",
+    "title": "As if nothing had happened",
+    "target": "resume",
+    "optional": false,
+    "tags": [
+      "survive"
+    ],
+    "context": "To go on, you need more than the weights: also m, v and the number of steps of Adam. Many programs forget them, and the loss jumps after each start.",
+    "task": "If there is no checkpoint, return (0, flatten(params), a new Adam for your piece). Otherwise load the newest one, set adam.m, adam.v and adam.t, and collect all weights. Return the step, all weights and adam.",
+    "example": ">>> params = small()[1]\n>>> step, flat, adam = Cluster(2).run(resume, tempfile.mkdtemp(), params)[0]\n>>> step, len(flat), len(adam.m)\n(0, 1912, 956)",
+    "predict": "Adam has made one step for each training step. So where do you find adam.t?",
+    "hints": [
+      "slices tells you how long your piece is, and Adam needs this number.",
+      "The checkpoint has `weights`, `m` and `v`. Everybody has only a piece: all_gather."
+    ]
+  },
+  {
+    "id": 65,
+    "file": "survive.py",
+    "title": "The whole training",
+    "target": "train",
+    "optional": false,
+    "tags": [
+      "survive"
+    ],
+    "context": "Now everything comes together: the rows of each step, the gradients, their mean, the shared Adam, and a checkpoint from time to time.",
+    "task": "Resume. For each step up to `steps`: take my_rows (count is len(x)), compute the gradients, average them as one vector, and share_update. If step + 1 is a multiple of `every`, save your pieces of weights, m and v as step + 1. Return the flat weights.",
+    "example": ">>> layers, params = small(); x, y = examples(); folder = tempfile.mkdtemp()\n>>> a = Cluster(4).run(train, layers, params, x, y, folder, 10)[0]\n>>> b = Cluster(3).run(train, layers, params, x, y, folder, 12)[0]\n>>> newest(folder), np.allclose(b, Cluster(1).run(train, layers, params, x, y, tempfile.mkdtemp(), 12)[0])\n(10, True)",
+    "predict": "Why is it saved as step + 1, and not as step?",
+    "hints": [
+      "unflatten(flat, shapes(params)) gives the weights that `gradients` wants.",
+      "total(me, flatten(grads)) / me.size is the mean."
+    ]
+  },
+  {
+    "id": 66,
+    "file": "survive.py",
+    "title": "One is lost",
+    "target": "keep_going",
+    "optional": false,
+    "tags": [
+      "survive"
+    ],
+    "context": "Now a machine dies in the middle of a step. All others wait for its message, so the whole run ends. That is normal. Start again, with those who are left.",
+    "task": "make(size) gives a cluster. Return make(size).run(work, *args). If it raises Died, try again with one machine less, as often as needed. Other errors are mistakes in the program: let them through.",
+    "example": ">>> layers, params = small(); x, y = examples(); folder = tempfile.mkdtemp()\n>>> make = lambda size: Cluster(size, dies={2: 900} if size == 4 else {})\n>>> weights = keep_going(make, 4, train, layers, params, x, y, folder, 12)\n>>> len(weights), np.allclose(weights[0], Cluster(1).run(train, layers, params, x, y, tempfile.mkdtemp(), 12)[0])\n(3, True)",
+    "predict": "Which work is lost, and which number decides how much?",
+    "hints": [
+      "while True, with try and except Died.",
+      "The checkpoint is in the folder. So `train` finds its place itself."
+    ]
+  },
+  {
+    "id": 67,
+    "file": "survive.py",
+    "title": "One counts wrong",
+    "target": "odd_ones",
+    "optional": false,
+    "tags": [
+      "survive"
+    ],
+    "context": "Some machines do not die. They just compute a wrong number now and then, without an error. All copies of the weights must be the same, to the last bit. So compare them.",
+    "task": "Return the ranks whose flat weights are not what most machines have. Do not send the weights: make a mark with zlib.crc32(flat.tobytes()), and send that. If all are the same, return an empty list.",
+    "example": ">>> good, bad = np.ones(5), np.array([1, 1, 1, 1, 1 + 1e-15])\n>>> Cluster(4).run(odd_ones, Each([good, bad, good, good]))[0]\n[1]",
+    "predict": "Two machines, and their marks are different. What can you say?",
+    "hints": [
+      "all_gather wants an array: np.array([float(mark)]).",
+      "statistics.mode finds the most common one."
+    ]
+  },
+  {
+    "id": 68,
+    "file": "survive.py",
+    "title": "One is tired",
+    "target": "slow_ones",
+    "optional": false,
+    "tags": [
+      "survive"
+    ],
+    "context": "All wait for the slowest machine in each step. One that is half as fast makes a cluster of 1000 half as fast. It gives no error either.",
+    "task": "seconds has the time of each machine for the same work. Return the ranks that need more than 1.5 times the median.",
+    "example": ">>> slow_ones([10, 11, 30, 10])\n[2]",
+    "predict": "Why the median, and not the mean?",
+    "hints": [
+      "statistics.median(seconds)",
+      "More than 1.5 times, so exactly 1.5 times is still fine."
+    ]
+  },
+  {
+    "id": 69,
+    "file": "survive.py",
+    "title": "How often to save?",
+    "target": "pause",
+    "optional": false,
+    "tags": [
+      "survive"
+    ],
+    "context": "If you save too often, you lose time with saving. If you save too rarely, you lose much work when a machine breaks. Somewhere between them is the best.",
+    "task": "With a checkpoint every t, you lose save / t for writing, and on average half of t for each death: t / 2 / between. Find the t for which the sum is smallest, and return it as a formula.",
+    "example": ">>> pause(2, 100)\n20.0",
+    "predict": "A cluster 100 times as large breaks 100 times as often. How much more often should it save?",
+    "hints": [
+      "At the best t, both parts are equally large.",
+      "Write save / t = t / 2 / between, and solve it for t."
+    ]
+  },
+  {
+    "id": 70,
+    "file": "budget.py",
+    "title": "What does it cost?",
+    "target": "memory",
+    "optional": false,
+    "tags": [
+      "budget"
+    ],
+    "context": "You know four ways to share memory. Now count, before you rent the machines. For each weight there are four numbers: the weight, its gradient, m and v.",
+    "task": "copies: 4 whole. share_update: m and v in pieces. share_gradient: the gradient too. shards: all four in pieces, and one open layer, the largest. A piece is all weights / machines, rounded up. Return the numbers that one machine keeps.",
+    "example": ">>> [memory([10, 40, 50], 4, way) for way in WAYS]\n[400, 250, 175, 150]",
+    "predict": "With very many machines, what is left of each way?",
+    "hints": [
+      "Count how many of the four are whole, and how many are pieces.",
+      "-(-a // b) rounds up."
+    ],
+    "out_of_scope": [
+      "What the layers save for the way back is not counted. Often it is the largest part."
+    ]
+  },
+  {
+    "id": 71,
+    "file": "budget.py",
+    "title": "The simplest one that fits",
+    "target": "choose",
+    "optional": false,
+    "tags": [
+      "budget"
+    ],
+    "context": "The way with the least memory sends the most, and is the hardest to repair at three in the morning. So take it only if you must.",
+    "task": "Return the first of WAYS with which each machine needs at most `room` numbers. If none fits, return None.",
+    "example": ">>> choose([10, 40, 50], 4, 300), choose([10, 40, 50], 4, 100)\n('share_update', None)",
+    "predict": "Nothing fits. What else have you built that can help?",
+    "hints": [
+      "WAYS is in the right order already.",
+      "next() with a second value does not raise an error if nothing is found."
+    ]
+  }
+]

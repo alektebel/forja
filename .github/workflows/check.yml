@@ -1,7 +1,8 @@
 name: Check courses
 
 # Every course that can check itself, the tests of the site, the TCP/IP stack against the real
-# Linux, and the servers against the real Redis. It publishes nothing. The same on your computer: scripts/check_courses.sh
+# Linux, the servers against the real Redis,
+# and distributed training against PyTorch. It publishes nothing. The same on your computer: scripts/check_courses.sh
 
 on:
   push:
@@ -38,3 +39,8 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -yq redis-server
           python3 concurrent-servers-from-scratch/validate_course.py redis
+      - name: Distributed training against PyTorch
+        if: always()
+        run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          python3 distributed-training-from-scratch/validate_course.py torch

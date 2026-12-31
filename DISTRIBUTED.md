@@ -170,45 +170,22 @@ the fabric, and its cost is computed.*
 | 9 | Choosing an algorithm | Ring vs tree vs SHARP by message size, with the lower bound | A heuristic that never picks the tree for small messages |
 | 10 | One step, end to end | A training step's collectives, the overlap model, the step time | Comms added to compute instead of `max(compute, comms)` |
 
-### H1 `distributed-training-from-scratch` — the plans on top
+### H1 `distributed-training-from-scratch` — training itself
 
-*After I9. Provided: `model.py` — a deterministic transformer shape calculus
-(parameters, FLOPs, activation bytes, per-layer tensors) and the fabric from I9.
-The student authors the parallelisation plans, their per-step byte counts and
-their memory ledgers, against the invariant that **every plan must produce the
-reference single-device training semantics** — one model, many devices, the same
-math.*
+**Built, and rebuilt.** It began as ten plans whose bytes and memory were counted. Now it is
+one program in 71 one-function stages that really trains: one small GPT trained on many machines, in 71 one-function stages: all-reduce in trees and rings, then copies (DDP with buckets), shards (ZeRO 1 to 3, FSDP), wide layers (tensor parallel), a line (1F1B pipeline), a grid of both, experts, ring attention and bf16 with master weights. One machine is the truth, and every way must give its numbers. Checkpoints fit any number of machines, so a run survives when some of them die. The cluster is simulated with exact time, the same functions run in real processes, and the results are compared with PyTorch.
 
-| # | Stage | The mechanism | The mistake it makes visible |
-|---|---|---|---|
-| 1 | The shapes and the ledger | `ModelShape`, `plan_bytes`, `plan_memory` | Counting params but not optimizer state |
-| 2 | Data parallel | Gradient all-reduce, the bucket schedule, the overlap | Comms summed with compute instead of hidden behind it |
-| 3 | ZeRO-1 / ZeRO-2 | Sharding the optimizer state, then the gradients | A shard count that divides the world but not the state |
-| 4 | ZeRO-3 / FSDP | All-gather per layer, reduce-scatter per layer, the wrap policy | All-gathering the whole model instead of one layer |
-| 5 | Tensor parallel | `f`/`g` operators, the two all-reduces per block | One all-reduce per block, so the forward pass is wrong |
-| 6 | Pipeline parallel | GPipe vs 1F1B, the micro-batch schedule as data | A bubble formula that ignores the micro-batches |
-| 7 | Pipeline schedules | Interleaved/virtual stages, activation memory in flight | A schedule that reuses a buffer still in flight |
-| 8 | Expert parallel | The two all-to-alls, capacity factor, balance loss | An unbalanced exchange charged as if even |
-| 9 | Sequence/context parallel | Ring attention, the KV exchange, online softmax | A ring that recomputes attention instead of accumulating |
-| 10 | The configuration | Choose the plan for `(N GPUs, interconnect, model)` and report step time and memory | An axis chosen by fashion instead of by the bytes |
-
-Both courses follow the house shape: ten graded stages, `fleet`-style provided
-simulators, `DESIGN DECISION` docstrings, a check per stage with 30+ planted
-mutations, and one composed smoke run that landmines `time`.
-
----
+It has its own `cluster.py`, so I9 is no longer needed before it. I9 stays the place for
+topologies, and for choosing an algorithm by the wires.
 
 ## Part 4 — Where this sits, and the order to do it in
 
-- **I9 comes first**: H1's every stage is a byte count, and I9 is the thing that
-  decides what a byte costs. I9 also stands on its own as the multi-node half of
-  phase I (it is listed as I7's prerequisite).
+- **H1 and I9 are independent now.** H1 has its own simple wires; I9 is about the wires. I9
+  is also the multi-node half of phase I (it is listed as I7's prerequisite).
 - **I7 `distributed-inference-from-scratch`** stays where it is — inference
   parallelism is the same axes with a different objective (latency, not
   throughput), and it should reference I9's fabric rather than re-derive it.
-- **H1's slot already exists** as `kind: "legacy"` over a thin
-  `distributed-training/` directory; the plan above is what turns it into a
-  course, and `path.py`/`ROADMAP.md` now point at this document.
+- **The old `distributed-training/` directory** is a thin sketch, and H1 replaces it.
 - **Not here, deliberately**: real CUDA kernels, real RDMA verbs, and real
   topology discovery. Those need hardware and belong to `cuda-from-scratch` (G2)
   and to the reader's own cluster. What this pair teaches is the *decision* —

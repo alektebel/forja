@@ -471,18 +471,14 @@ PHASES = [
     ("H", "The rest", [
         {"id": "H1", "title": "Distributed Training",
          "course": "distributed-training-from-scratch",
-         "kind": "ready", "prereq": ["A2", "I9"],
-         "why": "Built: the plans on top of I9's collectives, on a fabric copied "
-                "verbatim and a model handed to you. A step as a plan with its bytes "
-                "per rank and its memory ledger, DDP's bucketed all-reduce hidden "
-                "behind the compute, ZeRO's ladder (4 + 12/N, then 2 + 2/N + 12/N), "
-                "FSDP's per-unit gather and scatter and its 4P(N-1)/N peak, tensor "
-                "parallel's two all-reduces per block, GPipe vs 1F1B and the bubble "
-                "replayed from the slots, interleaving's (p-1)/(m*v+p-1), the expert "
-                "all-to-all with its routing table and capacity cap, ring attention's "
-                "exact running pivot, and the configuration whose report is "
-                "recomputed from the plan it chose. 10 checks, 554 mutations caught, "
-                "no float anywhere."},
+         "kind": "ready", "prereq": ["A2"],
+         "why": "One small GPT trained on many machines, in 71 one-function "
+                "stages: all-reduce, copies (DDP), shards (ZeRO and FSDP), wide "
+                "layers (tensor parallel), a line (pipeline), a grid, experts and "
+                "ring attention. One machine is the truth, and every way must "
+                "give its numbers. Machines die in the middle, and the run goes "
+                "on from the last checkpoint. The same functions run in real "
+                "processes, and agree with PyTorch."},
         {"id": "H2", "title": "Inference and serving", "course": None,
          "kind": "salvage", "prereq": ["A3"],
          "why": "Superseded by phase I, which is this list as a twelve-stage spine: "
