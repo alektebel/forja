@@ -1385,7 +1385,7 @@ def s51():
     class Slow:
         """Loses count if two threads are inside at once."""
         def __init__(self):
-            self.tokens, self.inside, self.most = 5, 0, 0
+            self.tokens, self.inside, self.most, self.first = 5, 0, 0, True
 
         def check(self, client, now):
             if client == "bad":
@@ -1393,7 +1393,10 @@ def s51():
             self.inside += 1
             self.most = max(self.most, self.inside)
             tokens = self.tokens
-            time.sleep(0.002)
+            end = time.monotonic() + 0.1        # time for a second thread to come in, if it can
+            while self.first and self.most == 1 and time.monotonic() < end:
+                time.sleep(0.001)
+            self.first = False
             self.tokens = tokens - 1
             self.inside -= 1
             return 0 if tokens > 0 else 1.5
