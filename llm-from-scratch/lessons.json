@@ -1280,5 +1280,281 @@
       "from engine import Config, init_params; from train import train, evaluate.",
       "Each seed starts a new model."
     ]
+  },
+  {
+    "id": 72,
+    "file": "heads.py",
+    "title": "Fewer keys than queries",
+    "target": "repeat_heads",
+    "optional": false,
+    "tags": [
+      "heads"
+    ],
+    "context": "Your model keeps keys and values for every head: 2 * C numbers per token and layer. GQA lets a group of query heads share one key head. Llama 3 and MiniCPM5 use 8 or 2 key heads for many more query heads.",
+    "task": "k has G key heads: (B, G, T, S). Return (B, heads, T, S), where query head h gets key head h // (heads // G). Index the Tensor, so that gradients flow back.",
+    "example": ">>> k = Tensor(np.arange(4.0).reshape(1, 2, 2, 1))\n>>> repeat_heads(k, 4).data[0, :, 0, 0]\narray([0., 0., 2., 2.])",
+    "predict": "Should the cache keep the repeated keys, or the G heads?",
+    "hints": [
+      "np.arange(heads) // (heads // G) gives 0, 0, 1, 1 for 4 heads and G = 2.",
+      "k[:, index] picks heads, and the engine knows its gradient."
+    ]
+  },
+  {
+    "id": 73,
+    "file": "heads.py",
+    "title": "One function for MHA, GQA and MQA",
+    "target": "grouped_attention",
+    "optional": false,
+    "tags": [
+      "heads"
+    ],
+    "context": "With as many key heads as query heads it is MHA, with one it is MQA (Shazeer, 2019), in between GQA (Ainslie, 2023). The weights say which: w[\"key\"] has columns for G heads of size C / heads.",
+    "task": "Like self_attention: queries with `heads` heads, keys and values with G heads, repeated to `heads`. Rope on queries and keys, attend, merge, @ w[\"out\"].",
+    "example": ">>> w = weights(Config(vocab=11), \"mqa\")[\"blocks\"][0]\n>>> grouped_attention(Tensor(np.ones((1, 3, 32))), w, 4).shape\n(1, 3, 32)",
+    "predict": "With 1 key head, the cache is how many times smaller than with 4?",
+    "hints": [
+      "G = w[\"key\"].shape[1] // (C // heads).",
+      "split_heads(x @ w[\"key\"], G), then repeat_heads."
+    ]
+  },
+  {
+    "id": 74,
+    "file": "heads.py",
+    "title": "From MHA to GQA",
+    "target": "mean_pool",
+    "optional": false,
+    "tags": [
+      "heads"
+    ],
+    "context": "Training a large model again costs too much. Ainslie and others turned MHA into GQA: the new key head of a group is the mean of its old heads. Then they trained 5% more.",
+    "task": "w holds arrays. Return a new dict, where key and value have one head of size C / heads for each group: the mean of the heads of that group. All else stays.",
+    "example": ">>> w = {\"key\": np.arange(8.0).reshape(2, 4), \"value\": np.zeros((2, 4))}\n>>> mean_pool(w, 4, 2)[\"key\"]\narray([[0.5, 2.5],\n       [4.5, 6.5]])",
+    "predict": "Why the mean, and not just the first head of each group?",
+    "hints": [
+      "reshape(rows, groups, heads // groups, size) puts a group's heads on one axis.",
+      "mean over that axis, then reshape back to (rows, groups * size)."
+    ]
+  },
+  {
+    "id": 75,
+    "file": "heads.py",
+    "title": "Keep a summary",
+    "target": "latent",
+    "optional": false,
+    "tags": [
+      "heads"
+    ],
+    "context": "MLA (DeepSeek V2 and V3) keeps a small latent for each token, from which each head makes its own keys and values. Rope cannot go through it, so a small turned key, shared by all heads, travels beside it.",
+    "task": "Return two Tensors: rmsnorm(x @ w[\"compress\"], w[\"latent_norm\"]), shape (B, T, L), and rope of x @ w[\"key_turn\"] as one head: (B, 1, T, R).",
+    "example": ">>> w = weights(Config(vocab=11), \"mla\")[\"blocks\"][0]\n>>> [t.shape for t in latent(Tensor(np.ones((1, 3, 32))), w)]\n[(1, 3, 8), (1, 1, 3, 4)]",
+    "predict": "DeepSeek V3 keeps 512 + 64 numbers per token and layer. MHA with 128 heads of 128 would keep how many?",
+    "hints": [
+      "reshape(B, 1, T, R) makes one head.",
+      "rope wants (..., T, size), and turns along T."
+    ]
+  },
+  {
+    "id": 76,
+    "file": "heads.py",
+    "title": "Heads from the summary",
+    "target": "latent_attention",
+    "optional": false,
+    "tags": [
+      "heads"
+    ],
+    "context": "Each head makes its keys and values from the latent. Its score adds two parts: query . key from the latent, and turned query . the shared turned key.",
+    "task": "Queries: split_heads(x @ w[\"query\"]). Turned queries: rope(split_heads(x @ w[\"query_turn\"])). Keys and values: split_heads(latent @ w[\"up_key\"] / [\"up_value\"]). Scores: both parts, divided by sqrt(S + R). Mask, softmax, @ v, merge, @ w[\"out\"].",
+    "example": ">>> w = weights(Config(vocab=11), \"mla\")[\"blocks\"][0]\n>>> latent_attention(Tensor(np.ones((1, 3, 32))), w, 4).shape\n(1, 3, 32)",
+    "predict": "Adding the two scores is the same as joining q with q_turned and k with turned. Why?",
+    "hints": [
+      "turned has one head; @ spreads it over all heads.",
+      "fill(scores, causal_mask(T, T), float(\"-inf\")) before softmax."
+    ]
+  },
+  {
+    "id": 77,
+    "file": "heads.py",
+    "title": "Never make the keys",
+    "target": "absorb",
+    "optional": false,
+    "tags": [
+      "heads"
+    ],
+    "context": "When it writes, MLA does not make keys from the latent at all. q . (c @ U) is (q @ U.T) . c: turn the query into the space of the latent once, and score it against the cache directly.",
+    "task": "q: (B, H, T, S), arrays. up_key: (L, H * S), head h has columns h * S to h * S + S. Return (B, H, T, L): each head's q times the transpose of its part of up_key.",
+    "example": ">>> absorb(np.ones((1, 2, 1, 3)), np.ones((4, 6)), 2).shape\n(1, 2, 1, 4)",
+    "predict": "Why does this trick not work for the turned part?",
+    "hints": [
+      "up_key.reshape(L, H, S) gives each head its own (L, S).",
+      "transpose(1, 2, 0) makes it (H, S, L), and q @ that is (B, H, T, L)."
+    ]
+  },
+  {
+    "id": 78,
+    "file": "heads.py",
+    "title": "A cheap judge for each pair",
+    "target": "index_scores",
+    "optional": false,
+    "tags": [
+      "heads"
+    ],
+    "context": "DSA (DeepSeek V3.2) keeps every key, but a token reads only k of them. A small indexer chooses: a few heads with ReLU, and one key per token for all heads. It costs O(T^2) too, but very little.",
+    "task": "On arrays. k = x @ w[\"index_key\"] (B, T, D). q = x @ w[\"index_query\"], as (B, T, J, D). For each query t, key s: the sum over heads j of (x @ w[\"index_weight\"])[t, j] * relu(q[t, j] . k[s]).",
+    "example": ">>> w = {\"index_key\": np.ones((2, 1)), \"index_query\": np.ones((2, 2)), \"index_weight\": np.ones((2, 2))}\n>>> index_scores(np.ones((1, 2, 2)), w)\narray([[[8., 8.],\n        [8., 8.]]])",
+    "predict": "Why ReLU, and not softmax?",
+    "hints": [
+      "np.einsum(\"btjd,bsd->btjs\", q, k) makes all dots.",
+      "np.maximum(0.0, ...) is relu. Then weigh with einsum \"btj,btjs->bts\"."
+    ],
+    "out_of_scope": [
+      "How the indexer learns: from the main model's attention, with a KL loss."
+    ]
+  },
+  {
+    "id": 79,
+    "file": "heads.py",
+    "title": "Choose k",
+    "target": "keep_best",
+    "optional": false,
+    "tags": [
+      "heads"
+    ],
+    "context": "Each query keeps its best k keys of the past. Early tokens have fewer than k: they keep all.",
+    "task": "scores: (B, T, T). Return a bool mask, True where a query may NOT look: every future key, and every past key that is not among its k best. Of equal scores, the earlier key wins.",
+    "example": ">>> keep_best(np.array([[[1.0, 0.0], [1.0, 2.0]]]), 1).astype(int)\narray([[[0, 1],\n        [1, 0]]])",
+    "predict": "Top-k first, causal mask after: what goes wrong?",
+    "hints": [
+      "np.where(future, -np.inf, scores) hides the future first.",
+      "np.argsort(-s, axis=-1, kind=\"stable\")[..., :k], then np.put_along_axis."
+    ]
+  },
+  {
+    "id": 80,
+    "file": "heads.py",
+    "title": "Read only the best",
+    "target": "sparse_attention",
+    "optional": false,
+    "tags": [
+      "heads"
+    ],
+    "context": "Now the attention itself: every head of a token looks at the same k keys. No gradient goes through the choice. In DeepSeek V3.2 the indexer learns on its own.",
+    "task": "Make the mask with keep_best(index_scores(x.data, arrays of w), k). Then as self_attention: rope on queries and keys, scores / sqrt(S), fill where masked, softmax, @ v, merge, @ w[\"out\"].",
+    "example": ">>> w = weights(Config(vocab=11), \"dsa\")[\"blocks\"][0]\n>>> sparse_attention(Tensor(np.ones((1, 3, 32))), w, 4, 2).shape\n(1, 3, 32)",
+    "predict": "With 1,000,000 tokens and k = 2048, what fraction of the scores is computed?",
+    "hints": [
+      "{name: t.data for name, t in w.items()} gives arrays.",
+      "The mask is (B, T, T); hide[:, None] fits (B, H, T, T)."
+    ]
+  },
+  {
+    "id": 81,
+    "file": "heads.py",
+    "title": "Only the last few",
+    "target": "window_mask",
+    "optional": false,
+    "tags": [
+      "heads"
+    ],
+    "context": "Sliding windows keep the last W tokens. MiMo V2.6 has 128-token windows in most layers, and full attention in one of every few. Mistral and LFM3 use them too.",
+    "task": "Return a bool (queries, keys) mask, True where a query may NOT look: the future, and keys `width` or more positions back. The queries are the newest tokens, as in causal_mask.",
+    "example": ">>> window_mask(3, 3, 2).astype(int)\narray([[0, 1, 1],\n       [0, 0, 1],\n       [1, 0, 0]])",
+    "predict": "Does the window count the token itself?",
+    "hints": [
+      "Query i stands at position keys - queries + i.",
+      "j > i is the future; j <= i - width is too old."
+    ]
+  },
+  {
+    "id": 82,
+    "file": "heads.py",
+    "title": "A short memory",
+    "target": "window_attention",
+    "optional": false,
+    "tags": [
+      "heads"
+    ],
+    "context": "Each token now sees only the last `width` tokens. The cache never grows beyond width tokens, whatever the length of the text.",
+    "task": "Like self_attention, with window_mask in place of the causal mask: rope on queries and keys, scores / sqrt(S), fill, softmax, @ v, merge, @ w[\"out\"].",
+    "example": ">>> x = Tensor(np.ones((1, 4, 32))); w = weights(Config(vocab=11), \"mha\")[\"blocks\"][0]\n>>> window_attention(x, w, 4, 2).shape\n(1, 4, 32)",
+    "predict": "A scene in corpus.py is about 13 tokens long. What happens with a window of 8?",
+    "hints": [
+      "window_mask(T, T, width).",
+      "The rest is your self_attention with another mask."
+    ]
+  },
+  {
+    "id": 83,
+    "file": "heads.py",
+    "title": "Attention in tiles",
+    "target": "tile",
+    "optional": false,
+    "tags": [
+      "heads"
+    ],
+    "context": "FlashAttention (Dao, 2022) never writes the T x T scores to slow memory. It computes them in tiles that fit in fast memory, and keeps three things per query: the best score m, l, and o.",
+    "task": "Arrays. Scores q @ k.T / sqrt(S). Hide keys whose position (first_k + j) is after the query's (first_q + i). m: best score per query, shape (queries, 1). p = exp(scores - m). Return (m, p summed per query, p @ v).",
+    "example": ">>> m, l, o = tile(np.zeros((1, 2)), np.zeros((3, 2)), np.ones((3, 1)), 5, 0)\n>>> l, o\n(array([[3.]]), array([[3.]]))",
+    "predict": "Why subtract m before exp?",
+    "hints": [
+      "np.arange(first_k, first_k + len(k)) > np.arange(first_q, first_q + len(q))[:, None]",
+      "keepdims=True keeps the last axis."
+    ]
+  },
+  {
+    "id": 84,
+    "file": "heads.py",
+    "title": "Two tiles become one",
+    "target": "merge",
+    "optional": false,
+    "tags": [
+      "heads"
+    ],
+    "context": "Two tiles of the same queries, over different keys. Their sums were measured from different best scores, so they cannot just be added.",
+    "task": "Return (m, l, o) over both: m is the larger of the two m. Multiply each tile's l and o by exp(its m - the new m), then add.",
+    "example": ">>> merge((np.array([[0.0]]), np.array([[1.0]]), np.array([[2.0]])), (np.array([[0.0]]), np.array([[1.0]]), np.array([[4.0]])))\n(array([[0.]]), array([[2.]]), array([[6.]]))",
+    "predict": "Does the order of the tiles matter?",
+    "hints": [
+      "np.maximum works element by element.",
+      "exp(0) is 1: the tile with the larger m keeps its sums."
+    ]
+  },
+  {
+    "id": 85,
+    "file": "heads.py",
+    "title": "The whole loop",
+    "target": "tiled",
+    "optional": false,
+    "tags": [
+      "heads"
+    ],
+    "context": "For each tile of queries, go through the tiles of keys that it may see, and merge. Divide by l only at the very end. The answer is exact: no score is skipped.",
+    "task": "q, k, v: one head, (T, S). For each start i of a query tile: tile with keys 0 to size, then merge the tiles from size up to the diagonal. Return all rows o / l, joined.",
+    "example": ">>> q = np.eye(4); out = tiled(q, q, q, 2)\n>>> out.shape, out[0].tolist()\n((4, 4), [1.0, 0.0, 0.0, 0.0])",
+    "predict": "With T = 1024 and tiles of 64, how many scores exist at one moment, and how many without tiles?",
+    "hints": [
+      "range(size, i + size, size) gives the key tiles after the first, up to the diagonal.",
+      "np.concatenate joins the rows."
+    ],
+    "out_of_scope": [
+      "On a GPU the tiles run at the same time; here they run one after the other."
+    ]
+  },
+  {
+    "id": 86,
+    "file": "heads.py",
+    "title": "Try them all",
+    "target": "forward_with",
+    "optional": false,
+    "tags": [
+      "heads"
+    ],
+    "context": "To compare the heads, the model must use them. This is model.forward, but with any attention. `python3 llm.py` then trains a model with each, the same steps, and shows loss and cache.",
+    "task": "Like model.forward, but each block calls attention(y, w, cfg.heads) with its own weights w.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1); params = weights(cfg, \"mha\")\n>>> forward_with(params, cfg, np.array([[1, 2]]), self_attention).shape\n(1, 2, 11)",
+    "predict": "Which one will lose most: GQA with 2 key heads, or a window of 8 tokens? Why?",
+    "hints": [
+      "Copy model.forward.",
+      "lambda y, w=w: ... keeps this block's w. Without w=w, every block sees the last one."
+    ]
   }
 ]

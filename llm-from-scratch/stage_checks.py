@@ -1359,4 +1359,302 @@ def s71():
         "init_params and train their seed, and every model starts new.")
 
 
-CHECKS = [globals()[f"s{i:02d}"] for i in range(1, 72)]
+# --- heads.py -------------------------------------------------------------------
+
+def _heads_weights(kind, seed=0, **more):
+    from engine import Config
+    from heads import weights
+    return weights(Config(vocab=11, width=8, heads=4, layers=1), kind, seed=seed, **more)["blocks"][0]
+
+
+def _masked(q, k, v, hide):
+    """Plain attention on arrays (.., T, S), with True in `hide` where a query may not look."""
+    import numpy as np
+    s = np.where(hide, -np.inf, q @ np.swapaxes(k, -1, -2) / np.sqrt(q.shape[-1]))
+    p = np.exp(s - s.max(-1, keepdims=True))
+    return p / p.sum(-1, keepdims=True) @ v
+
+
+def _spin(a, start=0):
+    import numpy as np
+    size = a.shape[-1]
+    turn = np.arange(start, start + a.shape[-2])[:, None] * 10000.0 ** (-np.arange(0, size, 2) / size)
+    z = (a[..., 0::2] + 1j * a[..., 1::2]) * np.exp(1j * turn)
+    return np.stack([z.real, z.imag], -1).reshape(a.shape)
+
+
+def _split(a, heads):
+    B, T, C = a.shape
+    return a.reshape(B, T, heads, C // heads).transpose(0, 2, 1, 3)
+
+
+def _merge(a):
+    B, H, T, S = a.shape
+    return a.transpose(0, 2, 1, 3).reshape(B, T, H * S)
+
+
+def s72():
+    import numpy as np
+    from heads import repeat_heads
+    k = _tensor((1, 2, 3, 2), 1)
+    got = repeat_heads(k, 4)
+    assert _shape(got) == (1, 4, 3, 2), f"2 key heads for 4 query heads: (1, 4, 3, 2); got {_shape(got)}"
+    assert _same(got, k.data[:, [0, 0, 1, 1]]), (
+        "Heads 0 and 1 use key head 0, heads 2 and 3 use key head 1. [0, 1, 0, 1] is np.tile; "
+        "you want np.repeat's order.")
+    assert _same(repeat_heads(k, 2), k.data), "With as many key heads as query heads, nothing changes."
+    problem = _learns(lambda: repeat_heads(k, 4), k)
+    assert not problem, problem
+
+
+def s73():
+    import numpy as np
+    from heads import grouped_attention
+    x = _tensor((2, 5, 8), 6)
+    for kind, groups in (("mha", 4), ("gqa", 2), ("mqa", 1)):
+        w = _heads_weights(kind, groups=2)
+        got = grouped_attention(x, w, 4)
+        assert _shape(got) == (2, 5, 8), f"{kind}: the output keeps the shape (2, 5, 8); got {_shape(got)}"
+        full = dict(w)
+        index = np.concatenate([np.arange(2) + 2 * (h // (4 // groups)) for h in range(4)])
+        full["key"], full["value"] = (type(w["key"])(w[n].data[:, index]) for n in ("key", "value"))
+        assert _same(got, _reference_self_attention(x.data, full, 4)), (
+            f"{kind} with {groups} key heads: the values are off. Work out how many key heads "
+            "there are from w['key'], split keys and values into that many, then repeat them.")
+    w = _heads_weights("gqa", groups=2)
+    problem = _learns(lambda: grouped_attention(x, w, 4), x, w["key"], w["value"])
+    assert not problem, problem
+
+
+def s74():
+    import numpy as np
+    from heads import mean_pool
+    rng = np.random.default_rng(3)
+    w = {n: rng.normal(size=(8, 8)) for n in ("query", "key", "value", "out")}
+    got = mean_pool(w, 4, 2)
+    want = lambda a: np.concatenate([(a[:, 0:2] + a[:, 2:4]) / 2, (a[:, 4:6] + a[:, 6:8]) / 2], 1)
+    for name in ("key", "value"):
+        assert np.shape(got[name]) == (8, 4), f"4 heads of 2 into 2 groups: {name} is (8, 4); got {np.shape(got[name])}"
+        assert np.allclose(got[name], want(w[name])), (
+            f"{name}: group 0 is the mean of heads 0 and 1 (columns 0-3), group 1 of heads 2 and 3.")
+    assert got["query"] is w["query"] and got["out"] is w["out"], "Queries and output stay as they are."
+    assert w["key"].shape == (8, 8), "Return a new dict; do not change the old one."
+    assert np.allclose(mean_pool(w, 4, 4)["key"], w["key"]), "As many groups as heads: nothing changes."
+
+
+def s75():
+    import numpy as np
+    from heads import latent
+    x, w = _tensor((2, 5, 8), 7), _heads_weights("mla", latent=6, turn=4)
+    w["latent_norm"].data = np.linspace(0.5, 1.5, 6)
+    c, turned = latent(x, w)
+    raw = x.data @ w["compress"].data
+    want = raw / np.sqrt((raw ** 2).mean(-1, keepdims=True) + 1e-6) * w["latent_norm"].data
+    assert _shape(c) == (2, 5, 6) and _same(c, want), "The latent is rmsnorm(x @ w['compress'], w['latent_norm'])."
+    assert _shape(turned) == (2, 1, 5, 4), (
+        f"The turned key is ONE head for everybody: (B, 1, T, 4); got {_shape(turned)}")
+    assert _same(turned, _spin((x.data @ w["key_turn"].data)[:, None])), "Turn x @ w['key_turn'] with rope."
+    problem = _learns(lambda: latent(x, w)[0], x, w["compress"])
+    assert not problem, problem
+
+
+def s76():
+    import numpy as np
+    from heads import latent_attention
+    x, w = _tensor((2, 5, 8), 8), _heads_weights("mla", latent=6, turn=4)
+    got = latent_attention(x, w, 4)
+    raw = x.data @ w["compress"].data
+    c = raw / np.sqrt((raw ** 2).mean(-1, keepdims=True) + 1e-6)
+    turned = _spin((x.data @ w["key_turn"].data)[:, None])
+    q = np.concatenate([_split(x.data @ w["query"].data, 4), _spin(_split(x.data @ w["query_turn"].data, 4))], -1)
+    k = np.concatenate([_split(c @ w["up_key"].data, 4), np.repeat(turned, 4, 1)], -1)
+    hide = np.triu(np.ones((5, 5), bool), 1)
+    want = _merge(_masked(q, k, _split(c @ w["up_value"].data, 4), hide)) @ w["out"].data
+    assert _shape(got) == (2, 5, 8), f"The output keeps the shape (2, 5, 8); got {_shape(got)}"
+    assert _same(got, want), (
+        "The values are off. Each head's score is q . k (from the latent) plus q_turned . turned "
+        "(shared), divided by sqrt(2 + 4): the sizes of both parts. Values are not turned.")
+    problem = _learns(lambda: latent_attention(x, w, 4), x, w["up_key"], w["key_turn"], w["query_turn"])
+    assert not problem, problem
+
+
+def s77():
+    import numpy as np
+    from heads import absorb
+    rng = np.random.default_rng(4)
+    q, up_key, c = rng.normal(size=(2, 3, 5, 4)), rng.normal(size=(6, 12)), rng.normal(size=(2, 7, 6))
+    got = absorb(q, up_key, 3)
+    assert np.shape(got) == (2, 3, 5, 6), f"(B, H, T, S) -> (B, H, T, L): (2, 3, 5, 6); got {np.shape(got)}"
+    k = np.stack([c @ up_key[:, h * 4:(h + 1) * 4] for h in range(3)], 1)
+    assert np.allclose(got @ np.swapaxes(c, -1, -2)[:, None], q @ np.swapaxes(k, -1, -2)), (
+        "absorb(q) @ latent.T must equal q @ k.T, where head h's k is latent @ up_key[:, 4h:4h + 4].")
+
+
+def _index(x, w):
+    import numpy as np
+    B, T, _ = x.shape
+    k, weight = x @ w["index_key"], x @ w["index_weight"]
+    q = (x @ w["index_query"]).reshape(B, T, weight.shape[-1], k.shape[-1])
+    out = np.zeros((B, T, T))
+    for b in range(B):
+        for t in range(T):
+            for s in range(T):
+                out[b, t, s] = sum(weight[b, t, j] * max(0.0, q[b, t, j] @ k[b, s]) for j in range(weight.shape[-1]))
+    return out
+
+
+def s78():
+    import numpy as np
+    from heads import index_scores
+    w = {n: t.data for n, t in _heads_weights("dsa").items()}
+    x = _tensor((2, 5, 8), 9).data
+    got = index_scores(x, w)
+    assert np.shape(got) == (2, 5, 5), f"One score for each query and key: (2, 5, 5); got {np.shape(got)}"
+    assert np.allclose(got, _index(x, w)), (
+        "4 index heads of 8: relu of each head's dot product FIRST, then weigh the heads and add. "
+        "The key has no heads.")
+
+
+def s79():
+    import numpy as np
+    from heads import keep_best
+    scores = np.array([[[0, 9, 9, 9], [5, 1, 9, 9], [1, 3, 2, 9], [4, 4, 1, 4]]], dtype=float)
+    got = keep_best(scores, 2)
+    want = np.array([[[0, 1, 1, 1], [0, 0, 1, 1], [1, 0, 0, 1], [0, 0, 1, 1]]], dtype=bool)
+    assert np.shape(got) == (1, 4, 4) and np.array_equal(got, want), (
+        f"True where a query may NOT look. Query 0 sees only key 0. Query 2 keeps 3 and 2, its best "
+        f"two of the past. Query 3: three keys score 4, the two earliest win. Got\n{np.asarray(got, int)}")
+    assert not keep_best(scores, 4)[0][np.tril_indices(4)].any(), "With k = 4, every past key stays."
+
+
+def s80():
+    import numpy as np
+    from heads import sparse_attention
+    from model import self_attention
+    x, w = _tensor((2, 6, 8), 10), _heads_weights("dsa")
+    assert _same(sparse_attention(x, w, 4, 6), self_attention(x, w, 4).data), (
+        "With k as large as the text, this is plain self_attention.")
+    got = sparse_attention(x, w, 4, 2)
+    index = _index(x.data, {n: t.data for n, t in w.items()})
+    future = np.triu(np.ones((6, 6), bool), 1)
+    hide = np.ones((2, 6, 6), bool)
+    for b in range(2):
+        for i in range(6):
+            past = sorted(range(i + 1), key=lambda j: (-index[b, i, j], j))[:2]
+            hide[b, i, past] = False
+    q, k, v = (_split(x.data @ w[n].data, 4) for n in ("query", "key", "value"))
+    want = _merge(_masked(_spin(q), _spin(k), v, hide[:, None] | future)) @ w["out"].data
+    assert _same(got, want), (
+        "With k = 2 the values are off. Every head of a token looks at the same 2 keys: those "
+        "its indexer likes best. The indexer reads x.data, and the mask goes in before the softmax.")
+
+
+def s81():
+    import numpy as np
+    from heads import window_mask
+    got = window_mask(3, 5, 2)
+    want = np.array([[1, 0, 0, 1, 1], [1, 1, 0, 0, 1], [1, 1, 1, 0, 0]], dtype=bool)
+    assert np.array_equal(got, want), (
+        f"3 newest queries (positions 2, 3, 4) of 5 keys, width 2: each sees itself and one before. "
+        f"Got\n{np.asarray(got, int)}")
+    from engine import causal_mask
+    assert np.array_equal(window_mask(4, 4, 9), causal_mask(4, 4)), "A wide window is the causal mask."
+    assert np.array_equal(window_mask(3, 3, 1), ~np.eye(3, dtype=bool)), "Width 1: each token sees only itself."
+
+
+def s82():
+    import numpy as np
+    from heads import window_attention
+    from model import self_attention
+    x, w = _tensor((2, 6, 8), 11), _weights()
+    assert _same(window_attention(x, w, 2, 6), self_attention(x, w, 2).data), "A window of 6 on 6 tokens is plain attention."
+    got = window_attention(x, w, 2, 1)
+    assert _same(got, (x.data @ w["value"].data) @ w["out"].data), (
+        "With width 1, a token sees only itself, so it gets its own value.")
+    problem = _learns(lambda: window_attention(x, w, 2, 3), x, w["query"])
+    assert not problem, problem
+
+
+def _tile(q, k, v, first_q, first_k):
+    import numpy as np
+    late = np.arange(first_k, first_k + len(k)) > np.arange(first_q, first_q + len(q))[:, None]
+    s = np.where(late, -np.inf, q @ k.T / np.sqrt(q.shape[-1]))
+    m = s.max(-1, keepdims=True)
+    p = np.exp(s - m)
+    return m, p.sum(-1, keepdims=True), p @ v
+
+
+def s83():
+    import numpy as np
+    from heads import tile
+    rng = np.random.default_rng(5)
+    q, k, v = rng.normal(size=(3, 4)), rng.normal(size=(2, 4)), rng.normal(size=(2, 5))
+    for first_q, first_k, why in ((5, 0, "all keys are older"), (3, 3, "keys at 3 and 4, queries at 3 to 5")):
+        got = tile(q, k, v, first_q, first_k)
+        want = _tile(q, k, v, first_q, first_k)
+        assert isinstance(got, tuple) and len(got) == 3, "Return (m, l, o)."
+        for name, a, b in zip("mlo", got, want):
+            assert np.shape(a) == np.shape(b) and np.allclose(a, b), (
+                f"{why}: {name} should be {np.round(b, 3).tolist()}; got {np.round(a, 3).tolist()}. "
+                "m and l keep their last axis: (queries, 1).")
+
+
+def s84():
+    import numpy as np
+    from heads import merge
+    rng = np.random.default_rng(6)
+    q, k, v = rng.normal(size=(3, 4)), rng.normal(size=(6, 4)) * 3, rng.normal(size=(6, 2))
+    whole = _tile(q, k, v, 10, 0)
+    a, b = _tile(q, k[:2], v[:2], 10, 0), _tile(q, k[2:], v[2:], 10, 2)
+    for x, y in ((a, b), (b, a)):
+        got = merge(x, y)
+        for name, g, w in zip("mlo", got, whole):
+            assert np.allclose(g, w), (
+                f"{name} is off. Both sums must be measured from the same best score: multiply each "
+                "by exp(its m - the new m) before you add.")
+
+
+def s85():
+    import numpy as np
+    import heads
+    from engine import causal_mask
+    rng = np.random.default_rng(7)
+    q, k, v = rng.normal(size=(10, 4)), rng.normal(size=(10, 4)), rng.normal(size=(10, 3))
+    want = _masked(q, k, v, causal_mask(10, 10))
+    real, calls = heads.tile, []
+    heads.tile = lambda q, k, v, a, b: (calls.append((len(q), len(k), a, b)), real(q, k, v, a, b))[1]
+    try:
+        for size in (1, 3, 4, 10):
+            calls.clear()
+            got = heads.tiled(q, k, v, size)
+            assert np.shape(got) == (10, 3) and np.allclose(got, want), (
+                f"Tiles of {size}: the result is not causal attention. Divide by l only at the end.")
+            assert all(a <= size and b <= size for a, b, _, _ in calls), f"A tile was larger than {size} x {size}: {calls}"
+            tiles = sum(i // size + 1 for i in range(0, 10, size))
+            assert len(calls) == tiles, (
+                f"Tiles of {size}: {tiles} tiles are needed, those on or below the diagonal; you computed "
+                f"{len(calls)}. A tile of keys that all come after the queries is not needed.")
+    finally:
+        heads.tile = real
+
+
+def s86():
+    import numpy as np
+    from heads import forward_with
+    from model import self_attention
+    cfg, params = _tiny()
+    ids = np.array([[1, 2, 3, 4]])
+    got = forward_with(params, cfg, ids, self_attention)
+    assert _same(got, _reference_forward(params, cfg, ids)), "With self_attention it must be model.forward."
+    seen = []
+
+    def spy(y, w, heads):
+        seen.append((id(w), heads))
+        return self_attention(y, w, heads)
+    forward_with(params, cfg, ids, spy)
+    assert seen == [(id(w), cfg.heads) for w in params["blocks"]], (
+        "Each block must call attention with ITS OWN weights. A lambda in a loop sees the last w, "
+        "unless you give it w=w.")
+
+
+CHECKS = [globals()[f"s{i:02d}"] for i in range(1, 87)]

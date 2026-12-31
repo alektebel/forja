@@ -58,7 +58,10 @@ def examples():
     sys.path.insert(0, str(ROOT / "solutions"))
     import web
     lessons = json.loads((ROOT / "lessons.json").read_text(encoding="utf-8"))
-    names = {"web": web}
+    import engine
+    import model
+    names = {"web": web, "np": __import__("numpy"), "Tensor": engine.Tensor, "Config": engine.Config,
+             "self_attention": model.self_attention}
     for file in dict.fromkeys(lesson["file"][:-3] for lesson in lessons):
         names.update({k: v for k, v in vars(importlib.import_module(file)).items() if k[0] != "_"})
     for lesson in lessons[48:]:

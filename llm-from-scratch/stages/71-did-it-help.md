@@ -28,4 +28,4 @@ True
 forja test llm-from-scratch --stage 71
 ```
 
-You finished the course.
+Next: `forja stage llm-from-scratch 72`

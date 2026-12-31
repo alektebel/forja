@@ -82,6 +82,22 @@ def run(prompt):
     show("from the web", f"loss on new text after 200 steps: a quarter of the web as it is "
                          f"{try_out(raw, val, VOCAB):.2f}, refined {try_out(encode(text, merges), val, VOCAB):.2f}")
 
+    import train as training
+    from heads import forward_with, grouped_attention, latent_attention, weights, window_attention
+    from model import self_attention
+    kinds = (("mha", self_attention, "64"), ("gqa", grouped_attention, "32"), ("mqa", grouped_attention, "16"),
+             ("mla", latent_attention, "12"), ("window", lambda y, w, h: window_attention(y, w, h, 8), "64, 8 tokens"))
+    real = training.forward
+    for kind, attention, cache in kinds:
+        params = weights(cfg, "mha" if kind == "window" else kind)
+        training.forward = lambda p, c, ids: forward_with(p, c, ids, attention)
+        try:
+            train(params, cfg, ids, 200)
+            loss = evaluate(params, cfg, val, cfg.context)
+        finally:
+            training.forward = real
+        show("heads" if kind == "mha" else "", f"{kind:<7} keeps {cache:<13} numbers per token and layer, loss {loss:.2f}")
+
 
 if __name__ == "__main__":
     # The space after a word belongs to its token, so a prompt must end with one.

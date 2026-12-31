@@ -43,6 +43,7 @@ NumPy (`pip install numpy`). In the browser both are already there.
 | 54-63 | `copies.py` | Copies are found, across pages and inside them, and the test is taken out |
 | 64-69 | `judge.py` | A small model grades pages, and keeps the best |
 | 70-71 | `refine.py` | **Better data, not more steps**: the loss shows what cleaning is worth |
+| 72-86 | `heads.py` | GQA, MQA, MLA, DSA, windows and FlashAttention's tiles, and **what each costs in loss** |
 
 Given, not exercises: `corpus.py` (the text), `web.py` (a small, dirty web around the same
 stories), `engine.py` (arrays with gradients) and `llm.py` (the program). To build the engine too, take `autograd-from-scratch`.
