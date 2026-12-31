@@ -8,7 +8,7 @@ Menus, tables and lists of links have short lines that do not end a sentence. Fi
 
 ## Your task
 
-Return True if at most 0.12 of the lines end with . ! or ? (spaces at the end do not count), or if at least 0.67 of them are shorter than 30 characters.
+Return True if at most 0.12 of the lines end with . ! or ? (spaces at the end do not count), or if at least 0.67 of them are shorter than 30 characters (as the line is, spaces included).
 
 ## Example
 

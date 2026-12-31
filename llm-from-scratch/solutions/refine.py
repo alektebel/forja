@@ -15,20 +15,19 @@ from train import evaluate, train
 
 
 def refine(pages, weights, share, test):
-    """One text from many pages: tidy, best `share`, without copies, without the test lines."""
-    pages = [page._replace(text=tidy(page.text)) for page in pages if tidy(page.text)]
-    grades = [grade(weights, features(page.text)) for page in pages]
-    pages = drop_copies(best(pages, grades, share))
+    """One text from many pages: tidy, without copies, best `share`, without the test lines."""
+    pages = drop_copies([page._replace(text=tidy(page.text)) for page in pages if tidy(page.text)])
+    pages = best(pages, [grade(weights, features(page.text)) for page in pages], share)
     lines = [line for page in pages for line in page.text.split("\n")]
     return "\n".join(clean_split(lines, test))
 
 
-def try_out(ids, test, vocab, steps=200, seeds=(0, 1)):
+def try_out(ids, test, cfg, steps=200, seeds=(0, 1)):
     """The mean loss on `test` of models that learned from `ids`, one for each seed.
 
     The seed decides the first weights and the order of the text.
     """
-    cfg, losses = Config(vocab=vocab), []
+    losses = []
     for seed in seeds:
         params = init_params(cfg, seed)
         train(params, cfg, ids, steps, seed=seed)
@@ -48,4 +47,4 @@ if __name__ == "__main__":
              "refined": refine(found, study(web.GRADED), 0.5, corpus.VAL_TEXT.splitlines())}
     for name, text in texts.items():
         ids = encode(text, merges)
-        print(f"{name:<11}{len(ids):>8} tokens   loss {try_out(ids, test, 320):.3f}")
+        print(f"{name:<11}{len(ids):>8} tokens   loss {try_out(ids, test, Config(vocab=320)):.3f}")

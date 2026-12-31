@@ -8,7 +8,7 @@ Before training, the test must be taken out of the training data, or the model h
 
 ## Your task
 
-Return the smallest number of changes that turn list (or text) a into b. A change adds, removes or replaces one thing. Fill the table row by row, keeping only the last row.
+The fewest changes (add, remove or replace one thing) that turn list or text a into b. Cell j of row i: the changes from a[:i] to b[:j]. Row 0 is 0, 1, ... len(b). A cell is the least of: above + 1, left + 1, above-left + (0 if a[i-1] == b[j-1] else 1). Return the last cell.
 
 ## Example
 

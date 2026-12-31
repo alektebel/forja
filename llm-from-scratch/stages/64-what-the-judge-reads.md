@@ -4,7 +4,7 @@
 
 ## Context
 
-Rules only see the form. FineWeb-Edu asked a large model to grade 460,000 pages, then trained a small judge to grade the rest. DCLM did the same with fastText. Both read words and pairs of words.
+Rules only see the form. FineWeb-Edu had a large model grade 460,000 pages, then trained a small judge on their embeddings. DCLM trained fastText, which reads words and pairs of words, to tell good answers from web pages. Ours reads like fastText.
 
 ## Your task
 

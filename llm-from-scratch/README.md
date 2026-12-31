@@ -62,24 +62,55 @@ stories), `engine.py` (arrays with gradients) and `llm.py` (the program). To bui
 
 Stages 49 to 71 follow [FineWeb](https://arxiv.org/abs/2406.17557),
 [DCLM](https://arxiv.org/abs/2406.11794) and [Deduplicating Training Data](https://arxiv.org/abs/2107.06499).
-`python3 llm.py` ends with the experiment that those papers repeat thousands of times: the same
-model, the same 200 steps, two different texts. On our small web:
+`python3 llm.py` ends with an experiment of the kind those papers run: the same model, the same
+200 steps (the same number of tokens seen), two different texts. On our small web:
 
 ```
   the web      1083 pages, 508 of them tidy
-  refined      52,396 of 498,847 characters are left
-  from the web loss on new text after 200 steps: a quarter of the web as it is 1.19, refined 0.76
+  refined      52,238 of 498,847 characters are left
+  from the web loss on new text after 200 steps: a quarter of the web as it is 1.19, refined 0.75
 ```
+
+Read it with care, because it flatters the pipeline:
+
+- The judge's good pages, the stories of `web.py` and the test text come from the same
+  generator. The judge learns "story, not chatter", and so picks the test's own kind of text. The
+  papers measure on benchmarks that were made apart from the data. Here the gap is mostly domain.
+- The refined text is about 11,000 tokens, seen some 7 times; the raw one is 65,000, seen once.
+- Taking the test lines out does not show memory here: the pages full of test lines already
+  fail `tidy` (their template repeats itself), and removing as many random lines raises the loss
+  by about as much. It is hygiene, not a measured effect.
 
 Some numbers differ from the papers on purpose, and some because the papers disagree:
 
 - FineWeb's text says 0.1 for repeated characters in lines, its table and code say 0.01. We use 0.1.
+  Gopher itself has 0.3 of lines and 0.2 of characters.
+- C4's line and sentence counts are those of FineWeb's code (datatrove).
 - Gopher counts the characters of repeated groups of words. We count the words.
 - The Bloom filter sees groups of 13 words, as DCLM. MinHash, which FineWeb uses, is in
   `data-curation-from-scratch`.
 - The judge reads words and pairs, like DCLM's fastText, not the embeddings of FineWeb-Edu.
-- Taking the test lines out makes the test loss go UP. That is the point: the lower number was
-  partly memory.
+
+## The heads
+
+Stages 72 to 86 build the ways to keep less than every key and value: GQA, MQA, MLA (with the
+absorbed query that DeepSeek uses when it writes), DSA's indexer and top-k, sliding windows, and
+FlashAttention's tiles, which change no number, only where they live. Each is checked against
+plain NumPy. `llm.py` trains each for 200 steps:
+
+```
+  heads        mha     keeps 64            numbers per token and layer, loss 0.66
+               gqa     keeps 32            numbers per token and layer, loss 0.76
+               mqa     keeps 16            numbers per token and layer, loss 0.79
+               mla     keeps 12            numbers per token and layer, loss 0.84
+               window  keeps 64, 8 tokens  numbers per token and layer, loss 0.81
+```
+
+One seed, a tiny model, few steps. Between seeds MHA moves by about 0.05, so GQA against MQA is
+not settled here; MHA against MLA is. At this size every number of the cache matters; DeepSeek
+reports MLA as good as MHA at 236 billion weights, which this does not test. DSA is not in the
+table: at 48 tokens, choosing 8 of them saves nothing and the indexer learns nothing (it gets no
+gradient here; in DeepSeek V3.2 it learns from the main attention).
 
 ## Where it stops
 

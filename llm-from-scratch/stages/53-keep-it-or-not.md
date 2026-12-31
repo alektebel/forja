@@ -4,11 +4,11 @@
 
 ## Context
 
-Now put the rules together, in the order in which FineWeb uses them. The thresholds are those of FineWeb and Gopher. Each of them was chosen by training small models, not by reading pages.
+Now put the rules together. The numbers are those of FineWeb's code (datatrove). Its own new rule, the 0.1 of repeated lines, FineWeb chose by training small models, not by reading pages.
 
 ## Your task
 
-Return None for a page with "{" (code). Otherwise drop its lines. None if fewer than 5 . ! or ? are left, if it is a list, if more than 0.1 of it is repeated lines, or more than 0.15 repeated groups of 5 words. Else the text.
+Return None for a page with "{" (code). Otherwise drop its lines, and judge what is left: None if it has fewer than 5 of the characters . ! ?, if it is a list, if more than 0.1 of it is repeated lines, or more than 0.15 repeated groups of 5 words. Else the text.
 
 ## Example
 

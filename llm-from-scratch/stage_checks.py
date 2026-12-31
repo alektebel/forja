@@ -1046,10 +1046,11 @@ def s49():
     got = drop_lines(page)
     assert got == "Cats sleep most of the day", (
         f"Only 'Cats sleep most of the day' belongs to the page: 'Home' has fewer than 3 words, the "
-        f"others name cookies and JavaScript. Got {got!r}")
+        f"others name cookies and JavaScript (in clean.NOTES, not web.NOTES). Got {got!r}")
     got = drop_lines("one two three\none two\nRead our Privacy Policy first.\nthe end is near")
     assert got == "one two three\nthe end is near", (
-        f"3 words are enough; 'Privacy Policy' is a note too, whatever the case of its letters. Got {got!r}")
+        f"3 words are enough; 'Privacy Policy' is a note too: compare line.lower(), the case of "
+        f"letters does not matter. Got {got!r}")
     assert drop_lines("ok") == "", "Nothing is left: return the empty text."
 
 
@@ -1066,6 +1067,8 @@ def s50():
     assert is_list("\n".join(["short."] * 67 + [long + "?"] * 33)), "67 of 100 short lines are a list."
     assert not is_list("\n".join(["y" * 29 + "."] * 3)), (
         "Three lines of exactly 30 characters: none is short, only those under 30 are.")
+    assert not is_list("\n".join(["a short line ends here." + " " * 8] * 10)), (
+        "The length is that of the line as it is, spaces included: 31 characters are not short.")
     assert not is_list("\n".join(["this line ends a sentence, and then spaces.  "] * 10)), (
         "Spaces after the full stop do not matter: the line still ends a sentence.")
     assert not is_list("\n".join(["does this long line end a sentence too?", "yes, and so does this one, look at it!"] * 5)), (
@@ -1078,7 +1081,8 @@ def s51():
         got = repeated_lines(text)
         assert abs(got - want) < 1e-12, (
             f"{text!r}: {want:.4f} of the characters are in lines that were there before; got {got!r}. "
-            "Count characters, not lines, and every copy after the first.")
+            "Divide by the characters of all lines, without the line breaks, and count every copy "
+            "after the first.")
 
 
 def s52():
@@ -1119,6 +1123,20 @@ def s53():
     spam = "\n".join(["buy the best red kite here today. " * 4, "it is the very best kite that there is.",
                       "come and see it, because it costs so little.", "and there are no more questions, please."])
     assert tidy(spam) is None, "A page that says the same five words again and again: None."
+    menu = "\n".join(["Home", "About us", "Log in", "Share it", "Top 10", "Next page", "Contact us", "Help me",
+                      "The shop", "All news", "Our blog", "Find jobs", "Press room"])
+    assert tidy(menu + "\n" + story) == story, (
+        "With its menu the page is a list, without it it is not. Drop the lines first, then ask is_list.")
+    notes = "\n".join(say[:4]) + "\nWe use cookies here. Really. Yes.\nPlease enable JavaScript. Now. Thanks."
+    assert tidy(notes) is None, (
+        "All the full stops but 4 are in lines that go. Count . ! ? in the text after dropping lines.")
+    asks = "\n".join(say[:4] + ["is it so, then?", "it is so!"])
+    assert tidy(asks) == asks, "A ? and a ! end sentences too: 6 of them, the page stays."
+    five = "the old red kite of mia"
+    echo = "\n".join(f"{line[:-1]}, and {five} is there." for line in say)
+    assert tidy(echo) is None, (
+        "The same 6 words come in every line: more than 0.15 of the words are repeated groups of 5. "
+        "Groups of 5 words, not 13.")
     got = tidy("Log in\n" + story + "\n" + "{x}")
     assert got is None, "Look for '{' in the whole page, before you drop any line."
 
@@ -1132,7 +1150,8 @@ def s54():
         got = bloom_shape(count, error)
         assert tuple(got) == want, (
             f"bloom_shape({count}, {error}) should be {want}; got {got!r}. marks is "
-            "-ln(error) / ln(2), rounded up; then the bits, rounded up.")
+            "-ln(error) / ln(2), rounded up FIRST; then the bits, computed with that whole number of "
+            "marks, rounded up.")
 
 
 def _bloom(count=50):
@@ -1229,7 +1248,9 @@ def s62():
     for a, b, want in (("kitten", "sitting", 3), ("", "ab", 2), ("ab", "", 2), ("same", "same", 0),
                        (["a", "b", "c"], ["a", "c"], 1), ("ab", "ba", 2)):
         got = edits(a, b)
-        assert got == want, f"edits({a!r}, {b!r}) is {want}; got {got!r}"
+        why = " Row 0 is 0, 1, ..., len(b): from nothing to b[:j] takes j changes." if not a else (
+            " Row i starts with i: from a[:i] to nothing takes i changes." if not b else "")
+        assert got == want, f"edits({a!r}, {b!r}) is {want}; got {got!r}.{why}"
 
 
 def s63():
@@ -1241,6 +1262,12 @@ def s63():
     nine = "a b c d e f g h i"
     assert clean_split([nine + " j"], [nine], 0.895) == [], (
         "One word more in 10: 0.9 alike, more than 0.895. Divide by the LONGER one, not by 9.")
+    assert clean_split([nine], [nine + " j"], 0.895) == [], (
+        "A training line of 9 words and a test line of 10: divide by the longer one, whichever it is.")
+    assert clean_split(["mia has the red kite."], ["mia has the red kites."]) == ["mia has the red kite."], (
+        "1 of 5 words differs: 0.8 alike, it stays. Compare words (line.split()), not characters.")
+    assert clean_split([""], ["a b"]) == [""] and clean_split([""], [""]) == [], (
+        "An empty line is 0 alike with 'a b', and the same as an empty test line.")
     ten = "a b c d e f g h i j"
     assert clean_split(["a b c d e f g h i x"], [ten]) == ["a b c d e f g h i x"], (
         "1 change in 10 words is exactly 0.9 alike, not more. It stays.")
@@ -1266,6 +1293,9 @@ def s65():
         f"Mean of 2 (a) and 0 (b, unknown) is 1, and sigmoid(1) is 0.731; got {got!r}. "
         "Only the features of this text count.")
     assert abs(grade({}, []) - 0.5) < 1e-12, "No features: the mean is 0, the grade 0.5."
+    got = grade({"lol": -3.0, "a": 1.0}, ["lol", "lol", "a"])
+    assert abs(got - 1 / (1 + math.exp(5 / 3))) < 1e-12, (
+        f"'lol' is there twice, so it counts twice: (-3 - 3 + 1) / 3; got {got!r}")
 
 
 def s66():
@@ -1274,7 +1304,7 @@ def s66():
     assert nudge(weights, ["a", "a", "b"], 1, 3.0) is None, "Change the dict you are given, and return nothing."
     assert weights == {"a": 1.0, "b": 0.5}, (
         f"The grade was 0.5, the miss 1 - 0.5. Each feature gets lr * miss / 3 = 0.5, and 'a' comes "
-        f"twice. Got {weights!r}")
+        f"twice. Compute the miss once, before any weight changes. Got {weights!r}")
     nudge(weights, ["a"], 0, 1.0)
     assert weights["a"] < 1.0, "If the text is bad (0), its weights go down."
 
@@ -1286,6 +1316,7 @@ def s67():
     for _ in range(3):
         for text, good in graded:
             nudge(want, features(text), good, 2.0)
+    assert study(graded, 1, 1.0) != study(graded, 1, 2.0), "Pass lr on to nudge."
     got = study(graded, 3, 2.0)
     assert got == want, f"Read every pair, in order, 3 times, nudging the same weights; got {got!r}"
     assert study(graded, 1, 2.0) is not study(graded, 1, 2.0), "Each call starts with new, empty weights."
@@ -1296,7 +1327,11 @@ def s68():
     from judge import f1
     got = f1([1, 1, 1, 0, 0], [1, 1, 0, 1, 0])
     assert abs(got - 2 / 3) < 1e-12, f"2 hits, 3 good, 3 called good: 4 / 6; got {got!r}"
-    assert f1([0, 0], [0, 0]) == 0, "Nothing good, nothing called good: 0."
+    try:
+        nothing = f1([0, 0], [0, 0])
+    except ZeroDivisionError:
+        raise AssertionError("Nothing good, nothing called good: both sums are 0. Return 0, do not divide.")
+    assert nothing == 0, "Nothing good, nothing called good: 0."
     assert f1([1, 0], [1, 0]) == 1, "All right: 1."
     got = f1([1, 0], [1, 1])
     assert abs(got - 2 / 3) < 1e-12, f"1 hit, 1 good, 2 called good: 2 / 3; got {got!r}"
@@ -1326,13 +1361,23 @@ def s70():
     test = corpus.VAL_TEXT.splitlines()
     found = pages()[:120] + [Page("x", "answers", "Home\n" + "\n".join(test[:8]))]
     weights = {"has": 1.0, "still": 2.0, "lol": -3.0, "Home": -9.0}
-    tidied = [p._replace(text=tidy(p.text)) for p in found if tidy(p.text)]
-    kept = drop_copies(best(tidied, [grade(weights, features(p.text)) for p in tidied], 0.5))
-    want = "\n".join(clean_split([line for p in kept for line in p.text.split("\n")], test))
+    tidied = [p for p in found if tidy(p.text)]
+    top = max(tidied, key=lambda p: grade(weights, features(tidy(p.text))))
+    found.append(top._replace(dump="x", url="again"))            # last year's page, in a new dump
+    def way(first_best=False, forget=True, limit=0.9):
+        pages = [p._replace(text=tidy(p.text)) for p in found if tidy(p.text)]
+        keep = lambda ps: best(ps, [grade(weights, features(p.text)) for p in ps], 0.5)
+        pages = drop_copies(keep(pages), forget) if first_best else keep(drop_copies(pages, forget))
+        return "\n".join(clean_split([line for p in pages for line in p.text.split("\n")], test, limit))
     got = refine(found, weights, 0.5, test)
-    assert isinstance(got, str) and got == want, (
-        "Tidy, then grade and keep the best half, then drop the copies, then remove the lines of "
-        "the test, in this order. Your text is different.")
+    assert isinstance(got, str), f"Return one text; got {type(got).__name__}"
+    for wrong, why in ((way(first_best=True), "Drop copies BEFORE the judge, as FineWeb and DCLM do."),
+                       (way(forget=False), "drop_copies with its default: a new filter for each dump."),
+                       (way(limit=0.5), "clean_split with its default limit, 0.9.")):
+        assert got != wrong or wrong == way(), why
+    assert got == way(), (
+        "Tidy, drop the copies, keep the best half by grade, then remove the lines near the test, "
+        "in this order. Your text is different.")
 
 
 def s71():
@@ -1347,13 +1392,7 @@ def s71():
         params = init_params(cfg, seed)
         train(params, cfg, ids, 4, seed=seed)
         want.append(evaluate(params, cfg, test, cfg.context))
-    import refine
-    real = refine.Config
-    refine.Config = lambda vocab: Config(vocab=vocab, context=8)
-    try:
-        got = try_out(ids, test, 40, 4, (3, 4))
-    finally:
-        refine.Config = real
+    got = try_out(ids, test, Config(vocab=40, context=8), 4, (3, 4))
     assert abs(got - sum(want) / 2) < 1e-9, (
         f"With seeds 3 and 4, the mean loss is {sum(want) / 2:.6f}; got {got!r}. Each seed gives "
         "init_params and train their seed, and every model starts new.")

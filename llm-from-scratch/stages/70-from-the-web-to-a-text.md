@@ -4,11 +4,11 @@
 
 ## Context
 
-Now the whole way. The order matters: the judge should only see clean pages, and copies are cheaper to find among few pages.
+Now the whole way, in the order of FineWeb and DCLM: rules, then copies, then the judge. The judge sees only clean pages, each once, so `share` is a share of different pages.
 
 ## Your task
 
-Tidy the pages and drop those that are None. Grade the clean ones, keep the best `share`, and drop copies. Take all lines of all pages, remove those near a test line, and return them joined with line breaks.
+Tidy the pages and drop those that are None. Drop copies (with the default forget). Grade what is left and keep the best `share`. Take all lines of all pages, remove those near a test line, and return them joined with line breaks.
 
 ## Example
 

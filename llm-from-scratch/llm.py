@@ -80,7 +80,7 @@ def run(prompt):
     show("refined", f"{len(text):,} of {sum(len(page.text) for page in found):,} characters are left")
     raw = encode("\n".join(page.text for page in found[::4]), merges)
     show("from the web", f"loss on new text after 200 steps: a quarter of the web as it is "
-                         f"{try_out(raw, val, VOCAB):.2f}, refined {try_out(encode(text, merges), val, VOCAB):.2f}")
+                         f"{try_out(raw, val, cfg):.2f}, refined {try_out(encode(text, merges), val, cfg):.2f}")
 
     import train as training
     from heads import forward_with, grouped_attention, latent_attention, weights, window_attention

@@ -4,11 +4,11 @@
 
 ## Context
 
-A page that says the same thing again and again teaches the model to repeat itself. Gopher measures it in characters, so that many short lines count less than one long one.
+A page that says the same thing again and again teaches the model to repeat itself. Gopher measures it in lines and in characters. FineWeb keeps the characters, with a limit of 0.1.
 
 ## Your task
 
-Return the share of all characters that are in lines that came before in the same text. Every copy after the first counts. An empty text gives 0.
+Return the share of the characters of all lines (line breaks do not count) that are in lines that came before in the same text. Every copy after the first counts. An empty text gives 0.
 
 ## Example
 

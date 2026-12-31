@@ -19,8 +19,8 @@ On arrays. k = x @ w["index_key"] (B, T, D). q = x @ w["index_query"], as (B, T,
 ```python
 >>> w = {"index_key": np.ones((2, 1)), "index_query": np.ones((2, 2)), "index_weight": np.ones((2, 2))}
 >>> index_scores(np.ones((1, 2, 2)), w)
-array([[[8., 8.],
-        [8., 8.]]])
+array([[[16., 16.],
+        [16., 16.]]])
 ```
 
 ## Predict

@@ -8,7 +8,7 @@ The web is full of copies. To find them, you must remember every group of words 
 
 ## Your task
 
-Return (bits, marks) for `count` things, so that only `error` of the unknown things look known. marks = -ln(error) / ln(2). bits = -marks * count / ln(1 - error ** (1 / marks)). Round both up.
+Return (bits, marks) for `count` things, so that only `error` of the unknown things look known. marks = -ln(error) / ln(2). Round marks up first. Then bits = -marks * count / ln(1 - error ** (1 / marks)) with that marks, rounded up.
 
 ## Example
 
@@ -19,7 +19,7 @@ Return (bits, marks) for `count` things, so that only `error` of the unknown thi
 
 ## Predict
 
-> How many bits for each thing do you need for an error of 1 in 100?
+> Halve the error, from 0.01 to 0.005. Do the bits double, or grow by less?
 
 ## Check
 

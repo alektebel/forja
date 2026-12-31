@@ -72,7 +72,8 @@ def _near(name, got, want, why="", rtol=1e-9):
     assert got is not None and not isinstance(got, (list, tuple, dict)), f"{name} should be {_short(want)}; got {_short(got)}{why}"
     have, right = np.asarray(got), np.asarray(want)
     assert have.shape == right.shape, f"{name} should have the shape {right.shape}; got {have.shape}{why}"
-    if np.allclose(have, right, rtol=rtol, atol=1e-9):
+    scale = float(np.abs(right).max()) if right.size and right.dtype.kind in "fiu" else 0.0
+    if np.allclose(have, right, rtol=rtol, atol=max(1e-9, rtol * scale)):
         return
     if have.size > 4 and have.dtype.kind in "fiu" and right.dtype.kind in "fiu":
         at = np.unravel_index(np.argmax(np.abs(have - right)), have.shape)

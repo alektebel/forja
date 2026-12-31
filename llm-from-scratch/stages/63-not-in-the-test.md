@@ -4,11 +4,11 @@
 
 ## Context
 
-Lee and others found that 4.6% of C4's test pages had a near copy in its training data. When a copy is in both, the one in the training data goes.
+Lee and others found (with MinHash) that 4.6% of C4's validation pages had a near copy in its training data. When a copy is in both, the one in the training data goes.
 
 ## Your task
 
-Return the training lines that are not nearly the same as any test line. Compare words: alike is 1 - edits / (words of the longer one). Nearly the same means alike is more than `limit`.
+Return the training lines that are not nearly the same as any test line. Compare words: alike is 1 - edits / (words of the longer one). Nearly the same means alike is more than `limit`. Two empty lines are the same.
 
 ## Example
 
@@ -19,7 +19,7 @@ Return the training lines that are not nearly the same as any test line. Compare
 
 ## Predict
 
-> After this, the test loss goes up. Did the model get worse?
+> A training line has 7 words, and 1 of them differs from a test line. Does it go with the limit 0.9? Should it?
 
 ## Check
 

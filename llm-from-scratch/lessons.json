@@ -873,8 +873,8 @@
     "tags": [
       "clean"
     ],
-    "context": "Your GPT learned from a clean, made-up text. Real models learn from the web: `python3 web.py` shows a small one. FineWeb starts with the rules of C4: lines like 'Log in' or a cookie note belong to the website, not to the page.",
-    "task": "Return the text without its lines that have fewer than 3 words, or that contain one of NOTES. Ignore the case of the letters. Keep the other lines in order, joined with a line break.",
+    "context": "Your GPT learned from a clean, made-up text. Real models learn from the web: `python3 web.py` shows a small one. C4's rules, as FineWeb's code writes them: lines like 'Log in' or a cookie note belong to the website, not to the page.",
+    "task": "Return the text without its lines that have fewer than 3 words, or that contain one of the phrases in clean.NOTES (web.py has another list: not that one). Ignore the case of the letters. Keep the other lines in order, joined with a line break.",
     "example": ">>> drop_lines(\"Home\\nWe use cookies here.\\nmia has the red kite.\")\n'mia has the red kite.'",
     "predict": "A line says: 'my javascript book is great.' What happens to it, and is that good?",
     "hints": [
@@ -892,7 +892,7 @@
       "clean"
     ],
     "context": "Menus, tables and lists of links have short lines that do not end a sentence. FineWeb found these two rules by comparing pages that it removed with pages that it kept.",
-    "task": "Return True if at most 0.12 of the lines end with . ! or ? (spaces at the end do not count), or if at least 0.67 of them are shorter than 30 characters.",
+    "task": "Return True if at most 0.12 of the lines end with . ! or ? (spaces at the end do not count), or if at least 0.67 of them are shorter than 30 characters (as the line is, spaces included).",
     "example": ">>> is_list(\"Home\\nAbout\\nHome\\nThis is a sentence that is long enough to count.\")\nTrue",
     "predict": "A poem has short lines. What do these rules do with it?",
     "hints": [
@@ -909,8 +909,8 @@
     "tags": [
       "clean"
     ],
-    "context": "A page that says the same thing again and again teaches the model to repeat itself. Gopher measures it in characters, so that many short lines count less than one long one.",
-    "task": "Return the share of all characters that are in lines that came before in the same text. Every copy after the first counts. An empty text gives 0.",
+    "context": "A page that says the same thing again and again teaches the model to repeat itself. Gopher measures it in lines and in characters. FineWeb keeps the characters, with a limit of 0.1.",
+    "task": "Return the share of the characters of all lines (line breaks do not count) that are in lines that came before in the same text. Every copy after the first counts. An empty text gives 0.",
     "example": ">>> repeated_lines(\"abc\\nx\\nabc\")\n0.42857142857142855",
     "predict": "Which counts more: a line of 100 characters that comes twice, or 10 lines of 5 that come twice?",
     "hints": [
@@ -945,8 +945,8 @@
     "tags": [
       "clean"
     ],
-    "context": "Now put the rules together, in the order in which FineWeb uses them. The thresholds are those of FineWeb and Gopher. Each of them was chosen by training small models, not by reading pages.",
-    "task": "Return None for a page with \"{\" (code). Otherwise drop its lines. None if fewer than 5 . ! or ? are left, if it is a list, if more than 0.1 of it is repeated lines, or more than 0.15 repeated groups of 5 words. Else the text.",
+    "context": "Now put the rules together. The numbers are those of FineWeb's code (datatrove). Its own new rule, the 0.1 of repeated lines, FineWeb chose by training small models, not by reading pages.",
+    "task": "Return None for a page with \"{\" (code). Otherwise drop its lines, and judge what is left: None if it has fewer than 5 of the characters . ! ?, if it is a list, if more than 0.1 of it is repeated lines, or more than 0.15 repeated groups of 5 words. Else the text.",
     "example": ">>> tidy(\"Home\\nleo has the kite.\") is None\nTrue",
     "predict": "Why look for \"{\" before you drop lines, and the rest after?",
     "hints": [
@@ -964,9 +964,9 @@
       "copies"
     ],
     "context": "The web is full of copies. To find them, you must remember every group of words you have read: far too many for a set. A Bloom filter keeps a row of bits, and sets a few of them for each thing.",
-    "task": "Return (bits, marks) for `count` things, so that only `error` of the unknown things look known. marks = -ln(error) / ln(2). bits = -marks * count / ln(1 - error ** (1 / marks)). Round both up.",
+    "task": "Return (bits, marks) for `count` things, so that only `error` of the unknown things look known. marks = -ln(error) / ln(2). Round marks up first. Then bits = -marks * count / ln(1 - error ** (1 / marks)) with that marks, rounded up.",
     "example": ">>> bloom_shape(1000, 0.01)\n(9593, 7)",
-    "predict": "How many bits for each thing do you need for an error of 1 in 100?",
+    "predict": "Halve the error, from 0.01 to 0.005. Do the bits double, or grow by less?",
     "hints": [
       "math.log is ln. math.ceil rounds up.",
       "Compute marks first, rounded; then bits with that marks."
@@ -1111,12 +1111,12 @@
       "copies"
     ],
     "context": "Before training, the test must be taken out of the training data, or the model has seen the answers. But copies change a little: another name, a full stop more. Count the edits.",
-    "task": "Return the smallest number of changes that turn list (or text) a into b. A change adds, removes or replaces one thing. Fill the table row by row, keeping only the last row.",
+    "task": "The fewest changes (add, remove or replace one thing) that turn list or text a into b. Cell j of row i: the changes from a[:i] to b[:j]. Row 0 is 0, 1, ... len(b). A cell is the least of: above + 1, left + 1, above-left + (0 if a[i-1] == b[j-1] else 1). Return the last cell.",
     "example": ">>> edits(\"kitten\", \"sitting\")\n3",
     "predict": "How many changes from 'ab' to 'ba'?",
     "hints": [
-      "The first row is 0, 1, 2, ... len(b): from nothing to b.",
-      "A cell is the smallest of: above + 1, left + 1, above-left + (0 if the same, else 1)."
+      "Row i starts with i: from a[:i] to nothing takes i changes.",
+      "You need only the row above: old, row = row, [i]."
     ]
   },
   {
@@ -1128,10 +1128,10 @@
     "tags": [
       "copies"
     ],
-    "context": "Lee and others found that 4.6% of C4's test pages had a near copy in its training data. When a copy is in both, the one in the training data goes.",
-    "task": "Return the training lines that are not nearly the same as any test line. Compare words: alike is 1 - edits / (words of the longer one). Nearly the same means alike is more than `limit`.",
+    "context": "Lee and others found (with MinHash) that 4.6% of C4's validation pages had a near copy in its training data. When a copy is in both, the one in the training data goes.",
+    "task": "Return the training lines that are not nearly the same as any test line. Compare words: alike is 1 - edits / (words of the longer one). Nearly the same means alike is more than `limit`. Two empty lines are the same.",
     "example": ">>> clean_split([\"mia has the red kite.\", \"leo is in the park.\"], [\"mia has the blue kite.\"], 0.7)\n['leo is in the park.']",
-    "predict": "After this, the test loss goes up. Did the model get worse?",
+    "predict": "A training line has 7 words, and 1 of them differs from a test line. Does it go with the limit 0.9? Should it?",
     "hints": [
       "line.split() gives the words.",
       "max(len(a), len(b), 1) avoids 0 / 0."
@@ -1146,7 +1146,7 @@
     "tags": [
       "judge"
     ],
-    "context": "Rules only see the form. FineWeb-Edu asked a large model to grade 460,000 pages, then trained a small judge to grade the rest. DCLM did the same with fastText. Both read words and pairs of words.",
+    "context": "Rules only see the form. FineWeb-Edu had a large model grade 460,000 pages, then trained a small judge on their embeddings. DCLM trained fastText, which reads words and pairs of words, to tell good answers from web pages. Ours reads like fastText.",
     "task": "Return all words of the text, then all pairs of neighbours, each pair joined with one space.",
     "example": ">>> features(\"not good at all\")\n['not', 'good', 'at', 'all', 'not good', 'good at', 'at all']",
     "predict": "'not good' and 'good not' have the same words. Why do the pairs help?",
@@ -1254,8 +1254,8 @@
     "tags": [
       "refine"
     ],
-    "context": "Now the whole way. The order matters: the judge should only see clean pages, and copies are cheaper to find among few pages.",
-    "task": "Tidy the pages and drop those that are None. Grade the clean ones, keep the best `share`, and drop copies. Take all lines of all pages, remove those near a test line, and return them joined with line breaks.",
+    "context": "Now the whole way, in the order of FineWeb and DCLM: rules, then copies, then the judge. The judge sees only clean pages, each once, so `share` is a share of different pages.",
+    "task": "Tidy the pages and drop those that are None. Drop copies (with the default forget). Grade what is left and keep the best `share`. Take all lines of all pages, remove those near a test line, and return them joined with line breaks.",
     "example": ">>> import corpus\n>>> text = refine(web.pages()[:200], study(web.GRADED), 0.5, corpus.VAL_TEXT.splitlines())\n>>> \"cookies\" in text, \"buy the best\" in text\n(False, False)",
     "predict": "Which step removes the most, and which one was the most expensive?",
     "hints": [
@@ -1273,11 +1273,11 @@
       "refine"
     ],
     "context": "A filter is good if a model learns more from it. So train the same small model, for the same number of steps, once on each text, and look at the loss on text that was in neither.",
-    "task": "For each seed: a new model init_params(cfg, seed), trained with train(..., steps, seed=seed), then its loss on `test` with evaluate and cfg.context. cfg is Config(vocab=vocab). Return the mean of the losses.",
-    "example": ">>> ids = list(range(40)) * 10\n>>> 0 < try_out(ids, ids[:100], 40, steps=2, seeds=(0,)) < 4\nTrue",
+    "task": "For each seed: a new model init_params(cfg, seed), trained with train(..., steps, seed=seed), then its loss on `test` with evaluate and cfg.context. Return the mean of the losses.",
+    "example": ">>> ids = list(range(40)) * 10\n>>> 0 < try_out(ids, ids[:100], Config(vocab=40), steps=2, seeds=(0,)) < 4\nTrue",
     "predict": "Two filters differ by 0.01 in loss. What do you need before you believe it?",
     "hints": [
-      "from engine import Config, init_params; from train import train, evaluate.",
+      "from engine import init_params; from train import train, evaluate.",
       "Each seed starts a new model."
     ]
   },
@@ -1400,7 +1400,7 @@
     ],
     "context": "DSA (DeepSeek V3.2) keeps every key, but a token reads only k of them. A small indexer chooses: a few heads with ReLU, and one key per token for all heads. It costs O(T^2) too, but very little.",
     "task": "On arrays. k = x @ w[\"index_key\"] (B, T, D). q = x @ w[\"index_query\"], as (B, T, J, D). For each query t, key s: the sum over heads j of (x @ w[\"index_weight\"])[t, j] * relu(q[t, j] . k[s]).",
-    "example": ">>> w = {\"index_key\": np.ones((2, 1)), \"index_query\": np.ones((2, 2)), \"index_weight\": np.ones((2, 2))}\n>>> index_scores(np.ones((1, 2, 2)), w)\narray([[[8., 8.],\n        [8., 8.]]])",
+    "example": ">>> w = {\"index_key\": np.ones((2, 1)), \"index_query\": np.ones((2, 2)), \"index_weight\": np.ones((2, 2))}\n>>> index_scores(np.ones((1, 2, 2)), w)\narray([[[16., 16.],\n        [16., 16.]]])",
     "predict": "Why ReLU, and not softmax?",
     "hints": [
       "np.einsum(\"btjd,bsd->btjs\", q, k) makes all dots.",

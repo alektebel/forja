@@ -8,13 +8,13 @@ A filter is good if a model learns more from it. So train the same small model, 
 
 ## Your task
 
-For each seed: a new model init_params(cfg, seed), trained with train(..., steps, seed=seed), then its loss on `test` with evaluate and cfg.context. cfg is Config(vocab=vocab). Return the mean of the losses.
+For each seed: a new model init_params(cfg, seed), trained with train(..., steps, seed=seed), then its loss on `test` with evaluate and cfg.context. Return the mean of the losses.
 
 ## Example
 
 ```python
 >>> ids = list(range(40)) * 10
->>> 0 < try_out(ids, ids[:100], 40, steps=2, seeds=(0,)) < 4
+>>> 0 < try_out(ids, ids[:100], Config(vocab=40), steps=2, seeds=(0,)) < 4
 True
 ```
 
