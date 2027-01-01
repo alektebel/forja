@@ -28,4 +28,4 @@ rng = Random(seed), state = new_state. Each step: prompt = rng.choice. `group` a
 forja test llm-from-scratch --stage 110
 ```
 
-You finished the course.
+Next: `forja stage llm-from-scratch 111`

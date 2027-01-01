@@ -124,6 +124,11 @@ def run(prompt):
         show("then" if name.startswith("100") else "", f"{name:<24} {accuracy(model, cfg, sums, stop):.0%}")
     show("no signal", f"{sum(m in (0.0, 1.0) for m in means) / len(means):.0%} of GRPO's groups were all right or all wrong")
 
+    from whole import end_to_end
+    before, after = end_to_end(cfg, merges, corpus.VAL_TEXT, sums, stop)
+    show("end to end", f"the web, refined -> pretrained: loss on stories {before['loss']:.2f}, sums {before['sums']:.0%}")
+    show("", f"tuned with replay, then GRPO:  loss on stories {after['loss']:.2f}, sums {after['sums']:.0%}")
+
 
 if __name__ == "__main__":
     # The space after a word belongs to its token, so a prompt must end with one.

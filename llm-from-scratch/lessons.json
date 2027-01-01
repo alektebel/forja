@@ -1994,5 +1994,113 @@
       "np.array(advantages(rewards))[:, None]",
       "token_logprobs(forward(params, cfg, x), y) inside the inner loop: the new policy."
     ]
+  },
+  {
+    "id": 111,
+    "file": "whole.py",
+    "title": "The web, as tokens",
+    "target": "web_ids",
+    "optional": false,
+    "tags": [
+      "whole"
+    ],
+    "context": "Until now each part had its own small model. Now one chain: the web, cleaned as in stage 70, becomes the pretraining text of the model that is then tuned.",
+    "task": "Return encode(refine(web.pages(), study(web.GRADED), share, test), merges).",
+    "example": ">>> callable(web_ids)\nTrue",
+    "predict": "The story model learned from corpus.py. This one learns from the web. Which will have the lower loss on corpus.VAL_TEXT?",
+    "hints": [
+      "refine is in refine.py, study in judge.py.",
+      "One line."
+    ]
+  },
+  {
+    "id": 112,
+    "file": "whole.py",
+    "title": "A new model",
+    "target": "pretrain",
+    "optional": false,
+    "tags": [
+      "whole"
+    ],
+    "context": "Pretraining from nothing, on those ids.",
+    "task": "params = init_params(cfg, seed); train(params, cfg, ids, steps, seed=seed); return params.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> sorted(pretrain(list(range(11)) * 8, cfg, 2))[:2]\n['blocks', 'embed']",
+    "predict": "Plain attention, and not MLA or a window. Why, after stage 86?",
+    "hints": [
+      "init_params is in engine.py.",
+      "train changes params itself."
+    ]
+  },
+  {
+    "id": 113,
+    "file": "whole.py",
+    "title": "Do not forget",
+    "target": "replay",
+    "optional": false,
+    "tags": [
+      "whole"
+    ],
+    "context": "Fine-tuning on sums only makes the model forget the language: its loss on stories goes from 0.6 to 17. Mix pieces of the pretraining text into the fine-tuning data.",
+    "task": "rng = Random(seed). `count` times: start = rng.randrange(len(ids) - length - 1); add the pair ([ids[start]], ids[start + 1:start + 1 + length]). Return the pairs.",
+    "example": ">>> replay(list(range(50)), 2, 3, seed=0)\n[([24], [25, 26, 27]), ([26], [27, 28, 29])]",
+    "predict": "The answer of a replayed pair is the text itself. What does the mask grade in it?",
+    "hints": [
+      "The prompt is one token: the answer is graded all but nothing.",
+      "randrange(n) gives 0 to n - 1."
+    ]
+  },
+  {
+    "id": 114,
+    "file": "whole.py",
+    "title": "Tune, then reinforce",
+    "target": "post_train",
+    "optional": false,
+    "tags": [
+      "whole"
+    ],
+    "context": "SFT first, on the sums and the replayed text. Then GRPO on the sums alone, with ref a copy of the model after SFT.",
+    "task": "tuned = copy.deepcopy(params). sft(tuned, cfg, sums + old, sft_steps). score(p, a) = reward(decode(p, merges), decode(a, merges)). grpo(tuned, a copy of tuned, cfg, the prompts of sums, score, rl_steps, stop). Return tuned.",
+    "example": ">>> callable(post_train)\nTrue",
+    "predict": "Why is ref the model after SFT, and not the pretrained one?",
+    "hints": [
+      "list(sums) + list(old) joins them.",
+      "deepcopy ref AFTER sft."
+    ]
+  },
+  {
+    "id": 115,
+    "file": "whole.py",
+    "title": "Two numbers",
+    "target": "scorecard",
+    "optional": false,
+    "tags": [
+      "whole"
+    ],
+    "context": "What the chain is worth: the loss on text it never saw, and the share of sums right.",
+    "task": "Return {\"loss\": evaluate(params, cfg, val, cfg.context), \"sums\": accuracy(params, cfg, sums, stop)}.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> sorted(scorecard(init_params(cfg), cfg, list(range(11)) * 6, [([1], [2])], 2))\n['loss', 'sums']",
+    "predict": "A model gets all the sums right and its loss on stories is 17. Is it a good model?",
+    "hints": [
+      "evaluate is in train.py, accuracy in tune.py.",
+      "One line."
+    ]
+  },
+  {
+    "id": 116,
+    "file": "whole.py",
+    "title": "The whole way",
+    "target": "end_to_end",
+    "optional": false,
+    "tags": [
+      "whole"
+    ],
+    "context": "Everything, once: the web cleaned, a model pretrained on it, tuned with replay, reinforced. `python3 llm.py` ends with it.",
+    "task": "val = encode(val_text, merges). ids = web_ids(merges, val_text.splitlines()). base = pretrain(ids, cfg, steps[0]). tuned = post_train(base, ..., steps[1], steps[2], replay(ids, keep, 40)). Return (scorecard of base, scorecard of tuned).",
+    "example": ">>> callable(end_to_end)\nTrue",
+    "predict": "Which step would you change first to get both numbers better?",
+    "hints": [
+      "Keep the test lines out of the web: that is why web_ids gets them.",
+      "Your functions of this file, in order."
+    ]
   }
 ]

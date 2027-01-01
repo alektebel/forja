@@ -2149,4 +2149,130 @@ def s110():
     assert np.allclose(_flat(ref), _flat(params)), "ref must never change."
 
 
-CHECKS = [globals()[f"s{i:02d}"] for i in range(1, 111)]
+# --- whole.py -------------------------------------------------------------------
+
+def _merges():
+    import corpus
+    from tokenizer import train_bpe
+    return train_bpe(corpus.TRAIN_TEXT[:3000], 20)
+
+
+def s111():
+    import corpus
+    import web
+    import whole
+    from judge import study
+    from refine import refine
+    from tokenizer import encode
+    merges, test = _merges(), corpus.VAL_TEXT.splitlines()[:5]
+    few = web.pages()[:150]
+    got = _patched("web", "pages", lambda seed=0: few, lambda: whole.web_ids(merges, test, 0.5))
+    want = encode(refine(few, study(web.GRADED), 0.5, test), merges)
+    assert list(got) == want, (
+        "The ids of refine(web.pages(), study(web.GRADED), share, test), encoded with merges.")
+
+
+def s112():
+    import numpy as np
+    from engine import init_params
+    from train import train
+    from whole import pretrain
+    cfg, _ = _tiny()
+    ids = [(i * 7) % 11 for i in range(80)]
+    got = pretrain(ids, cfg, 3, seed=2)
+    want = init_params(cfg, 2)
+    train(want, cfg, ids, 3, seed=2)
+    assert isinstance(got, dict) and "embed" in got, "Return the weights."
+    assert np.allclose(_flat(got), _flat(want)), "New weights with init_params(cfg, seed), then train with the same seed."
+
+
+def s113():
+    from random import Random
+    from whole import replay
+    ids = list(range(100, 160))
+    got = replay(ids, 4, 5, seed=3)
+    rng, want = Random(3), []
+    for _ in range(4):
+        s = rng.randrange(len(ids) - 5 - 1)
+        want.append(([ids[s]], ids[s + 1:s + 6]))
+    assert [(list(p), list(a)) for p, a in got] == want, (
+        f"Each piece: start = rng.randrange(len(ids) - length - 1); prompt [ids[start]], answer the next "
+        f"`length` ids. Got {got!r}")
+    assert all(len(a) == 5 for _, a in replay(list(range(7)), 20, 5)), "Every answer has exactly `length` ids."
+
+
+def s114():
+    import numpy as np
+    import whole
+    from tokenizer import encode
+    cfg, params = _tiny()
+    merges = {}
+    sums = [(encode("3+4=", merges), encode("7.", merges))]
+    old = [([1], [2, 3])]
+    seen = {}
+
+    def fake_sft(p, c, pairs, steps, **_):
+        seen["sft"] = (p, list(pairs), steps)
+        p["norm"].data = p["norm"].data + 1.0
+
+    def fake_grpo(p, ref, c, prompts, score, steps, stop, **_):
+        seen["grpo"] = (p, ref, prompts, score, steps, stop)
+        seen["ref_same"] = np.allclose(_flat(ref), _flat(p)) and ref is not p
+    before = _flat(params).copy()
+    got = _patched("whole", "sft", fake_sft, lambda: _patched(
+        "whole", "grpo", fake_grpo, lambda: whole.post_train(params, cfg, sums, merges, 46, 7, 9, old)))
+    assert np.allclose(_flat(params), before), "Work on a copy: the pretrained model must stay as it was."
+    assert "sft" in seen and seen["sft"][0] is got, "sft the copy you return."
+    assert seen["sft"][1] == sums + old and seen["sft"][2] == 7, "sft on the sums AND the replayed pairs, for sft_steps."
+    p, ref, prompts, score, steps, stop = seen["grpo"]
+    assert p is got and seen["ref_same"], "grpo the same copy, with ref a copy of it made AFTER sft."
+    assert [list(q) for q in prompts] == [sums[0][0]] and steps == 9 and stop == 46, (
+        "grpo on the prompts of the sums, for rl_steps, with the stop token.")
+    try:
+        right, wrong = score(sums[0][0], sums[0][1]), score(sums[0][0], encode("8.", merges))
+    except (ValueError, TypeError) as error:
+        raise AssertionError(f"score(prompt ids, answer ids) must decode both to text for reward(): {error}")
+    assert right == 1.0 and wrong == 0.0, "score(prompt ids, answer ids) is reward() of the two, decoded to text."
+
+
+def s115():
+    import numpy as np
+    from train import evaluate
+    from tune import accuracy
+    from whole import scorecard
+    cfg, params = _tiny()
+    val = [(i * 3) % 11 for i in range(40)]
+    sums = [([1, 2], [3, 4]), ([5], [6])]
+    got = scorecard(params, cfg, val, sums, 4)
+    want = {"loss": evaluate(params, cfg, val, cfg.context), "sums": accuracy(params, cfg, sums, 4)}
+    assert isinstance(got, dict) and set(got) == {"loss", "sums"}, f"A dict with 'loss' and 'sums'; got {got!r}"
+    assert np.isclose(got["loss"], want["loss"]) and got["sums"] == want["sums"], (
+        "loss: evaluate on val with cfg.context; sums: accuracy with the stop token.")
+
+
+def s116():
+    import whole
+    calls = []
+    fakes = {
+        "web_ids": lambda merges, test, share=0.45: calls.append(("web_ids", test)) or [5, 6, 7],
+        "pretrain": lambda ids, cfg, steps, seed=0: calls.append(("pretrain", ids, steps)) or "base",
+        "replay": lambda ids, count, length, seed=0: calls.append(("replay", ids, count, length)) or ["old"],
+        "post_train": lambda p, cfg, sums, merges, stop, a, b, old=(): calls.append(("post", p, a, b, list(old))) or "tuned",
+        "scorecard": lambda p, cfg, val, sums, stop: (p, list(val)),
+    }
+
+    def run(names):
+        if not names:
+            return whole.end_to_end("cfg", {}, "ab\ncd", ["sum"], 9, (1, 2, 3), 4)
+        return _patched("whole", names[0], fakes[names[0]], lambda: run(names[1:]))
+    got = run(list(fakes))
+    want_val = [97, 98, 10, 99, 100]
+    assert got == (("base", want_val), ("tuned", want_val)), (
+        f"Return the scorecards of the pretrained and of the tuned model, on val_text encoded; got {got!r}")
+    assert ("web_ids", ["ab", "cd"]) in calls, "web_ids must keep out the lines of val_text."
+    assert ("pretrain", [5, 6, 7], 1) in calls, "pretrain on the web ids for steps[0]."
+    assert ("replay", [5, 6, 7], 4, 40) in calls, "replay `keep` pieces of 40 tokens of the web ids."
+    assert ("post", "base", 2, 3, ["old"]) in calls, "post_train the base, steps[1] and steps[2], with the replayed pairs."
+
+
+CHECKS = [globals()[f"s{i:02d}"] for i in range(1, 117)]

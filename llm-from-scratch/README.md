@@ -47,6 +47,7 @@ NumPy (`pip install numpy`). In the browser both are already there.
 | 87-96 | `tune.py` | Supervised fine-tuning: prompt and answer, a loss on the answer only, one step for any loss, greedy answers and accuracy |
 | 97-102 | `prefer.py` | Preferences: Bradley-Terry, DPO, pairs from the model's own mistakes, and DPO's failure with its fix (RPO) |
 | 103-110 | `reinforce.py` | RLVR with GRPO: a reward a program checks, group advantages, PPO's clip, DeepSeekMath's KL, the loop |
+| 111-116 | `whole.py` | **The whole way as one chain**: the refined web, pretraining on it, SFT with replay, GRPO, one scorecard |
 
 Given, not exercises: `corpus.py` (the text), `web.py` (a small, dirty web around the same
 stories), `engine.py` (arrays with gradients) and `llm.py` (the program). To build the engine too, take `autograd-from-scratch`.
@@ -156,6 +157,30 @@ for training and grading. Nothing here says the model can add numbers it has not
 DPO and GRPO need smaller steps than SFT (0.001 and 0.0001 against 0.01): with Adam every weight
 moves about lr per step, and with noisy RL gradients a large lr is a random walk. At 0.003,
 GRPO made the model worse.
+
+## The whole way
+
+Until stage 110 each part trains its own small model. Stages 111 to 116 chain them: the web,
+refined as in stage 70 (with the test lines kept out), pretrains a new model; it is tuned on the
+sums and reinforced with GRPO. `llm.py` ends with:
+
+```
+  end to end   the web, refined -> pretrained: loss on stories 0.62, sums 0%
+               tuned with replay, then GRPO:  loss on stories 1.19, sums 86%
+```
+
+Without replay the same chain gets 98% of the sums, and its loss on stories goes to 17.5: it
+forgot the language. The forgetting comes from SFT; GRPO, held near its reference by the KL term,
+barely moves the loss:
+
+| pieces of the web mixed into SFT | loss on stories (0.62 before) | sums after SFT | after GRPO |
+|---|---|---|---|
+| none | 17.2 | 80% | 98% |
+| 100 | 1.91 | 62% | 92% |
+| 300 | 1.17 | 53% | 86% |
+
+Replay keeps much of the language, not all of it, and costs sums. One seed; the same caution as
+above.
 
 ## Where it stops
 
