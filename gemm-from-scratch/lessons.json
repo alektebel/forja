@@ -1,0 +1,290 @@
+[
+ {
+  "id": 1,
+  "file": "gemm.c",
+  "title": "Where a number lives",
+  "target": "at",
+  "optional": false,
+  "tags": [
+   "gemm"
+  ],
+  "context": "A matrix in memory is one long row of numbers. Row-major: row 0 first, then row 1. Every function here uses this.",
+  "task": "Return the position of element (i, j) in a row-major matrix with `cols` columns: i * cols + j.",
+  "example": "at(2, 3, 5)   // 13: two rows of 5, then 3 more",
+  "predict": "In a 1000 x 1000 matrix, how far apart in memory are (0, 0) and (1, 0)?",
+  "hints": [
+   "Rows come one after the other.",
+   "One line."
+  ]
+ },
+ {
+  "id": 2,
+  "file": "gemm.c",
+  "title": "Start from nothing",
+  "target": "zero",
+  "optional": false,
+  "tags": [
+   "gemm"
+  ],
+  "context": "Every gemm_* sets C, it does not add to it. The faster ones add up pieces, so first C must be all zero.",
+  "task": "Set x[0] to x[n - 1] to 0.0f. Nothing past n.",
+  "example": "float x[3] = {1, 2, 3}; zero(x, 2);   // {0, 0, 3}",
+  "predict": "Why not rely on C being zero already?",
+  "hints": [
+   "A for loop.",
+   "memset(x, 0, n * sizeof(float)) also works for floats: 0.0f is all zero bits."
+  ]
+ },
+ {
+  "id": 3,
+  "file": "gemm.c",
+  "title": "Three loops",
+  "target": "gemm_naive",
+  "optional": false,
+  "tags": [
+   "gemm"
+  ],
+  "context": "C[i][j] is the sum over k of A[i][k] * B[k][j]: 2 M N K operations. This is the baseline every faster version must agree with.",
+  "task": "For each i and j: sum A[at(i, k, K)] * B[at(k, j, N)] over k, then store the sum in C[at(i, j, N)].",
+  "example": "gemm_naive(1, 1, 2, (float[]){1, 2}, (float[]){3, 4}, C);   // C[0] = 1*3 + 2*4 = 11",
+  "predict": "The inner loop reads B down a column: each number N floats after the last. What does the cache think of that?",
+  "hints": [
+   "The sum is a local float, set to 0 for each (i, j).",
+   "A has K columns, B has N, C has N."
+  ]
+ },
+ {
+  "id": 4,
+  "file": "gemm.c",
+  "title": "Change the order",
+  "target": "gemm_ikj",
+  "optional": false,
+  "tags": [
+   "gemm"
+  ],
+  "context": "The same additions in the order i, k, j: now the inner loop walks along a row of B and a row of C, one float after the other. The compiler can use vector instructions on it.",
+  "task": "zero(C, M * N). For i, then k: a = A[at(i, k, K)], and for every j: C[at(i, j, N)] += a * B[at(k, j, N)].",
+  "example": "// same C as gemm_naive, about 10 times faster at 512 x 512",
+  "predict": "Not one multiplication fewer. Where does the speed come from?",
+  "hints": [
+   "Take a out of the inner loop.",
+   "C is added to: it must start at zero."
+  ]
+ },
+ {
+  "id": 5,
+  "file": "gemm.c",
+  "title": "One tile",
+  "target": "tile",
+  "optional": false,
+  "tags": [
+   "gemm"
+  ],
+  "context": "At 1024 x 1024, a row of B no longer stays in cache until it is used again. Work in tiles small enough to stay there.",
+  "task": "For i from i0, k from k0, j from j0, each for at most `size` and not past M, K, N: C[i][j] += A[i][k] * B[k][j], in the order i, k, j.",
+  "example": "tile(M, N, K, A, B, C, 0, 0, 0, 64);   // adds the top-left 64 x 64 x 64 piece",
+  "predict": "A tile at the last rows of the matrix is shorter. What breaks if you forget that?",
+  "hints": [
+   "iend = the smaller of i0 + size and M; the same for j and k.",
+   "The loops of gemm_ikj, between bounds."
+  ]
+ },
+ {
+  "id": 6,
+  "file": "gemm.c",
+  "title": "All the tiles",
+  "target": "gemm_tiled",
+  "optional": false,
+  "tags": [
+   "gemm"
+  ],
+  "context": "The result is the sum of every tile. The order i0, k0, j0 reuses a tile of A across a row of tiles of B.",
+  "task": "zero(C, M * N), then for i0, k0, j0 in steps of size: tile(M, N, K, A, B, C, i0, j0, k0, size).",
+  "example": "gemm_tiled(M, N, K, A, B, C, 64);",
+  "predict": "Which size should you try first, and why not 1000?",
+  "hints": [
+   "Three loops, steps of size.",
+   "The tile function already stops at the edges."
+  ]
+ },
+ {
+  "id": 7,
+  "file": "gemm.c",
+  "title": "Keep the sums in registers",
+  "target": "block_4x8",
+  "optional": false,
+  "tags": [
+   "gemm"
+  ],
+  "context": "Each number of C loaded and stored once per k costs memory traffic. Compute a 4 x 8 block in 32 local sums across all of k, and store it once. lda, ldb, ldc say how far apart rows are.",
+  "task": "float acc[4][8] = {{0}}. For each k, row r, column c: acc[r][c] += A[r * lda + k] * B[k * ldb + c]. Then copy each acc[r] to C[r * ldc].",
+  "example": "block_4x8(K, &A[at(i, 0, K)], K, &B[j], N, &C[at(i, j, N)], N);",
+  "predict": "32 sums fit in the registers of an AVX2 CPU as 4 vectors of 8. Will the compiler see that?",
+  "hints": [
+   "memcpy(&C[r * ldc], acc[r], sizeof acc[r])",
+   "A points at row i, B at column j: the block starts at 0 in both."
+  ]
+ },
+ {
+  "id": 8,
+  "file": "gemm.c",
+  "title": "All the blocks",
+  "target": "gemm_blocks",
+  "optional": false,
+  "tags": [
+   "gemm"
+  ],
+  "context": "C is made of 4 x 8 blocks when M is a multiple of 4 and N of 8. (Edges are left out on purpose: they are more code, not a new idea.)",
+  "task": "For i in steps of 4 and j in steps of 8: block_4x8(K, &A[at(i, 0, K)], K, &B[j], N, &C[at(i, j, N)], N).",
+  "example": "// the same C as gemm_naive",
+  "predict": "Measure it with bench.py. Faster or slower than gemm_ikj, and why?",
+  "hints": [
+   "Two loops.",
+   "lda is K, ldb and ldc are N."
+  ]
+ },
+ {
+  "id": 9,
+  "file": "gemm.c",
+  "title": "Say it yourself: AVX2",
+  "target": "block_avx",
+  "optional": false,
+  "tags": [
+   "gemm"
+  ],
+  "context": "The compiler did not turn the 32 sums into 4 registers. Write them: __m256 holds 8 floats, _mm256_fmadd_ps(a, b, c) is a * b + c on all 8 in one instruction.",
+  "task": "acc[4] of __m256, zero. For each k: b = _mm256_loadu_ps(&B[k * ldb]); each row r: acc[r] = fmadd(_mm256_set1_ps(A[r * lda + k]), b, acc[r]). Store each acc[r] at C[r * ldc].",
+  "example": "// the same block as block_4x8",
+  "predict": "Per k: one load of B, four broadcasts of A, four fmadds. What limits it now?",
+  "hints": [
+   "_mm256_setzero_ps() for the zeros.",
+   "_mm256_storeu_ps(&C[r * ldc], acc[r])"
+  ]
+ },
+ {
+  "id": 10,
+  "file": "gemm.c",
+  "title": "All the AVX blocks",
+  "target": "gemm_avx",
+  "optional": false,
+  "tags": [
+   "gemm"
+  ],
+  "context": "gemm_blocks with the new block. At 512 it flies. At 1024, reading 8 floats from rows N floats apart touches a new page each k.",
+  "task": "As gemm_blocks, calling block_avx.",
+  "example": "// the same C; bench.py: compare 512 and 1024",
+  "predict": "Why would the same code be 5 times slower per operation at 1024 than at 512?",
+  "hints": [
+   "Copy gemm_blocks.",
+   "Change one name."
+  ]
+ },
+ {
+  "id": 11,
+  "file": "gemm.c",
+  "title": "Copy once, read many times",
+  "target": "pack",
+  "optional": false,
+  "tags": [
+   "gemm"
+  ],
+  "context": "The block reads 8 columns of B, far apart. Copy them once into a small panel where they are side by side, and every block down the rows reads it from cache.",
+  "task": "For each k: copy B[at(k, j, N)] .. the next 7 into panel[k * 8] .. the next 7.",
+  "example": "pack(N, K, B, panel, 16);   // panel = columns 16 to 23 of B, row after row",
+  "predict": "The copy costs K * 8 loads and stores. How many times is the panel then read?",
+  "hints": [
+   "memcpy of 8 floats per row.",
+   "The panel has 8 numbers per row."
+  ]
+ },
+ {
+  "id": 12,
+  "file": "gemm.c",
+  "title": "Use the panel",
+  "target": "gemm_packed",
+  "optional": false,
+  "tags": [
+   "gemm"
+  ],
+  "context": "For each 8 columns: pack, then go down all the rows with block_avx reading the panel. Its rows are 8 apart, not N.",
+  "task": "For j in steps of 8: pack(N, K, B, panel, j); for i in steps of 4: block_avx(K, &A[at(i, 0, K)], K, panel, 8, &C[at(i, j, N)], N).",
+  "example": "gemm_packed(M, N, K, A, B, C, panel);   // panel: K * 8 floats",
+  "predict": "At 512 it is hardly faster than gemm_avx. At 1024?",
+  "hints": [
+   "ldb is 8 now.",
+   "Pack before the loop over i."
+  ]
+ },
+ {
+  "id": 13,
+  "file": "gemm.c",
+  "title": "Every core",
+  "target": "gemm_threads",
+  "optional": false,
+  "tags": [
+   "gemm"
+  ],
+  "context": "Blocks in different rows never touch the same C. Share the loop over i among threads with OpenMP: one line.",
+  "task": "gemm_packed, with #pragma omp parallel for on the line above the loop over i. Pack before it, by one thread.",
+  "example": "// 4 cores: about 3 times gemm_packed",
+  "predict": "Why put the pragma on the loop over i, not over j?",
+  "hints": [
+   "The pragma goes on the line just above a for.",
+   "The panel is shared: every thread only reads it."
+  ]
+ },
+ {
+  "id": 14,
+  "file": "gemm.c",
+  "title": "A bigger block",
+  "target": "block_6x16",
+  "optional": false,
+  "tags": [
+   "gemm"
+  ],
+  "context": "AVX2 has 16 registers. A 6 x 16 block uses 12 for sums and 2 for B: each load of B now serves 6 rows, and each broadcast of A 2 vectors.",
+  "task": "acc[6][2] of __m256, zero. For each k: b0, b1 = the 16 floats at B[k * ldb]; each row r: a = set1(A[r * lda + k]); acc[r][0] += a * b0, acc[r][1] += a * b1. Store all.",
+  "example": "// the same numbers as two block_avx side by side, for 6 rows",
+  "predict": "Why 6 x 16 and not 8 x 16?",
+  "hints": [
+   "b1 is _mm256_loadu_ps(&B[k * ldb + 8]).",
+   "Store acc[r][1] at C[r * ldc + 8]."
+  ]
+ },
+ {
+  "id": 15,
+  "file": "gemm.c",
+  "title": "A wider panel",
+  "target": "pack16",
+  "optional": false,
+  "tags": [
+   "gemm"
+  ],
+  "context": "The bigger block reads 16 columns at a time.",
+  "task": "As pack, with 16 columns: columns j to j + 15 of B into a K x 16 panel.",
+  "example": "pack16(N, K, B, panel, 0);",
+  "predict": "The panel is K * 16 * 4 bytes. At K = 1024, does it fit in L1 (48 KB)? In L2?",
+  "hints": [
+   "Change 8 to 16.",
+   "memcpy of 16 floats."
+  ]
+ },
+ {
+  "id": 16,
+  "file": "gemm.c",
+  "title": "Fast",
+  "target": "gemm_fast",
+  "optional": false,
+  "tags": [
+   "gemm"
+  ],
+  "context": "Put it all together: 16-wide panels, 6 x 16 blocks, threads. M a multiple of 6, N of 16.",
+  "task": "As gemm_threads, with pack16, steps of 16 for j, steps of 6 for i, block_6x16 and ldb 16.",
+  "example": "gemm_fast(M, N, K, A, B, C, panel);   // panel: K * 16 floats",
+  "predict": "bench.py shows OpenBLAS still faster. What does it do that you do not?",
+  "hints": [
+   "Copy gemm_threads.",
+   "Three numbers change: 8, 4 and the names."
+  ]
+ }
+]

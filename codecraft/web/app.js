@@ -119,7 +119,7 @@ const CATEGORY = {
   "deploy-and-debug": "Distributed", "kubernetes-from-scratch": "Distributed",
   "cicd-from-scratch": "Distributed", "terraform-from-scratch": "Distributed", "docker-from-scratch": "Distributed", "durable-execution-from-scratch": "Distributed",
   "consensus-from-scratch": "Distributed", "orchestration-from-scratch": "Distributed",
-  "failover-from-scratch": "Distributed", "distributed-training-from-scratch": "Distributed", "two-gpus-from-scratch": "Distributed",
+  "failover-from-scratch": "Distributed", "distributed-training-from-scratch": "Distributed", "two-gpus-from-scratch": "Distributed", "gemm-from-scratch": "Systems",
   "sandbox-capabilities-from-scratch": "Distributed", "agent-metrics-from-scratch": "Distributed",
   "fde-from-scratch": "Distributed",
 
@@ -444,6 +444,7 @@ const HOME_MORE = [
   ["durable-execution", "durable-execution-from-scratch", "Durable execution", "Distributed", "Replayable workflows", "durable"],
   ["distributed-training", "distributed-training-from-scratch", "Distributed training", "Distributed", "One GPT on many machines: DDP, FSDP, pipelines, survival", "disttrain"],
   ["two-gpus", "two-gpus-from-scratch", "Two GPUs", "Distributed", "Two cards that differ, on PCIe: measure, then share the work", "cuda"],
+  ["gemm", "gemm-from-scratch", "GEMM", "Systems", "One matrix multiply in C, from three loops toward OpenBLAS", "cuda"],
   ["tcp-ip", "tcp-ip-from-scratch", "TCP/IP", "Networking", "From bytes on a cable to a page for the real curl", "tcp"],
   ["websocket", "websocket-from-scratch", "WebSocket", "Networking", "Framing, masking, the upgrade", "websocket"],
   ["mqtt-broker", "mqtt-broker-from-scratch", "MQTT broker", "Networking", "Topics, QoS and retained messages", "mqtt"],

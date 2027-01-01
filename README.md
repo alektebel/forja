@@ -149,6 +149,7 @@ of the above, check the branch table in [codecraft/ROADMAP.md](codecraft/ROADMAP
 - **[cuda-from-scratch/](cuda-from-scratch/)** - CUDA parallel programming from basics to neural networks on GPU
   <sub>🔄 **needs checker + GPU** — templates + solutions (~3.8k lines) · slot G2</sub>
 - **[compiler-and-vgpu/](compiler-and-vgpu/)** - Two simulated machines and a compiler that draws one picture on both, in 56 one-function stages: 32-bit instructions, a CPU, a two-pass assembler, a recursive-descent parser, code generation, linear-scan register allocation with spilling, and a GPU whose lanes share one program counter, with divergence for `if` and `while`. Each result is checked by running your code (`python3 check.py`, `python3 run.py`)
+- **[gemm-from-scratch/](gemm-from-scratch/)** - One matrix multiplication in C, made faster one change at a time in 16 one-function stages: three loops, the order i, k, j, tiles, a 4 x 8 block of sums, the same block in AVX2 by hand, packed panels, OpenMP threads, a 6 x 16 block. `check.py` compiles your `gemm.c` and names what is wrong; `bench.py` measures each version against OpenBLAS. Needs gcc on Linux and an x86 CPU with AVX2. The GPU half, up to cuBLAS, is next.
   <sub>✅ **ready** — graded course</sub>
 
 ### Functional Programming & Formal Verification

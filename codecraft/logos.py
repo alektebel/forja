@@ -31,6 +31,7 @@ BY_COURSE = {
     "runtime-from-scratch": "runtime",
     "distributed-training-from-scratch": "disttrain",
     "two-gpus-from-scratch": "cuda",
+    "gemm-from-scratch": "cuda",
     "query-engine-from-scratch": "sql",
     "consensus-from-scratch": "consensus",
     "compression-from-scratch": "compress",

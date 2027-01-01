@@ -460,6 +460,15 @@ COURSE_INFO = {
         "level": "intermediate",
         "order": 34,
     },
+    "gemm-from-scratch": {
+        "title": "GEMM From Scratch",
+        "blurb": "One matrix multiplication, made fast one change at a time, in C: "
+                 "the loop order, tiles, a block of sums in registers, AVX2 by hand, "
+                 "packed panels, threads, then a bigger block, measured against "
+                 "OpenBLAS. Needs gcc and an x86 CPU with AVX2.",
+        "level": "advanced",
+        "order": 37,
+    },
     "docker-from-scratch": {
         "title": "Docker From Scratch",
         "blurb": "A container taken apart: layers and whiteouts, the overlay "

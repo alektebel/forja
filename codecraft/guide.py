@@ -142,7 +142,7 @@ def _render_micro_stage(course: dict, stage_id: int, meta: dict) -> str:
         lines.append("")
     if meta.get("example"):
         heading = "## Example" if meta["example"].startswith(">>>") else "## Example edit"
-        lines.extend([heading, "", "```python", meta["example"], "```", ""])
+        lines.extend([heading, "", "```" + _fence(meta.get("file", "")), meta["example"], "```", ""])
     lines.extend([
         "## Predict",
         "",
@@ -162,6 +162,11 @@ def _render_micro_stage(course: dict, stage_id: int, meta: dict) -> str:
     return "\n".join(lines)
 
 
+def _fence(file: str) -> str:
+    """The language of a code block, from the file the stage edits: Python unless it is C or CUDA."""
+    return {".c": "c", ".h": "c", ".cu": "cuda"}.get(file[file.rfind("."):] if "." in file else "", "python")
+
+
 def render_start(course: dict) -> str:
     """Stage-0 / onboarding page — the CodeCrafters 'first green' surface."""
     n = len(course["stages"])
@@ -175,7 +180,7 @@ def render_start(course: dict) -> str:
             "## Your first stage", "", first["context"], "", first["task"], "",
         ]
         if first.get("example"):
-            lines.extend(["```python", first["example"], "```", ""])
+            lines.extend(["```" + _fence(first.get("file", "")), first["example"], "```", ""])
         lines.extend([
             "Predict: " + first["predict"], "", "```bash",
             f"forja guide {course['name']} 1",

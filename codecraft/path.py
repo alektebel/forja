@@ -254,6 +254,14 @@ PHASES = [
          "kind": "legacy", "prereq": ["G1"],
          "why": "Kernels from vector add to a network. Needs a GPU and a checker "
                 "wrapper to join codecraft."},
+        {"id": "G15", "title": "GEMM From Scratch", "course": "gemm-from-scratch",
+         "kind": "ready", "prereq": ["G1"],
+         "why": "One matrix multiplication in C, made faster one change at a time: "
+                "three loops, the order i, k, j, tiles, a 4 x 8 block of sums, the "
+                "same block in AVX2 by hand, packed panels of B, OpenMP threads, "
+                "then a 6 x 16 block. 16 one-function stages; check.py compiles "
+                "your gemm.c, bench.py measures each version against OpenBLAS. "
+                "The GPU half, up to cuBLAS, comes next on your own cards."},
         {"id": "G3", "title": "CPU From Scratch", "course": "cpu-from-scratch",
          "kind": "ready", "prereq": ["G1"],
          "why": "Ten stages, all graded, on a provided ISA and assembler "
