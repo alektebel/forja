@@ -1,32 +1,36 @@
 # Solutions
 
-Finished, runnable versions of each stage. Read them *after* attempting — a
-solution read cold is just more prose.
+Finished versions of the nine files you write. Read them *after* attempting a stage.
 
-| File | Stage |
+| File | Stages |
 |---|---|
-| `stage_01.py` | The exact baseline and recall@k |
-| `stage_02.py` | dot / L2 / cosine, and the norm cache |
-| `stage_03.py` | k-means with k-means++ init |
-| `stage_04.py` | IVF: probing and ranking across lists |
-| `stage_05.py` | The frontier, and the query set |
-| `stage_06.py` | The HNSW graph, built not searched |
-| `stage_07.py` | The walk, and `ef` |
-| `stage_08.py` | Deletions by tombstone |
-| `stage_09.py` | int8 scalar quantization |
-| `stage_10.py` | The frontier report, and choosing |
+| `exact.py` | 1-6: dot, unit vectors, the exact scan, recall@k, the gold |
+| `measure.py` | 7-9: work per query, one timed call, median latency |
+| `kmeans.py` | 10-15: k-means with a k-means++ start |
+| `ivf.py` | 16-19: the inverted-file index and its bytes |
+| `tune.py` | 20-22: the frontier, tuning on one set, reporting on another |
+| `hnsw.py` | 23-35: the HNSW graph, its search, its bytes, tombstones |
+| `quant.py` | 36-39: int8 codes and the asymmetric search |
+| `filters.py` | 40-43: pre-filter, post-filter, over-fetch |
+| `compare.py` | 44: choose at equal recall |
 
-Stages 4–10 build on the earlier ones (`stage_04` imports `stage_03`, `stage_07`
-imports `stage_06`, and the measurement stages compare against `stage_01`'s
-exact index), so copying one over its template needs the earlier ones in place
-too.
-
-To compare a stage, copy it over the template and re-run the checker, then
-restore the template if you want to try again:
+Later files import earlier ones (`ivf.py` uses `kmeans.py` and `exact.py`), so to try one,
+copy it together with the ones before it:
 
 ```bash
-cp solutions/stage_07.py stage_07.py
-python3 codecraft/cli.py run vector-index-from-scratch
+cp solutions/exact.py solutions/measure.py solutions/kmeans.py solutions/ivf.py .
+python3 check.py 19
 ```
 
-All ten pass their checks with the standard library alone.
+Each file with a `__main__` block prints a measurement, for example `python3 ivf.py`:
+
+```
+nprobe  1: recall@10 0.737
+nprobe  2: recall@10 0.890
+nprobe  4: recall@10 0.957
+nprobe  8: recall@10 1.000
+nprobe 16: recall@10 1.000
+bytes per vector: 69.024
+```
+
+With every file in place, `python3 bench.py` prints the table in the course README.
