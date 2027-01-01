@@ -44,6 +44,9 @@ NumPy (`pip install numpy`). In the browser both are already there.
 | 64-69 | `judge.py` | A small model grades pages, and keeps the best |
 | 70-71 | `refine.py` | **Better data, not more steps**: the loss shows what cleaning is worth |
 | 72-86 | `heads.py` | GQA, MQA, MLA, DSA, windows and FlashAttention's tiles, and **what each costs in loss** |
+| 117-126 | `experts.py` | Mixture of experts: top-k routing, gates, the load of each expert, Switch's balance loss, DeepSeek V3's bias that only chooses |
+| 127-131 | `ahead.py` | Multi-token prediction as in DeepSeek V3: a block that knows the next token and guesses the one after; two tokens from one pass |
+| 132-136 | `looped.py` | One block run again and again, every pass readable, and a token that stops when it is sure |
 | 87-96 | `tune.py` | Supervised fine-tuning: prompt and answer, a loss on the answer only, one step for any loss, greedy answers and accuracy |
 | 97-102 | `prefer.py` | Preferences: Bradley-Terry, DPO, pairs from the model's own mistakes, and DPO's failure with its fix (RPO) |
 | 103-110 | `reinforce.py` | RLVR with GRPO: a reward a program checks, group advantages, PPO's clip, DeepSeekMath's KL, the loop |
@@ -115,6 +118,41 @@ not settled here; MHA against MLA is. At this size every number of the cache mat
 reports MLA as good as MHA at 236 billion weights, which this does not test. DSA is not in the
 table: at 48 tokens, choosing 8 of them saves nothing and the indexer learns nothing (it gets no
 gradient here; in DeepSeek V3.2 it learns from the main attention).
+
+## Experts, a look ahead, a loop
+
+Stages 117 to 136 add three ideas of recent models to the same small model. `llm.py` trains each
+200 steps and prints one seed. Four seeds of 600 steps tell more (loss on new stories, lower is better):
+
+| model | seed 0 | 1 | 2 | 3 | mean |
+|---|---|---|---|---|---|
+| dense, 2 blocks | 0.583 | 0.638 | 0.648 | 0.626 | 0.624 |
+| 4 experts, top 1 | 0.609 | 0.670 | 0.721 | 0.626 | 0.656 |
+| 4 experts, top 1, DeepSeek's bias | 0.635 | 0.643 | 0.662 | 0.669 | 0.652 |
+| dense + MTP (weight 0.3) | 0.631 | 0.606 | 0.731 | 0.637 | 0.651 |
+| 1 block | 0.607 | 0.648 | 0.644 | 0.660 | 0.640 |
+| 1 block, looped twice | 0.647 | 0.670 | 0.634 | 0.712 | 0.666 |
+| 1 block, looped 4 times | 0.657 | 0.623 | 0.652 | 0.678 | 0.652 |
+
+What holds:
+
+- **The balancing works.** Without it the busiest expert takes 32-57% of the tokens (25% is even);
+  with the bias of stage 125 it takes 26-34%, with no extra loss.
+- **Early exit is nearly free here.** The looped model, stopping when it is 50% sure, uses 1.3-1.4
+  of its 2 passes for the same loss to 0.002.
+- **The look-ahead learns its task:** it gets the token after next right about 70% of the time,
+  as often as the main model gets the next one. It is told the true next token; when writing it
+  would get its own guess.
+
+What does not: none of the three beats the dense model on loss. The seeds spread by about 0.03,
+the gaps are 0.02 to 0.04, so it is likely but not proven that they are worse **at this size**.
+That is what to expect: MoE pays off when weights are cheap and compute is not, MTP's gain in
+DeepSeek V3 is small and at a far larger scale, and looped models are meant for reasoning tasks,
+not for stories a bigram half predicts. A loop also does not beat the plain block with its own
+weights (0.666 and 0.652 against 0.640): one more pass is not one more block.
+
+MoE here runs every expert on every token (stage 121), so it saves nothing in time. It counts
+what a real dispatch would save.
 
 ## After pretraining
 

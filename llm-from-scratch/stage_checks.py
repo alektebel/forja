@@ -2275,4 +2275,337 @@ def s116():
     assert ("post", "base", 2, 3, ["old"]) in calls, "post_train the base, steps[1] and steps[2], with the replayed pairs."
 
 
-CHECKS = [globals()[f"s{i:02d}"] for i in range(1, 117)]
+# --- experts.py -----------------------------------------------------------------
+
+def _moe(experts=3):
+    import experts as ex
+    cfg, _ = _tiny()
+    return cfg, ex.weights(cfg, experts, seed=5)
+
+
+def s117():
+    import numpy as np
+    from experts import train_on
+    from model import forward
+    from train import cross_entropy, train
+    cfg, params = _tiny()
+    ids = [(i * 5 + i // 3) % 11 for i in range(90)]
+    mine, theirs = _copy(params), _copy(params)
+    got = train_on(mine, cfg, ids, 4, lambda p, x, y: cross_entropy(forward(p, cfg, x), y), lr=0.02, size=3, seed=6)
+    want = train(theirs, cfg, ids, 4, lr=0.02, size=3, seed=6)
+    assert isinstance(got, list) and np.allclose(got, want), (
+        f"With the loss of train(), train_on must give train()'s losses: {np.round(want, 4).tolist()}; got {got!r}")
+    assert np.allclose(_flat(mine), _flat(theirs)), (
+        "Same losses, other weights: the same starts (Random(seed)), warmup(step, lr, 20), one state, apply.")
+    seen = []
+    train_on(_copy(params), cfg, ids, 1, lambda p, x, y: seen.append((x, y)) or (p["norm"] * 1.0).sum())
+    assert seen and seen[0][0].shape == (8, cfg.context), "loss_of gets (params, x, y): `size` windows of cfg.context."
+
+
+def s118():
+    import numpy as np
+    from experts import top_k
+    scores = np.array([[[0.1, 0.9, 0.5, 0.2], [3.0, 1.0, 3.0, 2.0]]])
+    got = top_k(scores, 2)
+    want = [[[False, True, True, False], [True, False, True, False]]]
+    assert isinstance(got, np.ndarray) and got.dtype == bool, f"A bool array; got {type(got).__name__}"
+    assert got.tolist() == want, f"The 2 best of each token: {want}; got {got.tolist()}. On a tie, the first."
+    assert top_k(scores, 1).sum() == 2 and top_k(scores, 4).all(), "Exactly k per token."
+    assert top_k(np.array([[[0.0, 2.0, 2.0, 2.0]]]), 2).tolist() == [[[False, True, True, False]]], (
+        "On a tie, the first ones: argsort with kind='stable'.")
+
+
+def s119():
+    import numpy as np
+    from experts import gates
+    logits = _tensor((1, 2, 4), 40)
+    chosen = np.array([[[True, False, True, False], [False, False, False, True]]])
+    got = gates(logits, chosen)
+    e = np.where(chosen, np.exp(logits.data), 0.0)
+    want = e / e.sum(-1, keepdims=True)
+    assert _same(got, want), (
+        f"softmax over the chosen only, 0 elsewhere: {np.round(want, 3).tolist()}; got "
+        f"{np.round(getattr(got, 'data', got), 3).tolist()}")
+    problem = _learns(lambda: gates(logits, chosen), logits)
+    assert not problem, problem
+
+
+def s120():
+    import numpy as np
+    import experts as ex
+    from model import feedforward
+    cfg, params = _moe()
+    w = params["blocks"][0]
+    x = _tensor((1, 3, cfg.width), 41)
+    got = ex.expert(x, w, 2)
+    want = feedforward(x, {name: w[name].data[2] for name in ("up", "gate", "down")})
+    assert _same(got, want.data), "Expert 2 is feedforward with up[2], gate[2] and down[2]."
+    problem = _learns(lambda: ex.expert(x, w, 1), w["up"], x)
+    assert not problem, problem
+
+
+def s121():
+    import numpy as np
+    import experts as ex
+    cfg, params = _moe()
+    w = params["blocks"][0]
+    x = _tensor((1, 3, cfg.width), 42)
+    g = _tensor((1, 3, 3), 43)
+    got = ex.mixture(x, w, g)
+    want = sum(ex.expert(x, w, e).data * g.data[..., e:e + 1] for e in range(3))
+    assert _same(got, want), "Sum over ALL experts of expert(x, w, e) * g[..., e:e + 1]."
+    problem = _learns(lambda: ex.mixture(x, w, g), g, w["down"])
+    assert not problem, problem
+
+
+def s122():
+    import numpy as np
+    from experts import load
+    chosen = np.array([[[True, False, False], [True, False, False]], [[False, True, False], [True, False, False]]])
+    got = load(chosen)
+    assert np.allclose(got, [0.75, 0.25, 0.0]), f"3 of 4 choices went to expert 0: [0.75, 0.25, 0]; got {got!r}"
+    two = np.array([[[True, True, False], [True, False, True]]])
+    assert np.allclose(load(two), [0.5, 0.25, 0.25]), "With k = 2, divide by all the choices, 4, not by the tokens."
+
+
+def s123():
+    import numpy as np
+    from experts import balance_loss, top_k
+    logits = _tensor((2, 3, 4), 44)
+    chosen = top_k(logits.data, 1)
+    got = balance_loss(logits, chosen)
+    p = np.exp(logits.data) / np.exp(logits.data).sum(-1, keepdims=True)
+    f = chosen.reshape(-1, 4).sum(0) / chosen.sum()
+    want = 4 * (p.reshape(-1, 4).mean(0) * f).sum()
+    assert _same(got, want), f"E * sum of load * mean probability: {want:.5f}; got {float(getattr(got, 'data', got)):.5f}"
+    from engine import Tensor
+    even = balance_loss(Tensor(np.zeros((1, 4, 4))), np.eye(4, dtype=bool)[None])
+    assert _same(even, 1.0), "Perfectly even: the loss is 1, its smallest."
+    problem = _learns(lambda: balance_loss(logits, chosen), logits)
+    assert not problem, problem
+
+
+def s124():
+    import numpy as np
+    from experts import route
+    cfg, params = _moe()
+    w = params["blocks"][0]
+    x = _tensor((1, 4, cfg.width), 45)
+    logits, chosen = route(x, w, 1, np.zeros(3))
+    assert _same(logits, x.data @ w["router"].data), "The logits are x @ w['router']."
+    best = logits.data.argmax(-1)
+    bias = np.zeros(3)
+    bias[(best[0, 0] + 1) % 3] = 100.0
+    moved_logits, moved = route(x, w, 1, bias)
+    assert moved.sum() == 4 and moved[..., (best[0, 0] + 1) % 3].all(), "The choice is made on logits + bias."
+    assert _same(moved_logits, logits.data), "The bias moves the choice only: return the logits without it."
+    assert isinstance(moved_logits, __import__("engine").Tensor), "The logits stay a Tensor: the router learns through the gates."
+
+
+def s125():
+    import numpy as np
+    from experts import nudge
+    got = nudge(np.array([0.0, 0.5, 0.0, 0.0]), np.array([0.5, 0.25, 0.25, 0.0]), 0.1)
+    assert np.allclose(got, [-0.1, 0.5, 0.0, 0.1]), (
+        "Mean share 0.25: above it goes down by rate, below it goes up by rate, exactly at it stays. "
+        f"[-0.1, 0.5, 0, 0.1]; got {got!r}")
+
+
+def s126():
+    import numpy as np
+    import experts as ex
+    from model import embed, rmsnorm, self_attention
+    cfg, params = _moe()
+    ids = np.array([[1, 4, 2, 7, 3]])
+    biases = [np.zeros(3), np.array([0.0, 5.0, 0.0])]
+    seen = []
+    got = ex.moe_forward(params, cfg, ids, 1, biases, seen)
+    x, want_seen = embed(params["embed"], ids), []
+    for w, bias in zip(params["blocks"], biases):
+        x = x + self_attention(rmsnorm(x, w["norm1"]), w, cfg.heads)
+        h = rmsnorm(x, w["norm2"])
+        logits, chosen = ex.route(h, w, 1, bias)
+        want_seen.append((logits, chosen))
+        x = x + ex.mixture(h, w, ex.gates(logits, chosen))
+    want = rmsnorm(x, params["norm"]) @ params["embed"].swap()
+    assert _shape(got) == (1, 5, 11), f"Scores (1, 5, vocab); got {_shape(got)}"
+    assert len(seen) == 2 and all(s[1].tolist() == w[1].tolist() and _same(s[0], w[0].data)
+                                  for s, w in zip(seen, want_seen)), (
+        "seen gets (logits, chosen) of each layer, in order, with each layer's own bias.")
+    assert _same(got, want.data), "Each block: x + attention, then x + the mixture of the normalised x."
+    problem = _learns(lambda: ex.moe_forward(params, cfg, ids, 1, biases, []), params["blocks"][1]["router"])
+    assert not problem, problem
+
+
+# --- ahead.py -------------------------------------------------------------------
+
+def _ahead():
+    import ahead
+    cfg, _ = _tiny()
+    return cfg, ahead.weights(cfg, seed=3)
+
+
+def s127():
+    import numpy as np
+    from ahead import hidden
+    from model import rmsnorm
+    cfg, params = _ahead()
+    ids = np.array([[1, 2, 3, 4], [5, 6, 7, 8]])
+    got = hidden(params, cfg, ids)
+    assert _shape(got) == (2, 4, cfg.width), f"(B, T, C) = (2, 4, {cfg.width}); got {_shape(got)}"
+    full = rmsnorm(got, params["norm"]) @ params["embed"].swap()
+    assert _same(full, _reference_forward(params, cfg, ids)), (
+        "rmsnorm(hidden, norm) @ embed.T must be forward(): stop before the final norm, after ALL blocks.")
+    problem = _learns(lambda: hidden(params, cfg, ids).sum(), params["blocks"][0]["query"])
+    assert not problem, problem
+
+
+def s128():
+    import numpy as np
+    from ahead import scores
+    cfg, params = _ahead()
+    x = _tensor((1, 3, cfg.width), 46)
+    got = scores(params, x)
+    d = x.data / np.sqrt((x.data ** 2).mean(-1, keepdims=True) + 1e-6) * params["norm"].data
+    assert _same(got, d @ params["embed"].data.T), "rmsnorm with params['norm'], then @ embed.T."
+
+
+def s129():
+    import numpy as np
+    from ahead import look_ahead
+    from model import block, embed, rmsnorm, self_attention
+    cfg, params = _ahead()
+    params["ahead"][0]["norm_h"].data = np.linspace(0.5, 1.5, cfg.width)
+    params["ahead"][0]["norm_t"].data = np.linspace(2.0, 0.2, cfg.width)
+    h, nxt = _tensor((1, 3, cfg.width), 47), np.array([[4, 5, 6]])
+    got = look_ahead(params, cfg, h, nxt)
+    w = params["ahead"][0]
+    mixed = (rmsnorm(h, w["norm_h"]) @ w["from_hidden"]
+             + rmsnorm(embed(params["embed"], nxt), w["norm_t"]) @ w["from_token"])
+    want = block(mixed, w, lambda y: self_attention(y, w, cfg.heads))
+    assert _shape(got) == (1, 3, cfg.width), f"(1, 3, C); got {_shape(got)}"
+    assert _same(got, want.data), (
+        "rmsnorm(h, norm_h) @ from_hidden + rmsnorm(embed(next), norm_t) @ from_token, then one block with "
+        "params['ahead'][0].")
+    problem = _learns(lambda: look_ahead(params, cfg, h, nxt).sum(), h, w["from_token"])
+    assert not problem, problem
+
+
+def s130():
+    import numpy as np
+    from ahead import hidden, look_ahead, mtp_loss, scores
+    from train import cross_entropy
+    cfg, params = _ahead()
+    x, y = np.array([[1, 2, 3, 4, 5]]), np.array([[2, 3, 4, 5, 6]])
+    got = mtp_loss(params, cfg, x, y, 0.3)
+    h = hidden(params, cfg, x)
+    main = cross_entropy(scores(params, h), y)
+    later = cross_entropy(scores(params, look_ahead(params, cfg, h[:, :-1], y[:, :-1])), y[:, 1:])
+    assert _same(got, main.data + 0.3 * later.data), (
+        "At t, the block reads h[t] and the token t + 1, which is y[t], and must predict y[t + 1]. "
+        f"main + 0.3 * later = {float(main.data + 0.3 * later.data):.5f}; got {float(getattr(got, 'data', got)):.5f}")
+    assert _same(mtp_loss(params, cfg, x, y, 0.0), main.data), "weight 0: the plain loss."
+    problem = _learns(lambda: mtp_loss(params, cfg, x, y, 0.3), params["ahead"][0]["from_hidden"])
+    assert not problem, problem
+
+
+def s131():
+    import numpy as np
+    from ahead import hidden, look_ahead, scores, two_guesses
+    cfg, params = _ahead()
+    params["ahead"][0]["from_hidden"].data = params["ahead"][0]["from_hidden"].data * 8
+    params["ahead"][0]["from_token"].data = params["ahead"][0]["from_token"].data * 8
+    params["norm"].data = -params["norm"].data
+    for ids in ([1, 2, 3, 4], [7, 3, 9], [2, 2, 5, 8, 1], [10, 0], [6, 4, 4, 9, 3, 1]):
+        got = two_guesses(params, cfg, ids)
+        h = hidden(params, cfg, np.array([ids]))
+        a = int(scores(params, h).data[0, -1].argmax())
+        b = int(scores(params, look_ahead(params, cfg, h[:, -1:], np.array([[a]]))).data[0, -1].argmax())
+        assert isinstance(got, list) and got == [a, b], (
+            f"ids {ids}: [the best next token a, then the look-ahead's best given h at the LAST position and a]: "
+            f"{[a, b]}; got {got!r}")
+        assert all(isinstance(g, int) for g in got), "Plain ints."
+
+
+# --- looped.py ------------------------------------------------------------------
+
+def s132():
+    import numpy as np
+    from looped import passes
+    from model import block, embed, self_attention
+    cfg, params = _tiny()
+    ids = np.array([[1, 2, 3]])
+    got = passes(params, cfg, ids, 3)
+    assert isinstance(got, list) and len(got) == 3, f"One state per pass: 3; got {len(got) if isinstance(got, list) else got!r}"
+    x, w = embed(params["embed"], ids), params["blocks"][0]
+    for i in range(3):
+        x = block(x, w, lambda y: self_attention(y, w, cfg.heads))
+        assert _same(got[i], x.data), f"Pass {i + 1}: block 0 applied {i + 1} times. Only blocks[0], every time."
+    problem = _learns(lambda: passes(params, cfg, ids, 3)[2].sum(), w["up"])
+    assert not problem, problem
+
+
+def s133():
+    import numpy as np
+    from ahead import scores
+    from looped import looped_loss, passes
+    from train import cross_entropy
+    cfg, params = _tiny()
+    x, y = np.array([[1, 2, 3, 4]]), np.array([[2, 3, 4, 5]])
+    got = looped_loss(params, cfg, x, y, 3)
+    each = [float(cross_entropy(scores(params, s), y).data) for s in passes(params, cfg, x, 3)]
+    assert _same(got, sum(each) / 3), (
+        f"The mean of the 3 passes' losses {np.round(each, 4).tolist()}: {sum(each) / 3:.5f}; got "
+        f"{float(getattr(got, 'data', got)):.5f}. Not only the last.")
+    problem = _learns(lambda: looped_loss(params, cfg, x, y, 2), params["blocks"][0]["value"])
+    assert not problem, problem
+
+
+def s134():
+    import numpy as np
+    from looped import confidence
+    logits = np.array([[0.0, 0.0, 0.0, 0.0], [1000.0, 0.0, 0.0, 0.0], [2.0, 1.0, 0.0, -1.0]])
+    got = confidence(logits)
+    e = np.exp([2.0, 1.0, 0.0, -1.0])
+    want = [0.25, 1.0, e[0] / e.sum()]
+    assert np.shape(got) == (3,) and np.allclose(got, want), (
+        f"The softmax probability of the best token: {np.round(want, 4).tolist()}; got {np.round(got, 4).tolist()}. "
+        "Subtract the max first, or 1000 overflows.")
+
+
+def s135():
+    import numpy as np
+    from looped import exits
+    conf = np.array([[[0.2, 0.95]], [[0.7, 0.1]], [[0.6, 0.99]]])
+    got = exits(conf, 0.65)
+    assert np.shape(got) == (1, 2) and got.tolist() == [[1, 0]], (
+        f"Token 0 is sure first at pass 1 (0.7); token 1 at pass 0 (0.95): [[1, 0]]; got {np.asarray(got).tolist()}")
+    assert exits(conf, 2.0).tolist() == [[2, 2]], "Never sure: the last pass."
+    assert conf[2, 0, 0] == 0.6, "Do not change the array you were given."
+
+
+def s136():
+    import numpy as np
+    from looped import early_loss
+    rng = np.random.default_rng(48)
+    logits = rng.normal(0, 2, (3, 2, 4, 6))
+    y = rng.integers(0, 6, (2, 4))
+    lp = logits - logits.max(-1, keepdims=True)
+    lp = lp - np.log(np.exp(lp).sum(-1, keepdims=True))
+    pick = lambda p: float(-np.take_along_axis(lp[p], y[..., None], -1).mean())
+    got = early_loss(logits, y, 0.0)
+    assert isinstance(got, tuple) and len(got) == 2, f"Return (loss, mean passes used); got {got!r}"
+    assert np.isclose(got[0], pick(0)) and np.isclose(got[1], 1.0), (
+        f"Threshold 0: every token exits after pass 1, loss {pick(0):.4f}, 1 pass; got {got!r}")
+    got = early_loss(logits, y, 2.0)
+    assert np.isclose(got[0], pick(2)) and np.isclose(got[1], 3.0), f"Threshold 2: all use the last pass; got {got!r}"
+    conf = 1.0 / np.exp(logits - logits.max(-1, keepdims=True)).sum(-1)
+    t = float(np.median(conf))
+    where = np.where(conf[0] >= t, 0, np.where(conf[1] >= t, 1, 2))
+    want = -np.take_along_axis(np.take_along_axis(lp, where[None, ..., None], 0)[0], y[..., None], -1).mean()
+    got = early_loss(logits, y, t)
+    assert np.isclose(got[0], want) and np.isclose(got[1], where.mean() + 1), (
+        f"Each token uses the logits of ITS exit pass: loss {want:.4f}, passes {where.mean() + 1:.3f}; got {got!r}")
+
+
+CHECKS = [globals()[f"s{i:02d}"] for i in range(1, 137)]

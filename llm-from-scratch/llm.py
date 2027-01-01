@@ -99,6 +99,50 @@ def run(prompt):
             training.forward = real
         show("heads" if kind == "mha" else "", f"{kind:<7} keeps {cache:<13} numbers per token and layer, loss {loss:.2f}")
 
+    import numpy as np
+    import experts
+    from engine import Config as Shape, init_params
+    from train import cross_entropy
+    from model import forward
+    loss_of = lambda p, x, y: cross_entropy(forward(p, cfg, x), y)
+    dense = init_params(cfg)
+    experts.train_on(dense, cfg, ids, 200, loss_of)
+    show("experts", f"dense                         loss {evaluate(dense, cfg, val, cfg.context):.2f}")
+    vx, vy = training.batch(val, range(0, len(val) - cfg.context, cfg.context), cfg.context)
+    for name, rate in (("4 experts, top 1", 0.0), ("  + DeepSeek's bias", 0.01)):
+        params, biases = experts.weights(cfg, 4), [np.zeros(4) for _ in range(cfg.layers)]
+        def moe_loss(p, x, y, rate=rate, biases=biases):
+            seen = []
+            loss = cross_entropy(experts.moe_forward(p, cfg, x, 1, biases, seen), y)
+            for i, (_, chosen) in enumerate(seen):
+                biases[i] = experts.nudge(biases[i], experts.load(chosen), rate)
+            return loss
+        experts.train_on(params, cfg, ids, 200, moe_loss)
+        seen = []
+        loss = float(cross_entropy(experts.moe_forward(params, cfg, vx, 1, biases, seen), vy).data)
+        busiest = max(experts.load(chosen).max() for _, chosen in seen)
+        show("", f"{name:<20}          loss {loss:.2f}, busiest expert {busiest:.0%} of tokens")
+
+    import ahead
+    params = ahead.weights(cfg)
+    experts.train_on(params, cfg, ids, 200, lambda p, x, y: ahead.mtp_loss(p, cfg, x, y, 0.3))
+    h = ahead.hidden(params, cfg, vx)
+    second = ahead.scores(params, ahead.look_ahead(params, cfg, h[:, :-1], vy[:, :-1])).data.argmax(-1)
+    main = float(cross_entropy(ahead.scores(params, h), vy).data)
+    show("ahead", f"+ MTP, weight 0.3             loss {main:.2f}, token after next right {(second == vy[:, 1:]).mean():.0%}")
+
+    import looped
+    one = Shape(vocab=cfg.vocab, layers=1)
+    params = init_params(one)
+    experts.train_on(params, one, ids, 200, lambda p, x, y: cross_entropy(forward(p, one, x), y))
+    show("looped", f"1 block, once                 loss {evaluate(params, one, val, one.context):.2f}")
+    params = init_params(one)
+    experts.train_on(params, one, ids, 200, lambda p, x, y: looped.looped_loss(p, one, x, y, 2))
+    states = np.stack([ahead.scores(params, s).data for s in looped.passes(params, one, vx, 2)])
+    loss, used = looped.early_loss(states, vy, 2.0)
+    early, fewer = looped.early_loss(states, vy, 0.5)
+    show("", f"1 block, twice                loss {loss:.2f}; stopping when 50% sure: {early:.2f} with {fewer:.2f} passes")
+
     import copy
     import tasks
     from prefer import dpo, wrong_pairs

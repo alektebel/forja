@@ -2102,5 +2102,365 @@
       "Keep the test lines out of the web: that is why web_ids gets them.",
       "Your functions of this file, in order."
     ]
+  },
+  {
+    "id": 117,
+    "file": "experts.py",
+    "title": "Train on any loss",
+    "target": "train_on",
+    "optional": false,
+    "tags": [
+      "experts"
+    ],
+    "context": "MoE adds a term to the loss, MTP and the looped model have their own. So first, train() with the loss given as a function.",
+    "task": "As train(): Random(seed), new_state, `size` starts each step, batch, lr warmup(step, lr, 20). The step is apply(params, state, loss_of(params, x, y), that lr). Return the losses.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1); p = init_params(cfg)\n>>> len(train_on(p, cfg, list(range(11)) * 8, 2, lambda p, x, y: (p[\"norm\"] * 1.0).sum()))\n2",
+    "predict": "With the loss of train(), is there any difference left between the two?",
+    "hints": [
+      "apply is in tune.py; batch and warmup in train.py.",
+      "Copy train(); change one line."
+    ]
+  },
+  {
+    "id": 118,
+    "file": "experts.py",
+    "title": "Pick the experts",
+    "target": "top_k",
+    "optional": false,
+    "tags": [
+      "experts"
+    ],
+    "context": "The router gives each token a score for each expert. Each token goes to its k best.",
+    "task": "scores is an array (B, T, E). Return a bool array of the same shape, True at each token's k best. On a tie, the first.",
+    "example": ">>> top_k(np.array([[[0.1, 0.9, 0.5]]]), 2).tolist()\n[[[False, True, True]]]",
+    "predict": "With k = E, what is left of MoE?",
+    "hints": [
+      "np.argsort(-scores, axis=-1, kind=\"stable\")[..., :k]",
+      "np.put_along_axis writes True at those places."
+    ]
+  },
+  {
+    "id": 119,
+    "file": "experts.py",
+    "title": "How much of each",
+    "target": "gates",
+    "optional": false,
+    "tags": [
+      "experts"
+    ],
+    "context": "The chosen experts' outputs are mixed by the softmax of their scores. The others get 0.",
+    "task": "Return softmax(fill(logits, ~chosen, -inf)). logits is a Tensor, chosen a bool array.",
+    "example": ">>> gates(Tensor([[[0.0, 0.0, 5.0]]]), np.array([[[True, True, False]]])).data\narray([[[0.5, 0.5, 0. ]]])",
+    "predict": "The router learns only through the gates. What does it learn about the experts it did not choose?",
+    "hints": [
+      "~chosen flips the mask.",
+      "fill and softmax are in engine.py."
+    ]
+  },
+  {
+    "id": 120,
+    "file": "experts.py",
+    "title": "One expert",
+    "target": "expert",
+    "optional": false,
+    "tags": [
+      "experts"
+    ],
+    "context": "An expert is your feedforward, with its own weights: w[\"up\"] holds the up weights of all experts, (E, C, 2C).",
+    "task": "Return model.feedforward's formula with w[\"up\"][e], w[\"gate\"][e] and w[\"down\"][e].",
+    "example": ">>> w = weights(Config(vocab=11, width=8, heads=2, layers=1), 3)[\"blocks\"][0]\n>>> expert(Tensor(np.ones((1, 2, 8))), w, 1).shape\n(1, 2, 8)",
+    "predict": "Each expert here is as big as the dense feedforward. With 4 experts and k = 1, how do weights and work per token compare?",
+    "hints": [
+      "w[\"up\"][e] is a Tensor: indexing keeps the gradient.",
+      "(x @ up) * silu(x @ gate) @ down"
+    ]
+  },
+  {
+    "id": 121,
+    "file": "experts.py",
+    "title": "Mix them",
+    "target": "mixture",
+    "optional": false,
+    "tags": [
+      "experts"
+    ],
+    "context": "Each token's output is the sum of the experts' outputs, each times its gate. A gate of 0 adds nothing.",
+    "task": "Return the sum over e of expert(x, w, e) * g[..., e:e + 1]. g is (B, T, E).",
+    "example": ">>> w = weights(Config(vocab=11, width=8, heads=2, layers=1), 2)[\"blocks\"][0]\n>>> x = Tensor(np.ones((1, 1, 8)))\n>>> np.allclose(mixture(x, w, Tensor([[[1.0, 0.0]]])).data, expert(x, w, 0).data)\nTrue",
+    "predict": "This runs every expert on every token. What would real MoE do, and why is it faster?",
+    "hints": [
+      "g[..., e:e + 1] keeps the last axis, so it broadcasts.",
+      "Start with expert 0, then add the others."
+    ]
+  },
+  {
+    "id": 122,
+    "file": "experts.py",
+    "title": "Who gets the work?",
+    "target": "load",
+    "optional": false,
+    "tags": [
+      "experts"
+    ],
+    "context": "Left alone, the router sends most tokens to one or two experts: they learn, the others starve. First measure it.",
+    "task": "chosen is bool (B, T, E). Return the share of all choices that went to each expert: (E,), summing to 1.",
+    "example": ">>> load(np.array([[[True, False], [True, False], [False, True], [True, False]]])).tolist()\n[0.75, 0.25]",
+    "predict": "With 4 experts, which share means perfectly even?",
+    "hints": [
+      "Sum over all but the last axis.",
+      "Divide by the total, not by the tokens: with k = 2 each token makes 2 choices."
+    ]
+  },
+  {
+    "id": 123,
+    "file": "experts.py",
+    "title": "Pay for imbalance",
+    "target": "balance_loss",
+    "optional": false,
+    "tags": [
+      "experts"
+    ],
+    "context": "Switch Transformer (Fedus et al. 2021) adds a loss that is smallest when the work is even: E times the sum over experts of load times mean router probability.",
+    "task": "p = softmax(logits) averaged over all tokens: (E,). Return (p * load(chosen)).sum() * E, a Tensor.",
+    "example": ">>> float(balance_loss(Tensor(np.zeros((1, 2, 2))), np.array([[[True, False], [False, True]]])).data)\n1.0",
+    "predict": "load has no gradient. How does this loss still move the router?",
+    "hints": [
+      "softmax(logits).reshape(-1, E).mean(0)",
+      "load gives an array; Tensor * array works."
+    ]
+  },
+  {
+    "id": 124,
+    "file": "experts.py",
+    "title": "A bias that only chooses",
+    "target": "route",
+    "optional": false,
+    "tags": [
+      "experts"
+    ],
+    "context": "DeepSeek V3 balances without that loss: each expert has a bias added to its score when choosing, and only then. The gates use the scores without it.",
+    "task": "logits = x @ w[\"router\"]. Return (logits, top_k(logits.data + bias, k)).",
+    "example": ">>> w = weights(Config(vocab=11, width=8, heads=2, layers=1), 2)[\"blocks\"][0]\n>>> _, chosen = route(Tensor(np.ones((1, 1, 8))), w, 1, np.array([0.0, 99.0]))\n>>> chosen.tolist()\n[[[False, True]]]",
+    "predict": "Why keep the bias out of the gates?",
+    "hints": [
+      "The bias is an array: it does not learn by gradient.",
+      "One line each."
+    ]
+  },
+  {
+    "id": 125,
+    "file": "experts.py",
+    "title": "Move the bias",
+    "target": "nudge",
+    "optional": false,
+    "tags": [
+      "experts"
+    ],
+    "context": "After each step, an expert that got more than its share loses a little bias, and one that got less gains it.",
+    "task": "Return bias + rate * sign(1 / E - share). E is len(share).",
+    "example": ">>> nudge(np.zeros(2), np.array([0.75, 0.25]), 0.1).tolist()\n[-0.1, 0.1]",
+    "predict": "No gradient and no extra loss. What can still go wrong with a rate too large?",
+    "hints": [
+      "np.sign gives -1, 0 or 1.",
+      "DeepSeek V3 uses 0.001."
+    ]
+  },
+  {
+    "id": 126,
+    "file": "experts.py",
+    "title": "A model of experts",
+    "target": "moe_forward",
+    "optional": false,
+    "tags": [
+      "experts"
+    ],
+    "context": "Now the whole model, with a mixture in place of each feedforward. seen collects each layer's routing, for the balance loss and the nudges.",
+    "task": "As model.forward, but each block: x = x + self_attention(rmsnorm(x, norm1), w, heads); h = rmsnorm(x, norm2); logits, chosen = route(h, w, k, that layer's bias); seen.append((logits, chosen)); x = x + mixture(h, w, gates(logits, chosen)).",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1); seen = []\n>>> moe_forward(weights(cfg, 2), cfg, np.array([[1, 2]]), 1, [np.zeros(2)], seen).shape, len(seen)\n((1, 2, 11), 1)",
+    "predict": "4 experts, k = 1: four times the feedforward weights, the same work per token. Will it beat the dense model?",
+    "hints": [
+      "zip(params[\"blocks\"], biases)",
+      "No block(): the feedforward is not the same."
+    ]
+  },
+  {
+    "id": 127,
+    "file": "ahead.py",
+    "title": "Stop before the words",
+    "target": "hidden",
+    "optional": false,
+    "tags": [
+      "ahead"
+    ],
+    "context": "For MTP, the last hidden state is needed, not only the scores.",
+    "task": "Return model.forward without its last line: embed, then every block with self_attention. (B, T, C).",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> hidden(init_params(cfg), cfg, np.array([[1, 2, 3]])).shape\n(1, 3, 8)",
+    "predict": "What is the one line of forward left out?",
+    "hints": [
+      "Copy forward.",
+      "lambda y, w=w: binds each block's weights."
+    ]
+  },
+  {
+    "id": 128,
+    "file": "ahead.py",
+    "title": "The shared output",
+    "target": "scores",
+    "optional": false,
+    "tags": [
+      "ahead"
+    ],
+    "context": "Both predictions, of the next token and the one after, use the same final norm and the same embedding table.",
+    "task": "Return rmsnorm(x, params[\"norm\"]) @ params[\"embed\"].swap().",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> scores(init_params(cfg), Tensor(np.ones((1, 2, 8)))).shape\n(1, 2, 11)",
+    "predict": "Why share them instead of a new table for t + 2?",
+    "hints": [
+      "One line.",
+      "The last line of forward."
+    ]
+  },
+  {
+    "id": 129,
+    "file": "ahead.py",
+    "title": "Know the next, guess the one after",
+    "target": "look_ahead",
+    "optional": false,
+    "tags": [
+      "ahead"
+    ],
+    "context": "DeepSeek's MTP block reads the hidden state at t and the embedding of token t + 1, each normalised and projected, added, then one transformer block.",
+    "task": "w = params[\"ahead\"][0]. Return block of rmsnorm(h, w[\"norm_h\"]) @ w[\"from_hidden\"] + rmsnorm(embed(params[\"embed\"], next_ids), w[\"norm_t\"]) @ w[\"from_token\"], with self_attention.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1); p = weights(cfg)\n>>> look_ahead(p, cfg, Tensor(np.ones((1, 2, 8))), np.array([[3, 4]])).shape\n(1, 2, 8)",
+    "predict": "In training, next_ids are the true tokens. When writing, whose are they?",
+    "hints": [
+      "Two projections added equal one projection of the two joined.",
+      "block(mixed, w, lambda y: self_attention(y, w, cfg.heads))"
+    ]
+  },
+  {
+    "id": 130,
+    "file": "ahead.py",
+    "title": "Two losses",
+    "target": "mtp_loss",
+    "optional": false,
+    "tags": [
+      "ahead"
+    ],
+    "context": "At t the model predicts y[t]. The MTP block, given h[t] and y[t], predicts y[t + 1]. So it uses all but the last position.",
+    "task": "h = hidden. main = cross_entropy(scores(params, h), y). later = look_ahead(params, cfg, h[:, :-1], y[:, :-1]). Return main + cross_entropy(scores(params, later), y[:, 1:]) * weight.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1); p = weights(cfg)\n>>> float(mtp_loss(p, cfg, np.array([[1, 2, 3]]), np.array([[2, 3, 4]]), 0.0).data) > 0\nTrue",
+    "predict": "The MTP loss also reaches the main model's weights. Good or bad for its own loss?",
+    "hints": [
+      "y[:, :-1] are the next tokens at positions 0 to T - 2.",
+      "DeepSeek V3 uses a weight of 0.3, then 0.1."
+    ]
+  },
+  {
+    "id": 131,
+    "file": "ahead.py",
+    "title": "Two tokens from one pass",
+    "target": "two_guesses",
+    "optional": false,
+    "tags": [
+      "ahead"
+    ],
+    "context": "After training, the MTP block can draft the second token: a = the best next token, then look_ahead with a guesses the one after. A draft to check, not an answer.",
+    "task": "x = np.array([ids]). h = hidden. a = argmax of scores at the last position. Then the best of scores(look_ahead(params, cfg, h[:, -1:], [[a]])). Return [a, b] as ints.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> len(two_guesses(weights(cfg), cfg, [1, 2]))\n2",
+    "predict": "How would you check b without trusting it?",
+    "hints": [
+      "int(... .data[0, -1].argmax())",
+      "np.array([[a]]) is the next token, shape (1, 1)."
+    ]
+  },
+  {
+    "id": 132,
+    "file": "looped.py",
+    "title": "One block, many times",
+    "target": "passes",
+    "optional": false,
+    "tags": [
+      "looped"
+    ],
+    "context": "A looped model has one block and runs it again and again. More passes, more thought, no more weights.",
+    "task": "x = embed. w = params[\"blocks\"][0]. `times` times: x = block(x, w, self_attention). Return the list of x after each pass.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> len(passes(init_params(cfg), cfg, np.array([[1, 2]]), 3))\n3",
+    "predict": "Two different blocks, or one block twice: which has more weights, and which does more work?",
+    "hints": [
+      "Only blocks[0], every pass.",
+      "append after each pass."
+    ]
+  },
+  {
+    "id": 133,
+    "file": "looped.py",
+    "title": "Every pass readable",
+    "target": "looped_loss",
+    "optional": false,
+    "tags": [
+      "looped"
+    ],
+    "context": "If only the last pass is graded, the early ones need not make sense. Grade the mean of all.",
+    "task": "Return the mean over passes of cross_entropy(scores(params, state), y). scores is in ahead.py.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> float(looped_loss(init_params(cfg), cfg, np.array([[1]]), np.array([[2]]), 2).data) > 0\nTrue",
+    "predict": "Does grading the early passes cost the last one anything?",
+    "hints": [
+      "sum(losses[1:], losses[0]) adds Tensors.",
+      "Then * (1.0 / times)."
+    ]
+  },
+  {
+    "id": 134,
+    "file": "looped.py",
+    "title": "How sure?",
+    "target": "confidence",
+    "optional": false,
+    "tags": [
+      "looped"
+    ],
+    "context": "To stop early, the model must say when it is sure: the probability of its best token.",
+    "task": "logits is an array (..., V). Return the softmax probability of the best token: 1 / the sum of e^(logits - max).",
+    "example": ">>> confidence(np.array([[0.0, 0.0], [9.0, 0.0]])).round(3).tolist()\n[0.5, 1.0]",
+    "predict": "Why is 1 / sum of e^(l - max) the best token's probability?",
+    "hints": [
+      "logits.max(-1, keepdims=True)",
+      "Subtract the max, or large logits overflow."
+    ]
+  },
+  {
+    "id": 135,
+    "file": "looped.py",
+    "title": "When to stop",
+    "target": "exits",
+    "optional": false,
+    "tags": [
+      "looped"
+    ],
+    "context": "Each token leaves at the first pass where it is sure enough. If it never is, it uses the last pass.",
+    "task": "confidences is (P, B, T). Return (B, T): the first pass with confidence >= threshold, or P - 1. Do not change the input.",
+    "example": ">>> exits(np.array([[[0.2, 0.9]], [[0.8, 0.1]]]), 0.5).tolist()\n[[1, 0]]",
+    "predict": "A token sure at pass 0 and unsure at pass 1: which does it use?",
+    "hints": [
+      "argmax of a bool array finds the first True.",
+      "Make the last pass True in a copy."
+    ]
+  },
+  {
+    "id": 136,
+    "file": "looped.py",
+    "title": "Was stopping worth it?",
+    "target": "early_loss",
+    "optional": false,
+    "tags": [
+      "looped"
+    ],
+    "context": "What early exit costs in loss, and what it saves in passes.",
+    "task": "where = exits(confidence(all_logits), threshold). Each token's logits from its pass. Return (cross-entropy on y, mean of where + 1). all_logits is (P, B, T, V).",
+    "example": ">>> early_loss(np.zeros((2, 1, 1, 4)), np.array([[0]]), 0.0)[1]\n1.0",
+    "predict": "It uses 1.4 passes of 2 and its loss barely moves. What does the early pass already know?",
+    "hints": [
+      "np.take_along_axis(all_logits, where[None, ..., None], 0)[0]",
+      "log_softmax from engine.py, on a Tensor of it."
+    ]
   }
 ]
