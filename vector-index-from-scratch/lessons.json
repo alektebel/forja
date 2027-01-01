@@ -1,0 +1,798 @@
+[
+ {
+  "id": 1,
+  "file": "exact.py",
+  "title": "Score two vectors",
+  "target": "dot",
+  "optional": false,
+  "tags": [
+   "exact"
+  ],
+  "context": "A vector search compares a query with stored vectors thousands of times. The comparison is the dot product: multiply the numbers pairwise and add them up.",
+  "task": "Return the dot product of a and b. If they have different lengths, raise ValueError.",
+  "example": ">>> dot((1.0, 2.0), (3.0, 4.0))\n11.0",
+  "predict": "zip((1, 0), (1, 0, 5)) gives how many pairs?",
+  "hints": [
+   "zip stops at the shorter input without a word: check the lengths first.",
+   "sum() over a generator of products is one line."
+  ]
+ },
+ {
+  "id": 2,
+  "file": "exact.py",
+  "title": "Unit vectors, once",
+  "target": "normalize",
+  "optional": false,
+  "tags": [
+   "exact"
+  ],
+  "context": "Cosine similarity divides the dot product by both lengths: a square root per stored vector, per query. If every vector is scaled to length 1 when it is stored, the dot product is the cosine.",
+  "task": "Return v scaled to length 1, as a tuple. A vector of zeros has no direction: return it unchanged, with no division by zero.",
+  "example": ">>> normalize((0.0, 5.0))\n(0.0, 1.0)",
+  "predict": "What is normalize((1.0, 1.0))?",
+  "hints": [
+   "The length is the square root of the vector's dot product with itself.",
+   "Divide each number by the length, unless the length is 0."
+  ]
+ },
+ {
+  "id": 3,
+  "file": "exact.py",
+  "title": "The exact top k",
+  "target": "scan",
+  "optional": false,
+  "tags": [
+   "exact"
+  ],
+  "context": "Brute force scores the query against every vector and keeps the best. It is slow, and it is right: every faster index in this course is measured against it.",
+  "task": "vectors is a dict {key: vector}. Return the k best rows (key, score(query, vector)), best first. Equal scores keep the order the vectors were added. k larger than the dict returns all.",
+  "example": ">>> scan((1.0, 0.0), {'a': (0.0, 1.0), 'b': (1.0, 0.0)}, 1, dot)\n[('b', 1.0)]",
+  "predict": "Two vectors tie at the top score: which comes first, and why must it be the same every run?",
+  "hints": [
+   "Python's sort is stable: equal items keep their order.",
+   "Sort on the score alone, descending, then cut at k."
+  ]
+ },
+ {
+  "id": 4,
+  "file": "exact.py",
+  "title": "Recall at k",
+  "target": "recall_at_k",
+  "optional": false,
+  "tags": [
+   "eval"
+  ],
+  "context": "Is a search good? Count how much of the right answer it found. 'It looks right' is not a number.",
+  "task": "Return the share of the relevant keys that are among the first k retrieved keys. With no relevant keys at all, return 1.0 (nothing was missed).",
+  "example": ">>> recall_at_k(['a', 'b'], ['b', 'x', 'a'], 2)\n0.5",
+  "predict": "One relevant key, found first, with k = 10: is recall 1.0 or 0.1?",
+  "hints": [
+   "Divide by the number of relevant keys, not by k.",
+   "Use sets: a key retrieved twice is found once."
+  ]
+ },
+ {
+  "id": 5,
+  "file": "exact.py",
+  "title": "Recall over many queries",
+  "target": "mean_recall",
+  "optional": false,
+  "tags": [
+   "eval"
+  ],
+  "context": "One query proves little. An evaluation set is a list of queries, each with its own list of relevant keys.",
+  "task": "search(query, k) returns rows (key, score). Return the mean recall@k over the queries; gold[i] holds the relevant keys of queries[i].",
+  "example": ">>> mean_recall(lambda q, k: [(q, 1.0)], ['a', 'b'], [['a'], ['c']], 1)\n0.5",
+  "predict": "Query 1 finds its only relevant key; query 2 finds 1 of its 4. What is the mean recall?",
+  "hints": [
+   "zip the queries with their gold lists.",
+   "recall_at_k wants the keys of the rows, without the scores."
+  ]
+ },
+ {
+  "id": 6,
+  "file": "exact.py",
+  "title": "The gold is the exact answer",
+  "target": "exact_gold",
+  "optional": false,
+  "tags": [
+   "eval"
+  ],
+  "context": "For an approximate index the question is narrower: how much of the exact answer did it keep? The gold is then the exact top k of each query.",
+  "task": "Return one list per query: the keys of scan(query, vectors, k, score), without scores.",
+  "example": ">>> exact_gold({'a': (1.0,), 'b': (2.0,)}, [(1.0,)], 1, dot)\n[['b']]",
+  "predict": "An approximate index returns the exact top 10 for a query. What is its recall against this gold?",
+  "hints": [
+   "scan already does the work.",
+   "Keep only the first item of each row."
+  ]
+ },
+ {
+  "id": 7,
+  "file": "measure.py",
+  "title": "Count the work",
+  "target": "work_per_query",
+  "optional": false,
+  "tags": [
+   "measure"
+  ],
+  "context": "A search's work is how many vectors it scores. world.Counted wraps the score function and counts each call in .calls, so the same number comes out on any machine.",
+  "task": "search(query, k) uses counted as its score. Set counted.calls to 0, run search once per query, and return the mean number of calls per query.",
+  "example": ">>> c = Counted(dot); s = lambda q, k: [c(q, q), c(q, q)]\n>>> work_per_query(s, [(1.0,), (2.0,)], 1, c)\n2.0",
+  "predict": "An exact scan of 1,000 vectors: what work per query?",
+  "hints": [
+   "Calls left over from before are not this search's work.",
+   "Divide by the number of queries."
+  ]
+ },
+ {
+  "id": 8,
+  "file": "measure.py",
+  "title": "Time one call",
+  "target": "timed",
+  "optional": false,
+  "tags": [
+   "measure"
+  ],
+  "context": "Work is the algorithm's cost; time is what a user waits, and it includes the interpreter. bench.py times builds and searches with a real clock; the checks use a pretend one.",
+  "task": "Read clock(), call fn() once, read clock() again. Return (what fn returned, the seconds between).",
+  "example": ">>> clock = Clock()\n>>> timed(lambda: clock.tick(3.0) or 'done', clock)\n('done', 3.0)",
+  "predict": "If you read the clock only after fn(), what do you get?",
+  "hints": [
+   "Two readings of the clock, one on each side of the call.",
+   "Keep fn's result: the caller wants the built index, not only the time."
+  ]
+ },
+ {
+  "id": 9,
+  "file": "measure.py",
+  "title": "The median latency",
+  "target": "median_latency",
+  "optional": false,
+  "tags": [
+   "measure"
+  ],
+  "context": "One slow query (the garbage collector, a cold cache) moves the mean. The median is what a typical query waits.",
+  "task": "Time search(query, k) once per query with timed, and return the median of the seconds.",
+  "example": ">>> clock = Clock()\n>>> median_latency(lambda q, k: clock.tick(q), [1.0, 9.0, 2.0], 5, clock)\n2.0",
+  "predict": "Times 1, 2 and 90 ms: what are the mean and the median?",
+  "hints": [
+   "statistics.median handles an even count too.",
+   "timed wants a function with no arguments: wrap the call."
+  ]
+ },
+ {
+  "id": 10,
+  "file": "kmeans.py",
+  "title": "Squared distance",
+  "target": "squared_l2",
+  "optional": false,
+  "tags": [
+   "kmeans"
+  ],
+  "context": "k-means groups vectors by distance. Distances are only compared, so the square root can be left out: it does not change which is nearer.",
+  "task": "Return the sum of (x - y) squared over the pairs of numbers of a and b.",
+  "example": ">>> squared_l2((0.0, 0.0), (1.0, 2.0))\n5.0",
+  "predict": "Which is nearer to (0, 0): (3, 0) or (2, 2)?",
+  "hints": [
+   "Square each difference, then add.",
+   "No square root at the end."
+  ]
+ },
+ {
+  "id": 11,
+  "file": "kmeans.py",
+  "title": "The nearest centroid",
+  "target": "nearest",
+  "optional": false,
+  "tags": [
+   "kmeans"
+  ],
+  "context": "Each step of k-means gives every vector to its nearest centroid (the centre of a group). Ties must go the same way every run.",
+  "task": "Return the index of the centroid with the smallest squared_l2 to v. On a tie, the lowest index.",
+  "example": ">>> nearest((1.0, 1.0), [(5.0, 5.0), (0.0, 1.0)])\n1",
+  "predict": "v is (0, 0); centroids (1, 0) and (-1, 0). Which index?",
+  "hints": [
+   "Keep the best index so far, and replace it only when a centroid is strictly nearer.",
+   "The largest dot product is not the nearest point."
+  ]
+ },
+ {
+  "id": 12,
+  "file": "kmeans.py",
+  "title": "Move the centroids",
+  "target": "update",
+  "optional": false,
+  "tags": [
+   "kmeans"
+  ],
+  "context": "The other step of k-means moves each centroid to the mean of its vectors. A centroid can end up with no vectors, and the mean of nothing is 0 / 0.",
+  "task": "labels[i] is the centroid of vectors[i]. Return a new list of centroids (tuples): the mean of the vectors labelled j, or the old centroid j if none are.",
+  "example": ">>> update([(0.0,), (4.0,)], [1, 1], [(9.0,), (9.0,)])\n[(9.0,), (2.0,)]",
+  "predict": "Centroid 2 has no vectors. What should its position be after the update?",
+  "hints": [
+   "zip(*members) gives the numbers of one dimension together.",
+   "An empty group keeps its old centroid."
+  ]
+ },
+ {
+  "id": 13,
+  "file": "kmeans.py",
+  "title": "A weighted draw",
+  "target": "weighted_pick",
+  "optional": false,
+  "tags": [
+   "kmeans"
+  ],
+  "context": "k-means++ picks each new centroid at random, far points more likely. Drawing by weight: a uniform u in [0, 1) falls somewhere along the running total of the weights.",
+  "task": "Return the first index whose running total of weights is greater than u * sum(weights). A weight of 0 is then never picked. If none is, return the last index.",
+  "example": ">>> weighted_pick([1.0, 1.0, 2.0], 0.6)\n2",
+  "predict": "weights [3, 1], u = 0.5: which index?",
+  "hints": [
+   "Scale u by the total: the weights do not add up to 1.",
+   "Greater than, not greater or equal: that is what skips a weight of 0."
+  ]
+ },
+ {
+  "id": 14,
+  "file": "kmeans.py",
+  "title": "k-means++",
+  "target": "plus_plus",
+  "optional": false,
+  "tags": [
+   "kmeans"
+  ],
+  "context": "k random starting centroids can land two in one group and none in another. k-means++ draws each next centroid with probability proportional to its squared distance from the nearest one chosen.",
+  "task": "First centroid: vectors[rng.randrange(len(vectors))]. Then, until there are k: each vector's weight is its smallest squared_l2 to the chosen ones; add vectors[weighted_pick(weights, rng.random())]. Return tuples.",
+  "example": ">>> import random\n>>> plus_plus([(0.0,), (5.0,)], 2, random.Random(0))\n[(5.0,), (0.0,)]",
+  "predict": "A vector already chosen: what weight does it get, and can it be drawn again?",
+  "hints": [
+   "The weight uses the NEAREST chosen centroid, not the first.",
+   "Call rng.random() once per new centroid."
+  ]
+ },
+ {
+  "id": 15,
+  "file": "kmeans.py",
+  "title": "Lloyd's iterations",
+  "target": "kmeans",
+  "optional": false,
+  "tags": [
+   "kmeans"
+  ],
+  "context": "Now the whole of k-means: start from k-means++, then assign and update until nothing changes.",
+  "task": "Raise ValueError unless 1 <= k <= len(vectors). Start with plus_plus(vectors, k, random.Random(seed)) and label each vector with its nearest. Up to iters times: update, relabel, stop when labels do not change. Return (centroids, labels).",
+  "example": ">>> kmeans([(0.0,), (0.2,), (9.0,)], 2, seed=1)[1]\n[0, 0, 1]",
+  "predict": "Why must the same seed give the same partition?",
+  "hints": [
+   "After each update, compare the new labels with the old ones.",
+   "iters = 0 returns the starting centroids and their labels."
+  ]
+ },
+ {
+  "id": 16,
+  "file": "ivf.py",
+  "title": "Build the inverted lists",
+  "target": "build_ivf",
+  "optional": false,
+  "tags": [
+   "ivf"
+  ],
+  "context": "IVF (the inverted-file index of FAISS) cuts the vectors into nlist groups with k-means and keeps one list of keys per group. A search will open only a few lists.",
+  "task": "Run kmeans on the vectors (in insertion order) with nlist and seed. Return {'centroids': the centroids, 'lists': one list per centroid, holding the keys labelled with it, in insertion order}.",
+  "example": ">>> build_ivf({'a': (0.0,), 'b': (9.0,)}, 2, seed=0)['lists']\n[['b'], ['a']]",
+  "predict": "Each key appears in how many lists?",
+  "hints": [
+   "The labels from kmeans line up with the keys, in order.",
+   "Start with one empty list per centroid."
+  ]
+ },
+ {
+  "id": 17,
+  "file": "ivf.py",
+  "title": "Which lists to open",
+  "target": "probe",
+  "optional": false,
+  "tags": [
+   "ivf"
+  ],
+  "context": "A query opens nprobe lists: the ones whose centroids are nearest to it. More lists find more, and cost more.",
+  "task": "Return the numbers of the nprobe centroids with the smallest squared_l2 to the query, nearest first; ties to the lower number. nprobe above the number of lists gives all. nprobe < 1: ValueError.",
+  "example": ">>> probe({'centroids': [(0.0,), (5.0,), (1.0,)], 'lists': []}, (2.0,), 2)\n[2, 0]",
+  "predict": "Why is 'the first nprobe lists' wrong even when it passes a test with the query near list 0?",
+  "hints": [
+   "Sort the list numbers by their centroid's distance, then by number.",
+   "Slicing past the end of a list is safe."
+  ]
+ },
+ {
+  "id": 18,
+  "file": "ivf.py",
+  "title": "Search the opened lists",
+  "target": "ivf_search",
+  "optional": false,
+  "tags": [
+   "ivf"
+  ],
+  "context": "The search scores only the vectors of the opened lists. One ranking over all of them, not the best of each list one after the other.",
+  "task": "Collect {key: vectors[key]} for the keys of the lists probe gives, and return scan of the query over them, with k and score.",
+  "example": ">>> ivf = {'centroids': [(0.0,), (9.0,)], 'lists': [['a'], ['b']]}\n>>> ivf_search(ivf, {'a': (1.0,), 'b': (8.0,)}, (7.0,), 1, 1, dot)\n[('b', 56.0)]",
+  "predict": "nprobe = 1 opens list 0 with 30 vectors: how many scores does the search compute?",
+  "hints": [
+   "Build one dict from every opened list.",
+   "scan does the ranking."
+  ]
+ },
+ {
+  "id": 19,
+  "file": "ivf.py",
+  "title": "What IVF costs in memory",
+  "target": "ivf_bytes",
+  "optional": false,
+  "tags": [
+   "ivf",
+   "measure"
+  ],
+  "context": "An index is also bytes. Count them as C would store them: 4 bytes a float (float32), 4 bytes an id. FLOAT_BYTES and ID_BYTES are in measure.py.",
+  "task": "Return bytes per vector: the vector (dim floats), its id in a list, plus its share of the centroids (all centroid floats divided by the number of vectors).",
+  "example": ">>> ivf_bytes({'centroids': [(0.0, 0.0)], 'lists': [['a', 'b', 'c', 'd']]}, 2)\n14.0",
+  "predict": "1,000 vectors of 16 floats in 16 lists: how many bytes a vector?",
+  "hints": [
+   "The number of vectors is the total length of the lists.",
+   "Centroids have dim floats each."
+  ]
+ },
+ {
+  "id": 20,
+  "file": "tune.py",
+  "title": "The frontier",
+  "target": "frontier",
+  "optional": false,
+  "tags": [
+   "tune"
+  ],
+  "context": "An approximate index has a dial (nprobe, later ef). Turned up, it finds more and works more. The frontier is recall and work for each setting.",
+  "task": "make_search(setting) returns a search(query, k). For each setting, in order, return a row {'setting', 'recall': mean_recall against gold, 'work': work_per_query with counted}.",
+  "example": ">>> c = Counted(dot); make = lambda s: (lambda q, k: [('a', c(q, q))])\n>>> frontier(make, [1], [(1.0,)], [['a']], 1, c)\n[{'setting': 1, 'recall': 1.0, 'work': 1.0}]",
+  "predict": "As nprobe grows to nlist, what must recall become?",
+  "hints": [
+   "Make the search once per setting, and use it for both numbers.",
+   "Keep the settings in the order they were given."
+  ]
+ },
+ {
+  "id": 21,
+  "file": "tune.py",
+  "title": "The smallest that is good enough",
+  "target": "smallest_setting",
+  "optional": false,
+  "tags": [
+   "tune"
+  ],
+  "context": "Choose a setting: the smallest one that reaches the target recall. More only costs work.",
+  "task": "rows are frontier rows, in any order. Return the smallest setting whose recall is at least target. If none is, raise ValueError.",
+  "example": ">>> smallest_setting([{'setting': 3, 'recall': 0.9}, {'setting': 1, 'recall': 0.5}], 0.8)\n3",
+  "predict": "No setting reaches the target. Why not return the largest?",
+  "hints": [
+   "Filter first, then take the minimum.",
+   "Reaching the target exactly counts."
+  ]
+ },
+ {
+  "id": 22,
+  "file": "tune.py",
+  "title": "Tune on one set, report on another",
+  "target": "tune_and_report",
+  "optional": false,
+  "tags": [
+   "tune"
+  ],
+  "context": "The setting chosen on some queries does a bit worse on queries it never saw. Report both, so the gap is in the output.",
+  "task": "tune and held_out are (queries, gold) pairs. Choose the setting with frontier and smallest_setting on tune. Return {'setting', 'tune_recall', 'held_out_recall'}: its mean_recall on each set.",
+  "example": ">>> make = lambda s: (lambda q, k: [('a', 1.0)])\n>>> tune_and_report(make, [1], ([1], [['a']]), ([2], [['b']]), 1, 0.5, Counted(dot))['held_out_recall']\n0.0",
+  "predict": "Which number would a paper that tuned on its test set print?",
+  "hints": [
+   "The held-out set plays no part in the choice.",
+   "Both recalls use the same chosen setting."
+  ]
+ },
+ {
+  "id": 23,
+  "file": "hnsw.py",
+  "title": "Draw a level",
+  "target": "draw_level",
+  "optional": false,
+  "tags": [
+   "hnsw"
+  ],
+  "context": "HNSW puts every node in layer 0 and a few in higher layers, fewer at each level: the top layers are a coarse map. A node's level is drawn once, at random.",
+  "task": "Return floor(-ln(u) / ln(M)) for u in (0, 1]. M <= 1 has no such distribution: raise ValueError.",
+  "example": ">>> draw_level(0.005, 10)\n2",
+  "predict": "With M = 4, what share of the nodes are at level 1 or above?",
+  "hints": [
+   "int() of a positive number rounds down.",
+   "ln(1) is 0: check M before dividing."
+  ]
+ },
+ {
+  "id": 24,
+  "file": "hnsw.py",
+  "title": "Links go both ways",
+  "target": "connect",
+  "optional": false,
+  "tags": [
+   "hnsw"
+  ],
+  "context": "The graph stores, for each node and layer, a set of neighbours: graph['links'][(key, layer)]. A link from a to b with no way back lets a walk in and not out.",
+  "task": "For each key in others, add other to key's links in layer, and key to other's. Create a set where there is none; keep what is there.",
+  "example": ">>> g = new_graph(4); connect(g, 'a', ['b'], 0)\n>>> neighbours(g, 'b', 0)\n['a']",
+  "predict": "After connect(g, 'a', ['b'], 0), what are the neighbours of b in layer 1?",
+  "hints": [
+   "dict.setdefault gives the set, creating it if needed.",
+   "Two additions per pair."
+  ]
+ },
+ {
+  "id": 25,
+  "file": "hnsw.py",
+  "title": "Keep the closest neighbours",
+  "target": "prune",
+  "optional": false,
+  "tags": [
+   "hnsw"
+  ],
+  "context": "A node gets new neighbours with every insertion. Past a cap, each hop would score too many. Keep the closest, and keep the graph undirected.",
+  "task": "If node has more than cap neighbours in layer, keep the cap with the highest score(node's vector, neighbour's vector). For each dropped one, remove the link from both ends.",
+  "example": ">>> g = new_graph(2); connect(g, 'n', ['a', 'b'], 0); g['vectors'].update(n=(0.0,), a=(1.0,), b=(5.0,))\n>>> prune(g, 'n', 0, 1, lambda x, y: -abs(x[0] - y[0])); neighbours(g, 'b', 0)\n[]",
+  "predict": "n drops b. If b keeps its link to n, which walks still pass through n?",
+  "hints": [
+   "neighbours() gives them sorted; sort again by score, best first.",
+   "Change the sets in graph['links'], on both sides."
+  ]
+ },
+ {
+  "id": 26,
+  "file": "hnsw.py",
+  "title": "The greedy walk",
+  "target": "greedy",
+  "optional": false,
+  "tags": [
+   "hnsw"
+  ],
+  "context": "In the upper layers the search only needs a good place to go down. Walk: look at the neighbours, go to the best if it beats where you are, stop when none does.",
+  "task": "From start in layer, move to the neighbour with the highest score(query, its vector) while it beats the current node's score. Return the key where you stop.",
+  "example": ">>> g = new_graph(2); connect(g, 'a', ['b'], 0); g['vectors'].update(a=(0.0,), b=(2.0,))\n>>> greedy(g, (3.0,), 'a', 0, lambda x, y: -abs(x[0] - y[0]))\n'b'",
+  "predict": "The walk stops at a node with no better neighbour. Is it the best node in the layer?",
+  "hints": [
+   "Look at all neighbours before you move.",
+   "Keep going until a full look changes nothing."
+  ]
+ },
+ {
+  "id": 27,
+  "file": "hnsw.py",
+  "title": "Visit new neighbours",
+  "target": "visit",
+  "optional": false,
+  "tags": [
+   "hnsw"
+  ],
+  "context": "The wider walk in layer 0 must score each node once. It keeps a set of the nodes it has seen.",
+  "task": "Return [(score(query, vector), key)] for each neighbour of node in layer (sorted order) that is not in seen, and add each of them to seen.",
+  "example": ">>> g = new_graph(2); connect(g, 'a', ['b', 'c'], 0); g['vectors'].update(b=(1.0,), c=(2.0,))\n>>> visit(g, (1.0,), 'a', 0, {'a', 'b'}, dot)\n[(2.0, 'c')]",
+  "predict": "Without adding to seen, how often is a node with 3 seen neighbours scored?",
+  "hints": [
+   "neighbours() gives the keys in sorted order.",
+   "The score comes first in each pair: it is what a heap sorts on."
+  ]
+ },
+ {
+  "id": 28,
+  "file": "hnsw.py",
+  "title": "A pool of ef",
+  "target": "search_layer",
+  "optional": false,
+  "tags": [
+   "hnsw"
+  ],
+  "context": "The greedy walk stops at the first node with no better neighbour. HNSW keeps a pool of the ef best nodes seen, so a worse node can still lead somewhere better.",
+  "task": "Pool and to-do start as the entries. Take the best to-do; stop if the pool is full (ef) and it is worse than the pool's worst. Visit its neighbours; each that fits the pool joins both; trim the pool to ef. Return the pool as (key, score), best first.",
+  "example": ">>> g = new_graph(2); connect(g, 'a', ['b'], 0); g['vectors'].update(a=(0.0,), b=(2.0,))\n>>> search_layer(g, (3.0,), ['a'], 2, 0, lambda x, y: -abs(x[0] - y[0]))\n[('b', -1.0), ('a', -3.0)]",
+  "predict": "ef = 1 turns this into which walk you already wrote?",
+  "hints": [
+   "Two heaps: the pool with its worst on top, the to-do with its best on top (negate the score).",
+   "A neighbour fits if the pool is not full, or it beats the pool's worst."
+  ]
+ },
+ {
+  "id": 29,
+  "file": "hnsw.py",
+  "title": "Link a new node in one layer",
+  "target": "link_layer",
+  "optional": false,
+  "tags": [
+   "hnsw"
+  ],
+  "context": "Inserting a node, in each of its layers: find its nearest nodes, link the closest, and prune the neighbours that now have too many links.",
+  "task": "cap is 2 * M in layer 0, M above. search_layer from entries with ef, using key's vector as the query. Take the best cap keys, connect them to key, prune each of them to cap. Return those keys, best first.",
+  "example": ">>> g = new_graph(1); g['vectors'].update(a=(0.0,), k=(1.0,))\n>>> link_layer(g, 'k', ['a'], 0, 4, lambda x, y: -abs(x[0] - y[0]))\n['a']",
+  "predict": "Why does layer 0 allow twice as many links?",
+  "hints": [
+   "M is in graph['M'].",
+   "Prune the neighbours, not the new node: search_layer already kept it to the best."
+  ]
+ },
+ {
+  "id": 30,
+  "file": "hnsw.py",
+  "title": "Insert a node",
+  "target": "insert",
+  "optional": false,
+  "tags": [
+   "hnsw"
+  ],
+  "context": "One insertion: store the vector and level, walk down from the entry point to the new node's level, then link it in every layer it shares with the graph.",
+  "task": "Store the vector (tuple) and level. First node: it is the entry; done. Else greedy from the entry down each layer above level; then from min(level, top) to 0, link_layer, its result is the next entries. A higher level becomes the entry.",
+  "example": ">>> g = new_graph(2); insert(g, 'a', (0.0,), 0, 8, dot); insert(g, 'b', (1.0,), 3, 8, dot)\n>>> g['entry'], neighbours(g, 'a', 0)\n('b', ['b'])",
+  "predict": "A node at level 2 goes into a graph whose top is level 1. In which layers does it get links?",
+  "hints": [
+   "top is the entry's level.",
+   "range(top, level, -1) walks down and stops above level."
+  ]
+ },
+ {
+  "id": 31,
+  "file": "hnsw.py",
+  "title": "Build the graph",
+  "target": "build_hnsw",
+  "optional": false,
+  "tags": [
+   "hnsw"
+  ],
+  "context": "Build = insert every vector in order, each at a level drawn from a seeded random generator, so the same seed builds the same graph.",
+  "task": "Start from new_graph(M) and rng = random.Random(seed). For each key, vector: insert at level draw_level(1.0 - rng.random(), M), with ef_construction and score. Return the graph.",
+  "example": ">>> g = build_hnsw({'a': (1.0,), 'b': (2.0,)}, 4, 0, dot)\n>>> neighbours(g, 'a', 0)\n['b']",
+  "predict": "Why 1.0 - rng.random() and not rng.random()?",
+  "hints": [
+   "random() can return 0.0, and ln(0) fails.",
+   "All the work is in insert."
+  ]
+ },
+ {
+  "id": 32,
+  "file": "hnsw.py",
+  "title": "Search the graph",
+  "target": "hnsw_search",
+  "optional": false,
+  "tags": [
+   "hnsw"
+  ],
+  "context": "A search does what an insertion does without linking: greedy down the upper layers from the entry, then a pool of ef in layer 0.",
+  "task": "ef < k: raise ValueError. Empty graph: []. Else greedy from the entry from its level down to layer 1, then search_layer in layer 0 with ef. Return the first k rows.",
+  "example": ">>> g = build_hnsw({'a': (1.0,), 'b': (2.0,)}, 4, 0, dot)\n>>> hnsw_search(g, (1.0,), 1, 4, dot)\n[('b', 2.0)]",
+  "predict": "ef is 50 and k is 10. How many rows come back?",
+  "hints": [
+   "The pool is ef wide; the answer is k long.",
+   "range(level, 0, -1) stops before layer 0."
+  ]
+ },
+ {
+  "id": 33,
+  "file": "hnsw.py",
+  "title": "What HNSW costs in memory",
+  "target": "hnsw_bytes",
+  "optional": false,
+  "tags": [
+   "hnsw",
+   "measure"
+  ],
+  "context": "HNSW's speed is paid for in links: every node stores up to 2M neighbours in layer 0, more in the layers above.",
+  "task": "Return bytes per vector: dim floats (FLOAT_BYTES each) plus the node's share of all stored links (ID_BYTES each; every key in every set of graph['links'] counts).",
+  "example": ">>> g = new_graph(2); connect(g, 'a', ['b'], 0); g['vectors'].update(a=(0.0,), b=(1.0,))\n>>> hnsw_bytes(g, 1)\n8.0",
+  "predict": "M = 16 and 16 floats: roughly how many bytes a vector, against 64 for the vector alone?",
+  "hints": [
+   "An undirected link is stored twice, once at each end.",
+   "Divide by the number of vectors."
+  ]
+ },
+ {
+  "id": 34,
+  "file": "hnsw.py",
+  "title": "Delete with a tombstone",
+  "target": "delete",
+  "optional": false,
+  "tags": [
+   "hnsw",
+   "delete"
+  ],
+  "context": "Deleting a node by removing its links cuts the paths other nodes need, and recall drops without an error. A tombstone marks it deleted and leaves the graph alone.",
+  "task": "Add key to graph['deleted']. Leave its vector and links. A key not in the graph: raise KeyError.",
+  "example": ">>> g = build_hnsw({'a': (1.0,), 'b': (2.0,)}, 4, 0, dot); delete(g, 'a')\n>>> g['deleted'], neighbours(g, 'b', 0)\n({'a'}, ['a'])",
+  "predict": "A node in the middle of a chain is unlinked. What happens to the nodes behind it?",
+  "hints": [
+   "The graph already has a 'deleted' set.",
+   "Change nothing else."
+  ]
+ },
+ {
+  "id": 35,
+  "file": "hnsw.py",
+  "title": "Search past the tombstones",
+  "target": "search_alive",
+  "optional": false,
+  "tags": [
+   "hnsw",
+   "delete"
+  ],
+  "context": "Deleted nodes are still walked through, but must not be returned. If the best 6 are deleted, the top 5 has none left to give.",
+  "task": "d is the number of tombstones. Call hnsw_search with k + d and ef + d, drop the deleted keys, return the first k rows.",
+  "example": ">>> g = build_hnsw({'a': (1.0,), 'b': (2.0,)}, 4, 0, dot); delete(g, 'b')\n>>> search_alive(g, (1.0,), 1, 1, dot)\n[('a', 1.0)]",
+  "predict": "30% of the nodes are deleted. What happens to the cost of each search, and when would you rebuild?",
+  "hints": [
+   "Widen both k and ef, or hnsw_search refuses.",
+   "Filter the rows, then cut at k."
+  ]
+ },
+ {
+  "id": 36,
+  "file": "quant.py",
+  "title": "Fit a range per dimension",
+  "target": "fit_int8",
+  "optional": false,
+  "tags": [
+   "quant"
+  ],
+  "context": "int8 quantization stores each number as one byte, 0..255, instead of four. Each dimension gets its own range, from its smallest to its largest value.",
+  "task": "Return (lo, step) as tuples: lo is each dimension's smallest value, step its (largest - smallest) / 255, or 1.0 where all values are equal.",
+  "example": ">>> fit_int8([(0.0, 2.0), (51.0, 2.0)])\n((0.0, 2.0), (0.2, 1.0))",
+  "predict": "Why not one range for all dimensions?",
+  "hints": [
+   "zip(*vectors) gives one dimension's values together.",
+   "A step of 0 would make quantize divide by zero."
+  ]
+ },
+ {
+  "id": 37,
+  "file": "quant.py",
+  "title": "Numbers to codes",
+  "target": "quantize",
+  "optional": false,
+  "tags": [
+   "quant"
+  ],
+  "context": "A vector added after the fit can fall outside the range. Cast to a byte, 256 wraps round to 0: the largest value becomes the smallest, with no error.",
+  "task": "Return a tuple of ints: round((x - lo) / step) for each number, clamped to 0..255.",
+  "example": ">>> quantize((0.5, 9.0), (0.0, 0.0), (0.25, 1.0))\n(2, 9)",
+  "predict": "lo 0, step 1: what is the code of 300?",
+  "hints": [
+   "round() gives the nearest int.",
+   "min and max clamp."
+  ]
+ },
+ {
+  "id": 38,
+  "file": "quant.py",
+  "title": "Codes back to numbers",
+  "target": "dequantize",
+  "optional": false,
+  "tags": [
+   "quant"
+  ],
+  "context": "To score a stored vector, turn its codes back into numbers. The result is close to the original, not equal: that is the price of 1 byte instead of 4.",
+  "task": "Return a tuple: lo + code * step for each code.",
+  "example": ">>> dequantize((2, 9), (0.0, 0.0), (0.25, 1.0))\n(0.5, 9.0)",
+  "predict": "At most how far is a restored number from the original, inside the range?",
+  "hints": [
+   "One zip over codes, lo and step.",
+   "The inverse of quantize, without the rounding."
+  ]
+ },
+ {
+  "id": 39,
+  "file": "quant.py",
+  "title": "Search with an exact query",
+  "target": "int8_search",
+  "optional": false,
+  "tags": [
+   "quant"
+  ],
+  "context": "The query is not stored, so it can stay exact. Quantizing it too adds a second error, and clamps its values to the data's range.",
+  "task": "index is int8_index(vectors): {'lo', 'step', 'codes'}. Restore every stored vector with dequantize and return scan of the exact query over them.",
+  "example": ">>> idx = int8_index({'a': (0.0,), 'b': (1.0,)})\n>>> int8_search(idx, (2.0,), 1, dot)\n[('b', 2.0)]",
+  "predict": "The query has a value of 3 where the data spans 0..1. What does quantizing it do?",
+  "hints": [
+   "Build {key: restored vector} and scan it.",
+   "Do not touch the query."
+  ]
+ },
+ {
+  "id": 40,
+  "file": "filters.py",
+  "title": "Match the metadata",
+  "target": "matches",
+  "optional": false,
+  "tags": [
+   "filters"
+  ],
+  "context": "Users search inside a subset: only patents, only 2021. Each key has metadata like {'source': 'news', 'year': 2021}; a filter where allows values per field.",
+  "task": "Return True if every field of where allows info's value: equal to it, or, when the allowed value is a set, list or tuple, one of its items. A missing field does not match.",
+  "example": ">>> matches({'year': 2020}, {'year': {2019, 2020}})\nTrue",
+  "predict": "matches({'year': 2020}, {}) is True or False?",
+  "hints": [
+   "All fields must agree.",
+   "info.get(field) is None when the field is missing."
+  ]
+ },
+ {
+  "id": 41,
+  "file": "filters.py",
+  "title": "Filter, then search",
+  "target": "pre_filter_search",
+  "optional": false,
+  "tags": [
+   "filters"
+  ],
+  "context": "Pre-filtering keeps only the matching vectors and searches those. It is exact, and costs one score per match.",
+  "task": "Return scan over only the vectors whose metadata (meta[key]) matches where, with k and score.",
+  "example": ">>> meta = {'a': {'s': 1}, 'b': {'s': 2}}\n>>> pre_filter_search((1.0,), {'a': (3.0,), 'b': (1.0,)}, meta, {'s': 2}, 1, dot)\n[('b', 1.0)]",
+  "predict": "The filter matches 5% of a million vectors. How many scores does this search compute?",
+  "hints": [
+   "A dict comprehension with a condition.",
+   "scan does the rest."
+  ]
+ },
+ {
+  "id": 42,
+  "file": "filters.py",
+  "title": "Search, then filter",
+  "target": "post_filter_search",
+  "optional": false,
+  "tags": [
+   "filters"
+  ],
+  "context": "Post-filtering asks the (approximate) index for the top k and drops what does not match. With a rare filter, the top k may hold none.",
+  "task": "Call search(query, k) once and return its rows whose key's metadata matches where.",
+  "example": ">>> meta = {'a': {'s': 1}, 'b': {'s': 2}}\n>>> post_filter_search(lambda q, k: [('a', 3.0), ('b', 1.0)][:k], meta, {'s': 2}, 0, 1)\n[]",
+  "predict": "1 vector in 20 matches. You ask for the top 10. How many rows do you expect back?",
+  "hints": [
+   "The first item of each row is the key.",
+   "Ask for k, no more: the next stage widens."
+  ]
+ },
+ {
+  "id": 43,
+  "file": "filters.py",
+  "title": "Ask again for more",
+  "target": "overfetch_search",
+  "optional": false,
+  "tags": [
+   "filters"
+  ],
+  "context": "The usual repair of post-filtering: ask for more rows until enough match. Its cost grows as the filter gets rarer.",
+  "task": "Post-filter with fetch = k. While fewer than k rows match and fetch < n, double fetch and ask again. Return the first k matching rows.",
+  "example": ">>> meta = {'a': {'s': 1}, 'b': {'s': 2}}\n>>> overfetch_search(lambda q, k: [('a', 3.0), ('b', 1.0)][:k], meta, {'s': 2}, 0, 1, 2)\n[('b', 1.0)]",
+  "predict": "Only 2 of 100 vectors match and k = 5. What fetch sizes are asked for, and how many rows come back?",
+  "hints": [
+   "post_filter_search does one round.",
+   "n is the number of vectors: asking for more cannot help."
+  ]
+ },
+ {
+  "id": 44,
+  "file": "compare.py",
+  "title": "Choose at equal recall",
+  "target": "choose",
+  "optional": false,
+  "tags": [
+   "compare"
+  ],
+  "context": "Each index, tuned to a target recall, gives a row: name, recall, work, bytes. Compare only rows that reach the floor; a fast index that misses half the answer is not fast.",
+  "task": "Return the name of the row with the smallest row[by] among rows with recall >= floor; on a tie, the name that sorts first. None reaches it: ValueError.",
+  "example": ">>> choose([{'name': 'a', 'recall': 0.5, 'work': 1}, {'name': 'b', 'recall': 0.9, 'work': 9}], 0.8, 'work')\n'b'",
+  "predict": "int8 needs 16 bytes at recall 0.85; HNSW 120 bytes at 0.97. With a floor of 0.9 and by = 'bytes', which?",
+  "hints": [
+   "Filter by recall first.",
+   "min with a key can compare a pair: the cost, then the name."
+  ]
+ }
+]
