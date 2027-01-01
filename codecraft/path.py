@@ -149,11 +149,15 @@ PHASES = [
         {"id": "B1", "title": "RAG From Scratch", "course": "rag-from-scratch",
          "kind": "ready", "prereq": ["A2", "A4"],
          "why": "Built and ready: chunking, TF-IDF, a vector index, BM25, rank "
-                "fusion, reranking, citations, tenant isolation, recall@k. 9 checks."},
+                "fusion, reranking, citations, tenant isolation, recall@k, a chunking "
+                "experiment, generation with a fake LLM and a diagnosis of where "
+                "each wrong answer got lost. 35 one-function stages."},
         {"id": "B2", "title": "Vector Index From Scratch", "course": "vector-index-from-scratch",
          "kind": "ready", "prereq": ["B1"],
          "why": "Brute force -> IVF -> HNSW, with recall and work measured "
-                "against the exact index you built in B1. 10 checks, pure "
+                "against the exact index you built in B1, in recall, work, wall-clock "
+                "time, bytes per vector and build time, plus metadata filters. "
+                "44 one-function stages, pure "
                 "Python, and the stage that makes 'approximate' mean "
                 "something."},
         {"id": "B3", "title": "DYLAN From Scratch", "course": "dylan-from-scratch",

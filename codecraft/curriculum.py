@@ -460,6 +460,21 @@ COURSE_INFO = {
         "level": "intermediate",
         "order": 34,
     },
+    "vector-index-from-scratch": {
+        "title": "Vector Index From Scratch",
+        "blurb": "Exact search first, then IVF, HNSW, int8 and metadata filters, "
+                 "each measured in recall, work, time, bytes per vector and build time.",
+        "level": "intermediate",
+        "order": 38,
+    },
+    "rag-from-scratch": {
+        "title": "RAG From Scratch",
+        "blurb": "Chunking, TF-IDF, BM25, rank fusion, a reranker, citations, tenant "
+                 "isolation and generation, with a diagnosis of where each wrong "
+                 "answer got lost.",
+        "level": "intermediate",
+        "order": 39,
+    },
     "gemm-from-scratch": {
         "title": "GEMM From Scratch",
         "blurb": "One matrix multiplication, made fast one change at a time, in C: "

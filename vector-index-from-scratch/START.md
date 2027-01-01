@@ -1,6 +1,6 @@
 # Vector Index From Scratch
 
-
+Exact search first, then IVF, HNSW, int8 and metadata filters, each measured in recall, work, time, bytes per vector and build time.
 
 **44 short stages.** Build one behavior at a time in your editor.
 

@@ -33,12 +33,6 @@ tuple.
 
 # course slug -> [(tests, mutants), ...] in stage order, None where unmeasured.
 STAGES = {
-    "rag-from-scratch": [
-        (7, None), (5, None), (4, None), (5, None), (4, None), (5, None),
-        (3, None), (5, None), (3, None)],
-    "vector-index-from-scratch": [
-        (20, None), (14, None), (15, None), (17, None), (18, None),
-        (22, None), (13, None), (15, None), (11, None), (15, None)],
     "evals-from-scratch": [
         (16, None), (18, None), (23, None), (17, None), (14, None),
         (14, None), (20, None), (17, None), (16, None), (20, None),

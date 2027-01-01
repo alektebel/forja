@@ -1,6 +1,6 @@
-# Rag From Scratch
+# RAG From Scratch
 
-
+Chunking, TF-IDF, BM25, rank fusion, a reranker, citations, tenant isolation and generation, with a diagnosis of where each wrong answer got lost.
 
 **35 short stages.** Build one behavior at a time in your editor.
 

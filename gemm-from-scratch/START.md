@@ -1,6 +1,6 @@
-# Gemm From Scratch
+# GEMM From Scratch
 
-
+One matrix multiplication, made fast one change at a time, in C: the loop order, tiles, a block of sums in registers, AVX2 by hand, packed panels, threads, then a bigger block, measured against OpenBLAS. Needs gcc and an x86 CPU with AVX2.
 
 **16 short stages.** Build one behavior at a time in your editor.
 
