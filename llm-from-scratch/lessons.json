@@ -2462,5 +2462,365 @@
       "np.take_along_axis(all_logits, where[None, ..., None], 0)[0]",
       "log_softmax from engine.py, on a Tensor of it."
     ]
+  },
+  {
+    "id": 137,
+    "file": "positions.py",
+    "title": "Waves for positions",
+    "target": "sinusoid",
+    "optional": false,
+    "tags": [
+      "positions"
+    ],
+    "context": "Attention does not see order: shuffle the keys and the mix is the same. The first transformer added a fixed table of waves to the tokens, each column a different speed.",
+    "task": "Return a (T, C) array: column 2i is sin(t / 10000^(2i / C)), column 2i + 1 is cos of the same angle.",
+    "example": ">>> sinusoid(2, 4).round(3).tolist()\n[[0.0, 1.0, 0.0, 1.0], [0.841, 0.54, 0.01, 1.0]]",
+    "predict": "Position 96 was never seen in training. Does this table have a row for it?",
+    "hints": [
+      "np.arange(T)[:, None] / 10000.0 ** (np.arange(0, C, 2) / C)",
+      "table[:, 0::2] and table[:, 1::2]"
+    ]
+  },
+  {
+    "id": 138,
+    "file": "positions.py",
+    "title": "One slope per head",
+    "target": "slopes",
+    "optional": false,
+    "tags": [
+      "positions"
+    ],
+    "context": "ALiBi (Press et al. 2022) adds no table: it lowers each score by slope times the distance. Each head gets its own slope, some short-sighted, some long.",
+    "task": "Return the array 2^(-8 (h + 1) / heads) for h in 0 .. heads - 1.",
+    "example": ">>> slopes(2).tolist()\n[0.0625, 0.00390625]",
+    "predict": "Which head looks furthest back?",
+    "hints": [
+      "np.arange(heads)",
+      "2.0 ** (...)"
+    ]
+  },
+  {
+    "id": 139,
+    "file": "positions.py",
+    "title": "The penalty",
+    "target": "alibi",
+    "optional": false,
+    "tags": [
+      "positions"
+    ],
+    "context": "Each score of a query i on a key j before it is lowered by slope times i - j. The future is masked anyway: 0 there.",
+    "task": "Return the (heads, T, T) array -slope[h] * max(i - j, 0).",
+    "example": ">>> alibi(1, 3).tolist()\n[[[-0.0, -0.0, -0.0], [-0.00390625, -0.0, -0.0], [-0.0078125, -0.00390625, -0.0]]]",
+    "predict": "Nothing here depends on how long the training texts were. What happens at twice the length?",
+    "hints": [
+      "i, j = np.arange(T)[:, None], np.arange(T)",
+      "slopes(heads)[:, None, None] broadcasts over (T, T)."
+    ]
+  },
+  {
+    "id": 140,
+    "file": "positions.py",
+    "title": "One attention for all",
+    "target": "attention_with",
+    "optional": false,
+    "tags": [
+      "positions"
+    ],
+    "context": "So that each way can be tried in the same model: self_attention, with the turn of queries and keys given (rope, or nothing), and a bias added to the scores.",
+    "task": "As self_attention, but scores = turn(q) @ turn(k).swap() / sqrt(size) + bias, then the causal mask and softmax as before.",
+    "example": ">>> from engine import rope\n>>> cfg = Config(vocab=11, width=8, heads=2, layers=1); w = init_params(cfg)[\"blocks\"][0]\n>>> x = Tensor(np.ones((1, 3, 8)))\n>>> np.allclose(attention_with(x, w, 2, rope, 0.0).data, self_attention(x, w, 2).data)\nTrue",
+    "predict": "With no turn and no bias, what tells a token where it is?",
+    "hints": [
+      "Copy self_attention and attend into one function.",
+      "bias may be 0.0 or an array (H, T, T): + works for both."
+    ]
+  },
+  {
+    "id": 141,
+    "file": "positions.py",
+    "title": "Tables are added",
+    "target": "placed",
+    "optional": false,
+    "tags": [
+      "positions"
+    ],
+    "context": "The learned table and the waves are added to the token vectors, once, before the first block.",
+    "task": "For \"learned\": x + params[\"pos\"][:T]. For \"sinusoid\": x + sinusoid(T, C). Otherwise x as it is.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1); p = weights(cfg)\n>>> float(placed(p, Tensor(np.zeros((1, 2, 8))), \"none\").data.sum())\n0.0",
+    "predict": "params[\"pos\"] has cfg.context rows. What does the learned model do with a longer text?",
+    "hints": [
+      "T, C = x.shape[-2:]",
+      "One if for each kind that has a table."
+    ]
+  },
+  {
+    "id": 142,
+    "file": "positions.py",
+    "title": "One model, five ways",
+    "target": "forward_as",
+    "optional": false,
+    "tags": [
+      "positions"
+    ],
+    "context": "The model of forward(), with positions of one kind: none, learned, sinusoid, rope or alibi.",
+    "task": "x = placed(params, embed, kind). turn = rope for \"rope\", else nothing. bias = alibi(heads, T) for \"alibi\", else 0.0. Each block with attention_with. Then the last norm and @ embed.T.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> forward_as(weights(cfg), cfg, np.array([[1, 2, 3]]), \"alibi\").shape\n(1, 3, 11)",
+    "predict": "With none, can the model still tell the first token from the third?",
+    "hints": [
+      "lambda t: t does nothing.",
+      "lambda y, w=w: attention_with(y, w, cfg.heads, turn, bias)"
+    ]
+  },
+  {
+    "id": 143,
+    "file": "positions.py",
+    "title": "Longer than trained",
+    "target": "loss_at",
+    "optional": false,
+    "tags": [
+      "positions"
+    ],
+    "context": "Train at 48 tokens, test at 48 and at 96. Then you see which ways carry over to length they never saw.",
+    "task": "As evaluate: windows of `length` side by side, forward_as with kind, cross_entropy. Return a float.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> loss_at(weights(cfg), cfg, list(range(11)) * 4, \"none\", 8) > 0\nTrue",
+    "predict": "Rope was best at 48 tokens. Will it still be at 96?",
+    "hints": [
+      "batch(ids, range(0, len(ids) - length, length), length)",
+      "float(cross_entropy(...).data)"
+    ]
+  },
+  {
+    "id": 144,
+    "file": "scaling.py",
+    "title": "How big?",
+    "target": "size",
+    "optional": false,
+    "tags": [
+      "scaling"
+    ],
+    "context": "Scaling laws count weights. Count those in the blocks: at this size the embedding table is most of the model and would hide the rest.",
+    "task": "Return the number of numbers in all Tensors of params[\"blocks\"].",
+    "example": ">>> size(init_params(Config(vocab=11, width=8, heads=2, layers=1)))\n656",
+    "predict": "656 for width 8. How many for width 16, without running it?",
+    "hints": [
+      "t.data.size",
+      "Two loops: blocks, then their values."
+    ]
+  },
+  {
+    "id": 145,
+    "file": "scaling.py",
+    "title": "The cost of training",
+    "target": "flops",
+    "optional": false,
+    "tags": [
+      "scaling"
+    ],
+    "context": "Each weight does a multiply-add for each token going forward, and twice as much going back: about 6 N D in all.",
+    "task": "Return 6 * n * tokens.",
+    "example": ">>> flops(10, 100)\n6000",
+    "predict": "Does it count attention's scores?",
+    "hints": [
+      "One line.",
+      "Kaplan et al. 2020, section 2.1."
+    ]
+  },
+  {
+    "id": 146,
+    "file": "scaling.py",
+    "title": "What the budget pays",
+    "target": "tokens_for",
+    "optional": false,
+    "tags": [
+      "scaling"
+    ],
+    "context": "With a fixed budget, a bigger model sees fewer tokens.",
+    "task": "Return budget / (6 * n).",
+    "example": ">>> tokens_for(6000, 10)\n100.0",
+    "predict": "Twice the weights: how many tokens?",
+    "hints": [
+      "Turn flops around.",
+      "One line."
+    ]
+  },
+  {
+    "id": 147,
+    "file": "scaling.py",
+    "title": "Tokens to steps",
+    "target": "steps_for",
+    "optional": false,
+    "tags": [
+      "scaling"
+    ],
+    "context": "train() sees `size` windows of `context` tokens per step.",
+    "task": "Return max(1, round(tokens / (size * context))).",
+    "example": ">>> steps_for(3840), steps_for(10)\n(10, 1)",
+    "predict": "A model of width 64 with a budget of 3e9 gets 6 steps. What will its loss say about its size?",
+    "hints": [
+      "round() gives an int.",
+      "At least one step."
+    ]
+  },
+  {
+    "id": 148,
+    "file": "scaling.py",
+    "title": "The best size for a budget",
+    "target": "bottom",
+    "optional": false,
+    "tags": [
+      "scaling"
+    ],
+    "context": "For one budget, small models see much but know little, big ones see little. The loss against log size is a valley: fit a parabola, take its bottom.",
+    "task": "a, b, c = np.polyfit(np.log(sizes), losses, 2). Return exp(-b / (2a)).",
+    "example": ">>> import math; round(bottom([10, 100, 1000], [1.0, 0.5, 1.0]))\n100",
+    "predict": "The smallest size has the lowest loss. Where is the bottom then, and can you trust it?",
+    "hints": [
+      "The bottom of a x^2 + b x + c is at -b / 2a.",
+      "math.exp"
+    ]
+  },
+  {
+    "id": 149,
+    "file": "scaling.py",
+    "title": "A line in log-log",
+    "target": "power_law",
+    "optional": false,
+    "tags": [
+      "scaling"
+    ],
+    "context": "The best size grows with the budget as a power: N = k C^p. In logs that is a line.",
+    "task": "p, log k = np.polyfit(np.log(xs), np.log(ys), 1). Return (exp(log k), p).",
+    "example": ">>> k, p = power_law([1, 10, 100], [2, 20, 200]); round(k, 6), round(p, 6)\n(2.0, 1.0)",
+    "predict": "Chinchilla found p about 0.5. What would p = 1 mean?",
+    "hints": [
+      "polyfit returns the slope first.",
+      "math.exp(log_k)"
+    ]
+  },
+  {
+    "id": 150,
+    "file": "scaling.py",
+    "title": "Spend a budget",
+    "target": "plan",
+    "optional": false,
+    "tags": [
+      "scaling"
+    ],
+    "context": "With the fit, a budget gives a size, the tokens it can see, and tokens per weight. Chinchilla's is about 20.",
+    "task": "n = k * budget^p. d = tokens_for(budget, n). Return (n, d, d / n).",
+    "example": ">>> plan(6000, 10, 0.0)\n(10.0, 100.0, 10.0)",
+    "predict": "Your fit says 50 tokens per weight. Chinchilla said 20. Who is wrong, or neither?",
+    "hints": [
+      "tokens_for is yours.",
+      "Three numbers in a tuple."
+    ]
+  },
+  {
+    "id": 151,
+    "file": "decision.py",
+    "title": "What is still to come",
+    "target": "returns_to_go",
+    "optional": false,
+    "tags": [
+      "decision"
+    ],
+    "context": "The Decision Transformer (Chen et al. 2021) learns acting as next-token prediction. Each step is labelled with the return from there to the end.",
+    "task": "Return, for each step, the sum of the rewards from it to the end.",
+    "example": ">>> returns_to_go([-1, -1, -1])\n[-3, -2, -1]",
+    "predict": "Why the return still to come, and not the reward of the step?",
+    "hints": [
+      "Walk backwards, keep a running total.",
+      "Reverse the list at the end."
+    ]
+  },
+  {
+    "id": 152,
+    "file": "decision.py",
+    "title": "A step as three tokens",
+    "target": "step_tokens",
+    "optional": false,
+    "tags": [
+      "decision"
+    ],
+    "context": "So your model can read it: the return, the state and the action each become a token. Returns 0 to -12 are tokens 0 to 12, states start at 13, actions at 19.",
+    "task": "Return [RETURN + min(12, max(0, -to_go)), STATE + state, ACTION + action].",
+    "example": ">>> step_tokens(-5, 2, 1)\n[5, 15, 20]",
+    "predict": "The model is asked for return -3, below any seen. What token does it get?",
+    "hints": [
+      "-to_go turns -5 into 5.",
+      "Clip with min and max."
+    ]
+  },
+  {
+    "id": 153,
+    "file": "decision.py",
+    "title": "An episode to learn from",
+    "target": "example",
+    "optional": false,
+    "tags": [
+      "decision"
+    ],
+    "context": "One episode is its steps in turn. The model learns only the actions: given what is still to come and where it is, what was done.",
+    "task": "ids: step_tokens of each (return to go, state, action), one after another. mask: [0, 0, 1] per step. Return (ids, mask).",
+    "example": ">>> example([0], [1], [-1])\n([1, 13, 20], [0, 0, 1])",
+    "predict": "Why not learn the states too?",
+    "hints": [
+      "zip(returns_to_go(rewards), states, actions)",
+      "ids += adds three at a time."
+    ]
+  },
+  {
+    "id": 154,
+    "file": "decision.py",
+    "title": "Train on episodes",
+    "target": "train_dt",
+    "optional": false,
+    "tags": [
+      "decision"
+    ],
+    "context": "The same loop as sft, with (ids, mask) in place of (prompt, answer).",
+    "task": "rng, state as in sft. Each step: `size` examples by rng.choice, shift each, pad, masked_loss of forward, apply. Return the losses.",
+    "example": ">>> cfg = Config(vocab=21, width=8, heads=2, layers=1)\n>>> len(train_dt(init_params(cfg), cfg, [example([0], [1], [-1])], 2, size=1))\n2",
+    "predict": "The data comes from walkers who mostly wander. Can the model learn to do better than them?",
+    "hints": [
+      "pad and shift are in tune.py.",
+      "shift(*example) gives the three lists."
+    ]
+  },
+  {
+    "id": 155,
+    "file": "decision.py",
+    "title": "Read off the action",
+    "target": "choose",
+    "optional": false,
+    "tags": [
+      "decision"
+    ],
+    "context": "The next token after (return, state) should be an action. Compare only the two action tokens.",
+    "task": "scores = next_logits(params, cfg, ids). Return 1 if scores[ACTION + 1] > scores[ACTION], else 0.",
+    "example": ">>> cfg = Config(vocab=21, width=8, heads=2, layers=1)\n>>> choose(init_params(cfg), cfg, [5, 13]) in (0, 1)\nTrue",
+    "predict": "The best token overall is a state token. Why ignore it?",
+    "hints": [
+      "next_logits is in generate.py.",
+      "int(...) of a comparison."
+    ]
+  },
+  {
+    "id": 156,
+    "file": "decision.py",
+    "title": "Ask for a return",
+    "target": "rollout",
+    "optional": false,
+    "tags": [
+      "decision"
+    ],
+    "context": "Start at 0 asking for `target`. Each step: tell the model what is still wanted and where it is, take its action, and take the reward off what is wanted.",
+    "task": "pos, to_go, ids, total = 0, target, [], 0. Up to 12 steps: ids += return and state tokens; choose; append the action token; step; to_go -= reward, total += reward; stop at the door. Return total.",
+    "example": ">>> cfg = Config(vocab=21, width=8, heads=2, layers=1)\n>>> -12 <= rollout(init_params(cfg), cfg, -5) <= -5\nTrue",
+    "predict": "Ask for -9, worse than it can do. Will it dawdle on purpose?",
+    "hints": [
+      "step_tokens(to_go, pos, 0)[:2] gives the first two.",
+      "The reward is -1, so to_go goes up."
+    ]
   }
 ]

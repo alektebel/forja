@@ -27,4 +27,4 @@ where = exits(confidence(all_logits), threshold). Each token's logits from its p
 forja test llm-from-scratch --stage 136
 ```
 
-You finished the course.
+Next: `forja stage llm-from-scratch 137`

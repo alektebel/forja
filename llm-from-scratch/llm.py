@@ -143,6 +143,32 @@ def run(prompt):
     early, fewer = looped.early_loss(states, vy, 0.5)
     show("", f"1 block, twice                loss {loss:.2f}; stopping when 50% sure: {early:.2f} with {fewer:.2f} passes")
 
+    import positions
+    for kind in ("none", "learned", "sinusoid", "rope", "alibi"):
+        params = positions.weights(cfg)
+        experts.train_on(params, cfg, ids, 200, lambda p, x, y, kind=kind: cross_entropy(positions.forward_as(p, cfg, x, kind), y))
+        near = positions.loss_at(params, cfg, val, kind, cfg.context)
+        far = "no row for it" if kind == "learned" else f"{positions.loss_at(params, cfg, val, kind, 2 * cfg.context):.2f}"
+        show("positions" if kind == "none" else "", f"{kind:<9} loss at 48 tokens {near:.2f}, at 96 {far}")
+
+    import scaling
+    import web as the_web
+    raw = encode("\n".join(page.text for page in the_web.pages()), merges)
+    cut = int(len(raw) * 0.95)
+    tried = [scaling.trial(width, 1e10, raw[:cut], raw[cut:cut + 3000]) for width in (16, 24, 32, 48)]
+    show("scaling", "budget 1e10: " + ", ".join(f"{n:,} weights {loss:.2f}" for n, loss in tried))
+    best = scaling.bottom([n for n, _ in tried[:3]], [loss for _, loss in tried[:3]])
+    show("", f"best size about {best:,.0f} weights, {scaling.tokens_for(1e10, best) / best:.0f} tokens per weight")
+
+    import decision
+    walks = Random(0)
+    episodes = [decision.walk(walks, (0.3, 0.5, 0.7, 0.9)[i % 4]) for i in range(400)]
+    params = init_params(Shape(vocab=decision.VOCAB))
+    decision.train_dt(params, Shape(vocab=decision.VOCAB), [decision.example(*e) for e in episodes], 300)
+    got = {target: decision.rollout(params, Shape(vocab=decision.VOCAB), target) for target in (-5, -7, -9)}
+    show("decision", f"the walkers average {sum(sum(r) for *_, r in episodes) / len(episodes):.1f}; "
+                     f"asked for -5, -7, -9 it gets {got[-5]}, {got[-7]}, {got[-9]}")
+
     import copy
     import tasks
     from prefer import dpo, wrong_pairs

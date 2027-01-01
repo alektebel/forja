@@ -47,6 +47,9 @@ NumPy (`pip install numpy`). In the browser both are already there.
 | 117-126 | `experts.py` | Mixture of experts: top-k routing, gates, the load of each expert, Switch's balance loss, DeepSeek V3's bias that only chooses |
 | 127-131 | `ahead.py` | Multi-token prediction as in DeepSeek V3: a block that knows the next token and guesses the one after; two tokens from one pass |
 | 132-136 | `looped.py` | One block run again and again, every pass readable, and a token that stops when it is sure |
+| 137-143 | `positions.py` | No positions, a learned table, sinusoids, RoPE and ALiBi in one model, tested at twice the trained length |
+| 144-150 | `scaling.py` | A mini Chinchilla: 6ND, tokens a budget pays for, the best size at the bottom of a parabola, a power law through them |
+| 151-156 | `decision.py` | The Decision Transformer: returns to go as tokens, your masked loss, and a model that does what return it is asked for |
 | 87-96 | `tune.py` | Supervised fine-tuning: prompt and answer, a loss on the answer only, one step for any loss, greedy answers and accuracy |
 | 97-102 | `prefer.py` | Preferences: Bradley-Terry, DPO, pairs from the model's own mistakes, and DPO's failure with its fix (RPO) |
 | 103-110 | `reinforce.py` | RLVR with GRPO: a reward a program checks, group advantages, PPO's clip, DeepSeekMath's KL, the loop |
@@ -153,6 +156,44 @@ weights (0.666 and 0.652 against 0.640): one more pass is not one more block.
 
 MoE here runs every expert on every token (stage 121), so it saves nothing in time. It counts
 what a real dispatch would save.
+
+## Positions, scaling, decisions
+
+**Positions** (two seeds, 600 steps; loss on new stories at the 48 tokens trained on, and at 96):
+
+| | at 48, seed 0 | seed 1 | at 96, seed 0 | seed 1 |
+|---|---|---|---|---|
+| none | 0.76 | 0.82 | 0.85 | 0.84 |
+| learned | 0.62 | 0.74 | no row | no row |
+| sinusoid | 0.75 | 0.78 | 1.62 | 1.71 |
+| RoPE | **0.58** | **0.64** | 1.19 | 1.13 |
+| ALiBi | 0.67 | 0.69 | **0.67** | **0.67** |
+
+RoPE is best where it was trained and breaks beyond it; ALiBi loses a little at 48 and nothing
+at 96; with no positions at all the model still works, the causal mask is a hint. This is the
+pattern of the ALiBi paper. Long-context models today keep RoPE and stretch it (NTK scaling,
+YaRN) rather than switch: a trade not tested here.
+
+**Mini Chinchilla.** Budgets of 3e9, 1e10 and 3e10 FLOPs, six widths each, two seeds, on the raw
+web of stage 49 (mean loss on held-out web text, weights counted in the blocks only):
+
+| budget | 1,312 | 5,184 | 11,616 | 20,608 | 46,272 | 82,176 | best (parabola through the 3 lowest) |
+|---|---|---|---|---|---|---|---|
+| 3e9 | 1.22 | **0.89** | 1.38 | 1.97 | 2.75 | 3.68 | 3,553 weights, 40 tokens each |
+| 1e10 | 1.00 | **0.56** | 0.59 | 0.67 | 1.00 | 1.55 | 6,865 weights, 35 tokens each |
+| 3e10 | 0.88 | 0.47 | **0.44** | 0.47 | 0.55 | 0.72 | 10,174 weights, 48 tokens each |
+
+The best size grows as C^0.46 (Chinchilla: about 0.5), with 35 to 48 tokens per weight
+(Chinchilla: about 20). The exponent is close; the ratio is not, and there are reasons enough:
+three budgets, a constant learning rate where Chinchilla matched a cosine to each run's length,
+the small models see the same web up to 15 times, and the embedding table is left out. Treat
+the exponent as a sketch and the ratio as not comparable.
+
+**Decision Transformer.** Walkers who go right with probability 0.3 to 0.9 average -9.7 steps of
+cost; 17% of their episodes are the best possible, -5. Trained 300 steps on 400 of them and asked
+for -5, -7 and -9, the model gets exactly -5, -7 and -9: it learned what return follows from what
+behaviour, and does as it is told. The corridor is easy: the paper's point, that it can beat the
+data it learns from, is shown only where the best episodes are in the data.
 
 ## After pretraining
 

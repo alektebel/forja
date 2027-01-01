@@ -2608,4 +2608,248 @@ def s136():
         f"Each token uses the logits of ITS exit pass: loss {want:.4f}, passes {where.mean() + 1:.3f}; got {got!r}")
 
 
-CHECKS = [globals()[f"s{i:02d}"] for i in range(1, 137)]
+# --- positions.py ---------------------------------------------------------------
+
+def _pos():
+    import positions
+    cfg, _ = _tiny()
+    return cfg, positions.weights(cfg, seed=4)
+
+
+def s137():
+    import numpy as np
+    from positions import sinusoid
+    got = sinusoid(5, 6)
+    assert isinstance(got, np.ndarray) and got.shape == (5, 6), f"A (5, 6) array; got {_shape(got)}"
+    t, i = 3, 1
+    angle = t / 10000 ** (2 * i / 6)
+    assert np.isclose(got[t, 2 * i], np.sin(angle)) and np.isclose(got[t, 2 * i + 1], np.cos(angle)), (
+        f"Row 3, columns 2 and 3: sin and cos of 3 / 10000^(2/6) = {np.sin(angle):.4f}, {np.cos(angle):.4f}; "
+        f"got {got[t, 2]:.4f}, {got[t, 3]:.4f}")
+    assert np.allclose(got[0, 0::2], 0) and np.allclose(got[0, 1::2], 1), "Position 0: sin 0 = 0, cos 0 = 1."
+
+
+def s138():
+    import numpy as np
+    from positions import slopes
+    got = slopes(4)
+    assert np.allclose(got, [0.25, 0.0625, 0.015625, 0.00390625]), (
+        f"4 heads: 2^-2, 2^-4, 2^-6, 2^-8; got {np.round(got, 6).tolist()}")
+    assert np.isclose(slopes(8)[0], 0.5), "8 heads: the first is 2^-1."
+
+
+def s139():
+    import numpy as np
+    from positions import alibi
+    got = alibi(2, 3)
+    want = np.array([[[0, 0, 0], [-1, 0, 0], [-2, -1, 0]], [[0, 0, 0], [-1, 0, 0], [-2, -1, 0]]])
+    want = want * np.array([2 ** -4, 2 ** -8])[:, None, None]
+    assert isinstance(got, np.ndarray) and got.shape == (2, 3, 3), f"(heads, T, T) = (2, 3, 3); got {_shape(got)}"
+    assert np.allclose(got, want), (
+        f"-slope * (i - j) for keys before the query, 0 on and after it: {want.tolist()}; got {np.round(got, 4).tolist()}")
+
+
+def s140():
+    import numpy as np
+    from engine import rope
+    from model import self_attention
+    from positions import alibi, attention_with
+    cfg, params = _pos()
+    w, x = params["blocks"][0], _tensor((1, 4, cfg.width), 49)
+    got = attention_with(x, w, cfg.heads, rope, 0.0)
+    assert _same(got, self_attention(x, w, cfg.heads).data), "With rope and no bias it is self_attention."
+    plain = lambda t: t
+    bias = alibi(cfg.heads, 4) * 40
+    got = attention_with(x, w, cfg.heads, plain, bias)
+    size = cfg.width // cfg.heads
+    q, k, v = (x.data @ w[n].data for n in ("query", "key", "value"))
+    q, k, v = (a.reshape(1, 4, cfg.heads, size).transpose(0, 2, 1, 3) for a in (q, k, v))
+    s = q @ k.transpose(0, 1, 3, 2) / np.sqrt(size) + bias
+    s = np.where(np.triu(np.ones((4, 4), bool), 1), -np.inf, s)
+    p = np.exp(s - s.max(-1, keepdims=True))
+    p /= p.sum(-1, keepdims=True)
+    want = (p @ v).transpose(0, 2, 1, 3).reshape(1, 4, cfg.width) @ w["out"].data
+    assert _same(got, want), "turn(q) @ turn(k).T / sqrt(size) + bias, then the causal mask, softmax, mix, out."
+    problem = _learns(lambda: attention_with(x, w, cfg.heads, plain, bias).sum(), w["query"])
+    assert not problem, problem
+
+
+def s141():
+    import numpy as np
+    from positions import placed, sinusoid
+    cfg, params = _pos()
+    x = _tensor((2, 3, cfg.width), 50)
+    assert _same(placed(params, x, "learned"), x.data + params["pos"].data[:3]), "learned: x + params['pos'][:T]."
+    assert _same(placed(params, x, "sinusoid"), x.data + sinusoid(3, cfg.width)), "sinusoid: x + sinusoid(T, C)."
+    for kind in ("none", "rope", "alibi"):
+        assert _same(placed(params, x, kind), x.data), f"{kind}: no table, x as it is."
+    problem = _learns(lambda: placed(params, x, "learned").sum(), params["pos"])
+    assert not problem, problem
+
+
+def s142():
+    import numpy as np
+    from engine import rope
+    from model import block, embed, rmsnorm
+    from positions import alibi, attention_with, forward_as, placed
+    cfg, params = _pos()
+    ids = np.array([[1, 4, 2, 7, 3]])
+    assert _same(forward_as(params, cfg, ids, "rope"), _reference_forward(params, cfg, ids)), "rope: it is forward()."
+    for kind in ("none", "learned", "sinusoid", "alibi"):
+        x = placed(params, embed(params["embed"], ids), kind)
+        turn = rope if kind == "rope" else (lambda t: t)
+        bias = alibi(cfg.heads, 5) if kind == "alibi" else 0.0
+        for w in params["blocks"]:
+            x = block(x, w, lambda y, w=w: attention_with(y, w, cfg.heads, turn, bias))
+        want = rmsnorm(x, params["norm"]) @ params["embed"].swap()
+        assert _same(forward_as(params, cfg, ids, kind), want.data), (
+            f"{kind}: placed, then the blocks with attention_with, no rope unless rope, ALiBi's bias only for alibi.")
+
+
+def s143():
+    import numpy as np
+    from positions import forward_as, loss_at
+    from train import batch, cross_entropy
+    cfg, params = _pos()
+    ids = [(i * 7 + i // 5) % 11 for i in range(40)]
+    got = loss_at(params, cfg, ids, "alibi", 9)
+    x, y = batch(ids, range(0, len(ids) - 9, 9), 9)
+    want = float(cross_entropy(forward_as(params, cfg, x, "alibi"), y).data)
+    assert isinstance(got, float) and np.isclose(got, want), f"Windows of 9 side by side, as evaluate: {want:.5f}; got {got!r}"
+    assert x.shape[0] == 4, "the check itself"
+
+
+# --- scaling.py -----------------------------------------------------------------
+
+def s144():
+    from engine import Config, init_params
+    from scaling import size
+    for width, layers in ((8, 1), (16, 2)):
+        cfg = Config(vocab=50, width=width, heads=2, layers=layers)
+        want = layers * (10 * width * width + 2 * width)
+        got = size(init_params(cfg))
+        assert got == want, (
+            f"width {width}, {layers} blocks: 4 C^2 of attention, 6 C^2 of feedforward, 2 C of norms, per block: "
+            f"{want}; got {got}. Not the embedding table, not the last norm.")
+
+
+def s145():
+    from scaling import flops
+    assert flops(1000, 2000) == 12_000_000, f"6 * N * D = 12,000,000; got {flops(1000, 2000)!r}"
+
+
+def s146():
+    from scaling import tokens_for
+    assert tokens_for(6e9, 1e4) == 1e5, f"6e9 / (6 * 1e4) = 1e5 tokens; got {tokens_for(6e9, 1e4)!r}"
+
+
+def s147():
+    from scaling import steps_for
+    for tokens, want in ((3840, 10), (4000, 10), (4100, 11), (10, 1), (0, 1)):
+        got = steps_for(tokens)
+        assert got == want, f"{tokens} tokens in steps of 8 x 48 = 384: {want}; got {got!r}. Round, at least 1."
+    assert steps_for(1000, size=10, context=10) == 10, "Use size and context."
+
+
+def s148():
+    import math
+    from scaling import bottom
+    sizes = [1e3, 1e4, 1e5, 1e6]
+    losses = [(math.log(s) - math.log(3e4)) ** 2 * 0.1 + 0.7 for s in sizes]
+    got = bottom(sizes, losses)
+    assert abs(math.log(got) - math.log(3e4)) < 1e-6, (
+        f"The parabola in log(size) has its bottom at 3e4; got {got!r}. Fit in log size, then exp(-b / 2a).")
+
+
+def s149():
+    from scaling import power_law
+    xs = [1e8, 1e9, 1e10]
+    k, p = power_law(xs, [3 * x ** 0.5 for x in xs])
+    assert abs(k - 3) < 1e-6 and abs(p - 0.5) < 1e-9, f"y = 3 x^0.5: (3, 0.5); got ({k!r}, {p!r})"
+
+
+def s150():
+    from scaling import plan
+    got = plan(6e10, 2.0, 0.25)
+    n = 2.0 * 6e10 ** 0.25
+    d = 6e10 / (6 * n)
+    assert isinstance(got, tuple) and len(got) == 3, f"(weights, tokens, tokens per weight); got {got!r}"
+    assert all(abs(a - b) <= 1e-9 * abs(b) for a, b in zip(got, (n, d, d / n))), (
+        f"weights k * C^p = {n:.1f}, tokens C / 6N = {d:.1f}, their ratio {d / n:.1f}; got {got!r}")
+
+
+# --- decision.py ----------------------------------------------------------------
+
+def s151():
+    from decision import returns_to_go
+    assert list(returns_to_go([-1, -1, -1])) == [-3, -2, -1], "From each step to the end: [-3, -2, -1]."
+    assert list(returns_to_go([1, 0, 2])) == [3, 2, 2], f"[1, 0, 2] -> [3, 2, 2]; got {returns_to_go([1, 0, 2])!r}"
+    assert list(returns_to_go([])) == [], "No steps, no returns."
+
+
+def s152():
+    from decision import step_tokens
+    assert step_tokens(-5, 2, 1) == [5, 15, 20], f"Return -5 is token 5, state 2 is 13 + 2, action 1 is 19 + 1; got {step_tokens(-5, 2, 1)!r}"
+    assert step_tokens(0, 0, 0) == [0, 13, 19], "Return 0, state 0, action 0."
+    assert step_tokens(3, 1, 0)[0] == 0 and step_tokens(-20, 1, 0)[0] == 12, "Clip: above 0 is 0, below -12 is -12."
+
+
+def s153():
+    from decision import example
+    ids, mask = example([0, 1, 0], [1, 0, 1], [-1, -1, -1])
+    assert list(ids) == [3, 13, 20, 2, 14, 19, 1, 13, 20], (
+        f"(return to go, state, action) per step: [3, 13, 20, 2, 14, 19, 1, 13, 20]; got {ids!r}")
+    assert list(mask) == [0, 0, 1] * 3, f"Only the actions are learned: [0, 0, 1] per step; got {mask!r}"
+
+
+def s154():
+    from random import Random
+    import numpy as np
+    from decision import train_dt
+    from model import forward
+    from train import new_state
+    from tune import apply, masked_loss, pad, shift
+    cfg, params = _tiny()
+    examples = [([1, 2, 3, 4, 5, 6], [0, 0, 1, 0, 0, 1]), ([7, 8, 9], [0, 0, 1]), ([2, 4, 6, 8, 10, 1], [0, 0, 1, 0, 0, 1])]
+    mine, theirs = _copy(params), _copy(params)
+    got = train_dt(mine, cfg, examples, 3, lr=0.05, size=2, seed=7)
+    rng, state, want = Random(7), new_state(theirs), []
+    for _ in range(3):
+        x, y, m = pad([shift(*rng.choice(examples)) for _ in range(2)])
+        want.append(apply(theirs, state, masked_loss(forward(theirs, cfg, x), y, m), 0.05))
+    assert isinstance(got, list) and np.allclose(got, want), f"The 3 losses: {np.round(want, 4).tolist()}; got {got!r}"
+    assert np.allclose(_flat(mine), _flat(theirs)), "Each step: `size` examples by rng.choice, shift each, pad, masked_loss, apply."
+
+
+def s155():
+    import decision
+    scores = [0.0] * 21
+
+    def fake(params, cfg, ids):
+        return list(scores)
+    run = lambda: _patched("decision", "next_logits", fake, lambda: decision.choose(None, None, [1, 13]))
+    scores[19], scores[20], scores[3] = 0.2, 0.9, 5.0
+    assert run() == 1, "Token 20 (action 1) beats token 19 (action 0): 1. Look only at the two action tokens."
+    scores[19], scores[20] = 1.5, 0.9
+    assert run() == 0, "Token 19 is higher: action 0."
+    assert isinstance(run(), int), "An int, 0 or 1."
+
+
+def s156():
+    import decision
+    seen = []
+
+    def always_right(params, cfg, ids):
+        seen.append(list(ids))
+        return 1
+    got = _patched("decision", "choose", always_right, lambda: decision.rollout(None, None, -5))
+    assert got == -5, f"Right 5 times reaches the door: return -5; got {got!r}"
+    assert seen[0] == [5, 13] and seen[1] == [5, 13, 20, 4, 14], (
+        "Before each choice: the return still wanted and the state; after it, the action. "
+        f"[5, 13], then [5, 13, 20, 4, 14]; got {seen[:2]!r}")
+    seen.clear()
+    got = _patched("decision", "choose", lambda p, c, ids: seen.append(1) or 0, lambda: decision.rollout(None, None, -5))
+    assert got == -12 and len(seen) == 12, f"Going left forever: 12 steps, return -12; got {got!r} after {len(seen)} steps"
+
+
+CHECKS = [globals()[f"s{i:02d}"] for i in range(1, 157)]
