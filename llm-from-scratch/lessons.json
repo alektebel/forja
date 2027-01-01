@@ -2822,5 +2822,437 @@
       "step_tokens(to_go, pos, 0)[:2] gives the first two.",
       "The reward is -1, so to_go goes up."
     ]
+  },
+  {
+    "id": 157,
+    "file": "perplexity.py",
+    "title": "Perplexity",
+    "target": "perplexity",
+    "optional": false,
+    "tags": [
+      "perplexity"
+    ],
+    "context": "A loss of 0.58 is hard to picture. e to its power is: the model is as unsure as if it chose among that many equally likely tokens. Papers report it next to the loss.",
+    "task": "Return e to the power of evaluate()'s loss on `ids`, in windows of `length` tokens.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> 10 < perplexity(init_params(cfg), cfg, list(range(11)) * 4, 8) < 13\nTrue",
+    "predict": "A model that knows nothing gives every one of 320 tokens the same chance. What is its perplexity?",
+    "hints": [
+      "evaluate is in train.py.",
+      "math.exp, not 2 to the power: the loss is a natural log."
+    ]
+  },
+  {
+    "id": 158,
+    "file": "schedule.py",
+    "title": "A cosine schedule",
+    "target": "cosine",
+    "optional": false,
+    "tags": [
+      "schedule"
+    ],
+    "context": "train() keeps one rate after the warmup. GPT-3 and Llama lower it along half a cosine: big steps to find the valley, small ones to settle in it.",
+    "task": "Up to step `warm`: lr * step / warm. After it, done = (step - warm) / (steps - warm), and the rate is lr * (floor + (1 - floor) * (1 + cos(pi * done)) / 2).",
+    "example": ">>> cosine(10, 0.1, 100, warm=10), round(cosine(100, 0.1, 100, warm=10), 6)\n(0.1, 0.01)",
+    "predict": "Half way between warm and the end, what share of lr is left with floor 0.1?",
+    "hints": [
+      "math.cos and math.pi.",
+      "done goes from 0 at step warm to 1 at the last step."
+    ]
+  },
+  {
+    "id": 159,
+    "file": "schedule.py",
+    "title": "Warmup, stable, decay",
+    "target": "wsd",
+    "optional": false,
+    "tags": [
+      "schedule"
+    ],
+    "context": "A cosine must know the length of the run. WSD (MiniCPM, DeepSeek V3) stays flat and falls only at the end, so a run can be stopped and cooled down at any step.",
+    "task": "Up to step `warm`: lr * step / warm. After it: lr times the smaller of 1 and (steps - step) / (cool * steps). It is flat, then falls in a line to 0 at the last step.",
+    "example": ">>> wsd(50, 0.1, 100, warm=10), wsd(90, 0.1, 100, warm=10)\n(0.1, 0.05)",
+    "predict": "You want the loss after 300, 600 and 900 steps. How many runs does each schedule need?",
+    "hints": [
+      "With cool 0.2 the fall starts at 80% of the steps.",
+      "min(1.0, ...) keeps it flat before that."
+    ]
+  },
+  {
+    "id": 160,
+    "file": "schedule.py",
+    "title": "Train with a schedule",
+    "target": "train_scheduled",
+    "optional": false,
+    "tags": [
+      "schedule"
+    ],
+    "context": "Now try them. The same loop as train(), but the rate of each step comes from a schedule you pass in.",
+    "task": "As train(): Random(seed), one new_state, `size` random starts per step, batch, train_step. The rate of step s (counted from 1) is schedule(s, lr, steps). Return the losses.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> len(train_scheduled(init_params(cfg), cfg, list(range(11)) * 8, 3, wsd))\n3",
+    "predict": "With lr 0.01, does the cosine beat the constant rate after 600 steps? And with lr 0.03?",
+    "hints": [
+      "Copy train() from train.py.",
+      "Pass the schedule's rate where train passes warmup's."
+    ]
+  },
+  {
+    "id": 161,
+    "file": "quantize.py",
+    "title": "Eight bits per weight",
+    "target": "quantize8",
+    "optional": false,
+    "tags": [
+      "quantize"
+    ],
+    "context": "Writing a token reads every weight. In 8 bits a model is 4x smaller than in 32, and reads 4x faster. Symmetric int8: each column gets one scale, so that its largest weight becomes 127.",
+    "task": "Return (q, scale): scale is max |w| of each column / 127, as a (1, cols) array, with 1 for a column of zeros. q is round(w / scale) as int8.",
+    "example": ">>> q, scale = quantize8(np.array([[0.5], [-1.27]]))\n>>> q.tolist(), scale.round(4).tolist()\n([[50], [-127]], [[0.01]])",
+    "predict": "One weight of a column is 100 times larger than the rest. What happens to the rest?",
+    "hints": [
+      "np.abs(w).max(0, keepdims=True) keeps a row of maxima.",
+      "np.where can put 1 where a scale is 0."
+    ]
+  },
+  {
+    "id": 162,
+    "file": "quantize.py",
+    "title": "Back to numbers",
+    "target": "dequantize",
+    "optional": false,
+    "tags": [
+      "quantize"
+    ],
+    "context": "The model computes with q * scale. A scale may be shared by all rows of a column, or by a group of rows.",
+    "task": "Return q * scale, where scale has fewer rows than q: each row of scale serves len(q) // len(scale) rows of q in turn (first rows first).",
+    "example": ">>> dequantize(np.array([[1], [2], [3], [4]]), np.array([[0.5], [10.0]])).tolist()\n[[0.5], [1.0], [30.0], [40.0]]",
+    "predict": "What is the largest error dequantize(*quantize8(w)) can make on one weight?",
+    "hints": [
+      "np.repeat repeats each row in place; np.tile repeats the whole block.",
+      "axis=0"
+    ]
+  },
+  {
+    "id": 163,
+    "file": "quantize.py",
+    "title": "Four bits, in groups",
+    "target": "quantize4",
+    "optional": false,
+    "tags": [
+      "quantize"
+    ],
+    "context": "Four bits give only 15 steps, -7 to 7. One scale for a whole column wastes most of them, so GPTQ and AWQ give each group of rows of a column its own scale.",
+    "task": "As quantize8 with 7 in place of 127, but one scale per `group` rows of each column. Return q (the shape of w, int8) and scale (rows // group, cols).",
+    "example": ">>> q, scale = quantize4(np.array([[0.7], [-0.35], [0.1], [0.2]]), group=2)\n>>> q.tolist(), scale.round(4).tolist()\n([[7], [-4], [4], [7]], [[0.1], [0.0286]])",
+    "predict": "Smaller groups: better or worse loss, and how many more bytes?",
+    "hints": [
+      "w.reshape(rows // group, group, cols) puts each group on its own.",
+      "Take the max over the middle axis, then reshape q back."
+    ]
+  },
+  {
+    "id": 164,
+    "file": "quantize.py",
+    "title": "A whole model in few bits",
+    "target": "quantize_model",
+    "optional": false,
+    "tags": [
+      "quantize"
+    ],
+    "context": "Now round every matrix of a trained model and see what the loss says. The norm gains are small vectors: they stay as they are.",
+    "task": "Return a copy of params where every matrix (ndim 2) is dequantize(*quant(matrix)). quant is a function of one matrix, like quantize8. Vectors stay. params must not change.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> p = init_params(cfg); bool(abs(quantize_model(p, quantize8)[\"embed\"].data - p[\"embed\"].data).max() < 0.001)\nTrue",
+    "predict": "Which costs more loss on your model: int8 per column, or int4 in groups of 8?",
+    "hints": [
+      "copy.deepcopy, then leaves() of the copy.",
+      "The model still computes in float: only the values are rounded."
+    ]
+  },
+  {
+    "id": 165,
+    "file": "quantize.py",
+    "title": "Bytes",
+    "target": "footprint",
+    "optional": false,
+    "tags": [
+      "quantize"
+    ],
+    "context": "Each stored scale costs bytes too, so smaller groups are not free.",
+    "task": "Return the bytes to store params: each matrix weight takes `bits` / 8 bytes, plus 2 bytes for each scale (one per column, or rows // group per column if group is given). Vectors take 4 bytes per number.",
+    "example": ">>> footprint({\"embed\": Tensor(np.zeros((8, 2)))}, 8)\n20.0",
+    "predict": "In 32 bits your model takes 123,520 bytes. How many in int4 with groups of 8?",
+    "hints": [
+      "leaves() gives every Tensor.",
+      "t.shape gives rows and cols."
+    ]
+  },
+  {
+    "id": 166,
+    "file": "lora.py",
+    "title": "Two thin matrices",
+    "target": "adapters",
+    "optional": false,
+    "tags": [
+      "lora"
+    ],
+    "context": "Full fine-tuning moves every weight, and Adam keeps two more numbers for each. LoRA leaves the model as it is and learns, next to a matrix W, two thin ones: A (rows, r) and B (r, cols).",
+    "task": "Return {\"blocks\": [one dict per block]}. For each block and each name: \"<name>.a\" of shape (rows, rank) from N(0, 0.08), \"<name>.b\" of zeros (rank, cols); rows, cols from w[name]. One generator, default_rng(seed).",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> lo = adapters(init_params(cfg), [\"query\"], 2)\n>>> lo[\"blocks\"][0][\"query.b\"].data.tolist()\n[[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]]",
+    "predict": "Why zeros in B and not in A too?",
+    "hints": [
+      "leaves() reads a dict of blocks, so apply() can train this.",
+      "Make the generator once, before the loop: each block must get different numbers."
+    ]
+  },
+  {
+    "id": 167,
+    "file": "lora.py",
+    "title": "The model with its adapters",
+    "target": "lora_forward",
+    "optional": false,
+    "tags": [
+      "lora"
+    ],
+    "context": "The model now uses W + scale * A @ B wherever there is an adapter. The base weights stay as they were: each call builds the sum anew, so gradients reach A and B.",
+    "task": "Return forward() of params in which, in each block, every adapted w[name] is replaced by w[name] + (a @ b) * scale. Do not change params.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1); p = init_params(cfg)\n>>> np.allclose(lora_forward(p, adapters(p, [\"up\"], 2), cfg, np.array([[1, 2]]), 1.0).data, forward(p, cfg, np.array([[1, 2]])).data)\nTrue",
+    "predict": "Before any training, how far is lora_forward from forward?",
+    "hints": [
+      "The names adapted are the keys that end in .a, without it.",
+      "A new dict per block, {**w, ...}, and a new params, {**params, \"blocks\": ...}."
+    ]
+  },
+  {
+    "id": 168,
+    "file": "lora.py",
+    "title": "Fine-tune the adapters only",
+    "target": "lora_sft",
+    "optional": false,
+    "tags": [
+      "lora"
+    ],
+    "context": "sft() with two changes: the loss comes from lora_forward, and only the adapters are given to apply(). The engine still computes gradients for the base; nothing moves it.",
+    "task": "As sft(): Random(seed), one new_state of lora, `size` pairs by rng.choice, batch_of, masked_loss. The scores come from lora_forward with scale; apply() gets lora. Return the losses.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1); p = init_params(cfg)\n>>> len(lora_sft(p, adapters(p, [\"query\"], 2), cfg, [([1], [2, 3])], 2, 1.0, size=1))\n2",
+    "predict": "With rank 4 on all seven matrices, LoRA trains 4,352 numbers, full SFT 30,880. Which gets more sums right? Which forgets more stories?",
+    "hints": [
+      "Copy sft from tune.py.",
+      "new_state(lora), not of params."
+    ]
+  },
+  {
+    "id": 169,
+    "file": "lora.py",
+    "title": "Merge and forget the adapters",
+    "target": "merged",
+    "optional": false,
+    "tags": [
+      "lora"
+    ],
+    "context": "Kept apart, one base model can serve many tasks. Merged, the adapters cost nothing at run time: W + scale * A @ B is one matrix again.",
+    "task": "Return a copy of params in which each adapted matrix of each block has (a @ b) * scale added. Plain arrays: later changes to the adapters must not reach it.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1); p = init_params(cfg)\n>>> np.allclose(merged(p, adapters(p, [\"up\"], 2), 1.0)[\"blocks\"][0][\"up\"].data, p[\"blocks\"][0][\"up\"].data)\nTrue",
+    "predict": "After merging, does forward() of the merged model give lora_forward's scores exactly?",
+    "hints": [
+      "copy.deepcopy(params), then change .data.",
+      "Work on .data, so that nothing links back to the adapters."
+    ]
+  },
+  {
+    "id": 170,
+    "file": "rlhf.py",
+    "title": "One number per position",
+    "target": "head_scores",
+    "optional": false,
+    "tags": [
+      "rlhf"
+    ],
+    "context": "For a reward or a value, the model must say a number, not a token. Add a head: a (C, 1) matrix after the last norm. with_head gives a copy of the model with model[\"head\"].",
+    "task": "Return a (B, T) Tensor: hidden(model, cfg, ids) from ahead.py, normalised with rmsnorm and model[\"norm\"], then @ model[\"head\"], reshaped to the shape of ids.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> head_scores(with_head(init_params(cfg)), cfg, np.array([[1, 2, 3]])).shape\n(1, 3)",
+    "predict": "The head reads the same vector the output scores read. What does it start from after SFT?",
+    "hints": [
+      "hidden is in ahead.py; rmsnorm in model.py.",
+      "@ gives (B, T, 1)."
+    ]
+  },
+  {
+    "id": 171,
+    "file": "rlhf.py",
+    "title": "A reward for an answer",
+    "target": "reward_of",
+    "optional": false,
+    "tags": [
+      "rlhf"
+    ],
+    "context": "A reward model reads the prompt and the whole answer, and says one number: its head at the last token. InstructGPT started it from the SFT model.",
+    "task": "Return a (B,) Tensor: for each (prompt, answer), the ids prompt + answer padded with 0 to the longest, and head_scores at the last real token of each row.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1); m = with_head(init_params(cfg))\n>>> reward_of(m, cfg, [([1], [2]), ([3], [4, 5])]).shape\n(2,)",
+    "predict": "Why the last real token, and not the last column?",
+    "hints": [
+      "Attention is causal: the padding after a token cannot change its score.",
+      "Index the Tensor with two arrays: rows and last positions."
+    ]
+  },
+  {
+    "id": 172,
+    "file": "rlhf.py",
+    "title": "Learn what is better",
+    "target": "train_reward",
+    "optional": false,
+    "tags": [
+      "rlhf"
+    ],
+    "context": "People pick the better of two answers; the reward model learns to agree, with your Bradley-Terry loss of stage 98. Here the checker picks: right answer against the model's wrong one.",
+    "task": "As sft: Random(seed), new_state(model). Each step: `size` (prompt, better, worse) by rng.choice; reward_of the better pairs and of the worse ones; bradley_terry(better, worse); apply. Return the losses.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1); m = with_head(init_params(cfg))\n>>> len(train_reward(m, cfg, [([1], [2], [3])], 2, size=1))\n2",
+    "predict": "The reward model is right on 90% of new pairs. Is that good enough to train against?",
+    "hints": [
+      "bradley_terry is in prefer.py.",
+      "Two calls of reward_of per step."
+    ]
+  },
+  {
+    "id": 173,
+    "file": "rlhf.py",
+    "title": "A reward per token",
+    "target": "token_rewards",
+    "optional": false,
+    "tags": [
+      "rlhf"
+    ],
+    "context": "PPO learns per token. The reward model speaks once, at the end. InstructGPT also charges each token for drifting from the SFT model: -beta * (log pi - log pi_ref).",
+    "task": "Return a (B, T) array: -beta * (old - ref) where the mask is 1, 0 elsewhere, and score[i] added at the last position where row i's mask is 1.",
+    "example": ">>> token_rewards(np.array([1.0]), np.zeros((1, 3)), np.array([[0.0, -1.0, 0.0]]), np.array([[0, 1, 1]]))[0, 1:].tolist()\n[-0.1, 1.0]",
+    "predict": "Why pay for the KL token by token, and not only in the loss, as GRPO does?",
+    "hints": [
+      "mask[:, ::-1].argmax(1) finds the last 1, counted from the end.",
+      "Add the scores with one fancy index."
+    ]
+  },
+  {
+    "id": 174,
+    "file": "rlhf.py",
+    "title": "Advantages from a critic",
+    "target": "gae",
+    "optional": false,
+    "tags": [
+      "rlhf"
+    ],
+    "context": "GRPO compared an answer with its group. PPO asks a critic what it expected at each token, V[t]. GAE (Schulman 2016) mixes one-step and whole-answer surprises with lam.",
+    "task": "rewards and values are (B, T) arrays. Go from the last position back: delta = r[t] + gamma * V[t + 1] - V[t], with V after the end 0; A[t] = delta + gamma * lam * A[t + 1]. Return A.",
+    "example": ">>> gae(np.array([[0.0, 1.0]]), np.array([[0.5, 0.5]]), 1.0, 1.0).tolist()\n[[0.5, 0.5]]",
+    "predict": "With lam = 0, what does A[t] depend on?",
+    "hints": [
+      "Keep the last A in a variable as you walk back.",
+      "Values are 0 outside the answer, so the padding adds nothing."
+    ]
+  },
+  {
+    "id": 175,
+    "file": "rlhf.py",
+    "title": "PPO's loss",
+    "target": "ppo_loss",
+    "optional": false,
+    "tags": [
+      "rlhf"
+    ],
+    "context": "The policy's part is stage 106's clipped objective. The critic learns too: its values should match the returns, A + V. Both are averaged over the answer tokens.",
+    "task": "Return c * (mean of (values - returns)^2 where the mask is 1) minus (mean of clipped(logp, old, advantage) where the mask is 1). Both means divide by mask.sum().",
+    "example": ">>> float(ppo_loss(Tensor(np.zeros((1, 2))), Tensor(np.ones((1, 2))), np.zeros((1, 2)), np.ones((1, 2)), np.zeros((1, 2)), np.ones((1, 2))).data)\n-0.5",
+    "predict": "The values are 3 off at the start. What does c decide?",
+    "hints": [
+      "clipped is in reinforce.py.",
+      "Multiply by the mask, sum, divide by its sum."
+    ]
+  },
+  {
+    "id": 176,
+    "file": "rlhf.py",
+    "title": "PPO with a reward model",
+    "target": "ppo",
+    "optional": false,
+    "tags": [
+      "rlhf"
+    ],
+    "context": "The loop of GRPO (stage 110), with two changes: the scores come from the reward model, and the advantages from the critic, by GAE.",
+    "task": "As grpo, per step: prompt, `group` answers, score = reward_of(rm, ...).data, group_batch once, values = head_scores(model, cfg, x).data * m, adv = gae(token_rewards(...)). `inner` times: apply ppo_loss with returns adv + values. Return the mean scores.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1); m = with_head(init_params(cfg))\n>>> len(ppo(m, init_params(cfg), with_head(init_params(cfg)), cfg, [[1]], 2, 2, group=2))\n2",
+    "predict": "The reward model's scores go up while the checker's accuracy goes down. What is the policy doing?",
+    "hints": [
+      "Copy grpo from reinforce.py.",
+      "The values are computed once per step, like old."
+    ]
+  },
+  {
+    "id": 177,
+    "file": "speculate.py",
+    "title": "A small model guesses",
+    "target": "draft",
+    "optional": false,
+    "tags": [
+      "speculate"
+    ],
+    "context": "Each token of the big model waits for the one before. A small model is fast: let it guess the next k tokens, and the big model check them.",
+    "task": "Return k tokens: each the greedy choice of next_logits(params, cfg, ...) after ids and the guesses so far. Return only the new tokens; do not change ids.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> len(draft(init_params(cfg), cfg, [1, 2], 3))\n3",
+    "predict": "Why greedy guesses, and not samples?",
+    "hints": [
+      "greedy is in sampling.py, next_logits in generate.py.",
+      "list(ids) makes a copy to append to."
+    ]
+  },
+  {
+    "id": 178,
+    "file": "speculate.py",
+    "title": "Check all guesses at once",
+    "target": "verify",
+    "optional": false,
+    "tags": [
+      "speculate"
+    ],
+    "context": "One forward on ids and the k guesses gives scores after every prefix. So one call of the big model says what it would have written after each guess.",
+    "task": "Run forward once on [ids + proposed]. Return the greedy choice (argmax) after each of the last len(proposed) + 1 prefixes: from the position of the last token of ids to the end, as ints.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> len(verify(init_params(cfg), cfg, [1, 2], [3, 4]))\n3",
+    "predict": "Why one more choice than there are guesses?",
+    "hints": [
+      "The scores at position t are for the token after t.",
+      "Start at len(ids) - 1."
+    ]
+  },
+  {
+    "id": 179,
+    "file": "speculate.py",
+    "title": "Keep what agrees",
+    "target": "accept",
+    "optional": false,
+    "tags": [
+      "speculate"
+    ],
+    "context": "Where the draft and the big model agree, the guess is what the big model would have written. At the first difference, the big model's token is the right one and the rest is lost.",
+    "task": "Return the guesses up to (not including) the first that differs from checked at the same place, then checked's token at that place. If all agree, all guesses and checked's last token.",
+    "example": ">>> accept([5, 6, 7], [5, 9, 7, 8])\n[5, 9]",
+    "predict": "Every call adds at least one token. How many at most?",
+    "hints": [
+      "Count matches from the start, and stop at the first miss.",
+      "checked has one more token than proposed."
+    ]
+  },
+  {
+    "id": 180,
+    "file": "speculate.py",
+    "title": "Speculative decoding",
+    "target": "speculative",
+    "optional": false,
+    "tags": [
+      "speculate"
+    ],
+    "context": "Put it together. With greedy choices the text must be exactly what the big model writes alone: the draft only changes how many calls it takes.",
+    "task": "ValueError if len(ids) + n + k > cfg.context. Else, until n tokens are added: draft k, verify, accept, count a call. Return (ids + exactly n new tokens, the calls of the big model).",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1, context=20); p = init_params(cfg)\n>>> speculative(p, cfg, p, cfg, [1], 8, 3)[1]\n2",
+    "predict": "The draft agrees half the time, k = 4. About how many tokens per call?",
+    "hints": [
+      "draft, verify and accept are yours.",
+      "Trim the tokens at the end: the last call may give too many."
+    ]
   }
 ]

@@ -54,6 +54,12 @@ NumPy (`pip install numpy`). In the browser both are already there.
 | 97-102 | `prefer.py` | Preferences: Bradley-Terry, DPO, pairs from the model's own mistakes, and DPO's failure with its fix (RPO) |
 | 103-110 | `reinforce.py` | RLVR with GRPO: a reward a program checks, group advantages, PPO's clip, DeepSeekMath's KL, the loop |
 | 111-116 | `whole.py` | **The whole way as one chain**: the refined web, pretraining on it, SFT with replay, GRPO, one scorecard |
+| 157 | `perplexity.py` | The loss as a number of choices: e to its power |
+| 158-160 | `schedule.py` | Cosine and warmup-stable-decay learning rates, and a train() that takes either |
+| 161-165 | `quantize.py` | int8 per column, int4 in groups, a whole model rounded, and its bytes |
+| 166-169 | `lora.py` | LoRA: two thin matrices per weight, the base frozen, merged back at the end |
+| 170-176 | `rlhf.py` | RLHF as InstructGPT: a reward model by Bradley-Terry, a value head, GAE, PPO with a KL per token |
+| 177-180 | `speculate.py` | Speculative decoding: a small model guesses, the big one checks all guesses in one call, the same text |
 
 Given, not exercises: `corpus.py` (the text), `web.py` (a small, dirty web around the same
 stories), `engine.py` (arrays with gradients) and `llm.py` (the program). To build the engine too, take `autograd-from-scratch`.
@@ -261,6 +267,136 @@ barely moves the loss:
 Replay keeps much of the language, not all of it, and costs sums. One seed; the same caution as
 above.
 
+## Perplexity, schedules, fewer bits, LoRA, RLHF, a draft
+
+Stages 157 to 180. `llm.py` prints one seed of each; the tables below have more. Loss is on new
+stories, lower is better; "sums" is the share of the 100 sums answered exactly.
+
+```
+  perplexity   loss 0.58 on new stories is perplexity 1.79: as unsure as a choice among that many tokens
+  schedules    constant  lr 0.03, 300 steps: loss 0.76
+               cosine    lr 0.03, 300 steps: loss 0.68
+               wsd       lr 0.03, 300 steps: loss 0.71
+  quantized    float32    123,520 bytes, loss 0.583
+               int8        32,576 bytes, loss 0.583
+               int4/col    17,216 bytes, loss 0.594
+               int4/8      23,680 bytes, loss 0.600
+  LoRA         rank 4, 4,352 weights trained: sums 11%, loss on stories 2.41
+               full SFT, 30,880 weights trained: sums 44%, loss on stories 14.61
+  RLHF         the reward model prefers the right answer in 77% of pairs it did not see
+               PPO, 400 groups: reward model's score -4.44 -> -0.86, sums right 44% -> 20%
+  speculative  a draft of 7,728 weights guesses 3: 240 tokens in 104 calls of the big model, not 240; the same text 10 times of 10
+```
+
+**Perplexity.** The trained model's loss 0.58 is perplexity 1.79. It is the same number said
+another way, and like the loss it depends on the tokenizer: it compares models with the same
+vocabulary only.
+
+**Learning-rate schedules** (four seeds, mean loss; the seeds spread by about 0.05):
+
+| steps, peak lr | constant after warmup (train) | cosine to 10% | WSD, last 20% down |
+|---|---|---|---|
+| 200, 0.01 | **0.703** | 0.725 | **0.700** |
+| 300, 0.01 | 0.663 | 0.669 | **0.655** |
+| 600, 0.003 | 0.633 | 0.648 | **0.620** |
+| 600, 0.01 | **0.624** | 0.636 | **0.624** |
+| 300, 0.03 | 0.746 | **0.700** | 0.707 |
+| 600, 0.03 | 0.707 | **0.627** | 0.647 |
+
+What holds: a schedule matters when the peak rate is too high. At 0.03 the constant rate stays
+noisy to the end and both decays fix most of it; the cosine's best (0.627) is as good as the
+constant rate at its best lr. What does not: at a good lr (0.01) no schedule beats the constant
+one here, and WSD against the cosine is within the noise. One caveat in the other direction:
+1,500 steps over-fit the small story text (0.745 constant, 0.910 cosine, 0.770 WSD), so longer
+runs are not a fair test at this size. WSD's real selling point, cooling one long run at many
+lengths, is not measured.
+
+**Quantization** (three trained models; loss before and after rounding every matrix):
+
+| | bytes | seed 0 | seed 1 | seed 2 |
+|---|---|---|---|---|
+| float32 | 123,520 | 0.583 | 0.638 | 0.648 |
+| int8, one scale per column | 32,576 | 0.583 | 0.639 | 0.647 |
+| int4, one scale per column | 17,216 | 0.594 | 0.658 | 0.670 |
+| int4, groups of 16 rows | 19,840 | 0.601 | 0.640 | 0.651 |
+| int4, groups of 8 rows | 23,680 | 0.600 | 0.649 | 0.647 |
+| int4, one scale per matrix | 16,030 | 0.626 | 0.671 | 0.679 |
+| int3, one scale per column | | 0.666 | 0.736 | 0.770 |
+| int3, one scale per matrix | | 0.843 | 0.957 | 0.977 |
+| int3, groups of 8 rows | | 0.599 | 0.706 | 0.676 |
+
+int8 costs nothing. At 4 bits groups help on two of three models and not on seed 0: these
+weights are small Gaussians with no outliers, which is what groups are for. Where steps are few
+the scale matters clearly: at 3 bits one scale per matrix loses 0.26-0.33, per column 0.08-0.12,
+per group of 8 0.02-0.07. Bytes count scales as 2 bytes each and keep the norms in float32; the
+model still computes in float here, so nothing is faster.
+
+**LoRA against full SFT** on the 100 sums (Adam, 400 or 1,000 steps from the story model; LoRA
+lr 0.003 and scale 4, full SFT lr 0.01; story loss was 0.58, 0.64, 0.65 before):
+
+| trained weights | steps | seed 0: sums, story loss | seed 1 | seed 2 |
+|---|---|---|---|---|
+| full SFT, 30,880 | 400 | 44%, 14.6 | 96%, 15.4 | 88%, 16.0 |
+| full SFT, 30,880 | 1000 | 91%, 18.9 | 97%, 23.4 | 86%, 17.9 |
+| LoRA r 1, all 7 matrices, 1,088 | 1000 | 14%, 2.2 | 12%, 2.6 | 12%, 4.1 |
+| LoRA r 4, all 7 matrices, 4,352 | 400 | 11%, 2.4 | 26%, 3.4 | 14%, 4.0 |
+| LoRA r 4, all 7 matrices, 4,352 | 1000 | 53%, 4.8 | 47%, 5.3 | 18%, 7.9 |
+| LoRA r 16, all 7 matrices, 17,408 | 1000 | 55%, 11.1 | 26%, 9.3 | 27%, 9.5 |
+| LoRA r 4, query and value only, 1,024 | 1000 | 6%, 3.6 | 7%, 6.0 | 9%, 4.2 |
+
+At the same number of steps LoRA learns less and forgets less, in every run: the finding of
+Biderman et al. (2024). Query
+and value alone, the original paper's choice, learn almost nothing here; all seven matrices do
+better. The merged model is exact (stage 169 checks it). Full SFT also trains the embedding
+table, which holds the digits; LoRA here never touches it. At lr 0.01 LoRA was worse (seed 0: 7%, story loss 9.6); scale 8 in place of 4 changed little.
+
+**RLHF with a reward model** (three seeds; SFT 400 steps, then 800 groups of 8; the reward model
+is the SFT model with a head, trained on the right answer against the SFT model's own wrong
+samples):
+
+| | seed 0 | seed 1 | seed 2 |
+|---|---|---|---|
+| after SFT | 44% | 96% | 88% |
+| GRPO, the checker as reward | 49% | 100% | 100% |
+| PPO with critic, the checker as reward | 52% | 100% | 100% |
+| reward model right on unseen pairs, 300 steps | 69% | 89% | 83% |
+| PPO against it | **11%** | **18%** | **22%** |
+| reward model right on unseen pairs, 2,000 steps | 91% | 87% | 88% |
+| PPO against it | **35%** | **21%** | **13%** |
+
+What holds: PPO works, its critic in place of GRPO's group mean changes little, when the
+reward is the checker. Against a learned reward it always gets worse, while the reward model's
+score goes up: in seed 2, from the first 200 groups to the last, the mean score of the samples went from
+-4.2 to 8.2 and the share that is really right from 64% to 13%. The policy finds answers that the reward model likes and the
+checker does not ("5+3=" -> "5." scored 9.4, "8." -3.4). This is reward over-optimisation
+(Gao et al., 2022), and it is why InstructGPT keeps a KL term and stops early. A larger KL or a
+smaller lr only slows it (seed 0, the 83% reward model: KL 0.1 gives 23%, 0.5 gives 21%, lr
+0.00003 gives 28%). A reward model also trained on all 1,800 wrong sums (92% right on unseen
+pairs) did better: 37% with KL 0.1, 43% with 0.3, still not above the 44% it started from.
+
+Caveats: the reward model sees 100 facts and a few hundred pairs; a real one sees far more
+comparisons, though it is also wrong often. No reward normalisation and no advantage
+whitening, which real PPO code adds; with them (tried: whitening) it still fell. The value head
+shares the policy's weights. On sums an exact checker exists, so none of this is the way to
+teach sums: it shows the mechanism, and what goes wrong with it.
+
+**Speculative decoding** (10 prompts, 24 tokens each, greedy; the big model is the trained
+30,880-weight model):
+
+| draft | its loss | k = 1 | k = 2 | k = 4 | k = 8 |
+|---|---|---|---|---|---|
+| width 16, 1 block, 600 steps | 0.71 | 1.76 | 2.38 | 3.00 | 3.75 |
+| width 8, 1 block, 600 steps | 0.84 | 1.75 | 2.16 | 2.79 | 3.12 |
+| width 16, 1 block, 100 steps | 0.88 | 1.73 | 2.31 | 2.86 | 3.12 |
+
+(tokens per call of the big model; plain decoding is 1.00.) The text was the big model's own in
+all 120 runs, which is the point: a draft cannot change it, only the number of calls. How much
+the calls cost is another matter. Here the model has no cache and every call rereads the text,
+so counted in multiply-adds the saving is smaller (0.6x to 1.2x of plain decoding, the draft
+included) and with k = 8 it can cost more. On a GPU a call of the big model costs about as much
+for 1 token as for 5, which is why it pays there. Sampling needs the paper's accept-with-
+probability rule, which is not built.
+
 ## Where it stops
 
 The model has 30,880 weights and knows one tiny world. It has no chat training, no GPU
@@ -279,5 +415,5 @@ python3 llm-from-scratch/validate_course.py
 python3 .claude/skills/stage-critic/scripts/critic.py llm-from-scratch
 ```
 
-The critic plants 258 bugs, and each must be caught by its own stage. It also writes correct
+The critic plants 569 bugs, and each must be caught by its own stage. It also writes correct
 variants, and each must be accepted.
