@@ -28,4 +28,4 @@ Like model.forward, but each block calls attention(y, w, cfg.heads) with its own
 forja test llm-from-scratch --stage 86
 ```
 
-You finished the course.
+Next: `forja stage llm-from-scratch 87`

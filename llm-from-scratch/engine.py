@@ -159,6 +159,34 @@ def silu(x):
     return Tensor(x.data * s, (x,), back)
 
 
+def exp(x):
+    e = np.exp(x.data)
+    def back(g): x._give(g * e)
+    return Tensor(e, (x,), back)
+
+
+def log_sigmoid(x):
+    """log(1 / (1 + e^-x)), without overflow for large |x|."""
+    out = -np.logaddexp(0.0, -x.data)
+    def back(g): x._give(g * np.exp(-np.logaddexp(0.0, x.data)))
+    return Tensor(out, (x,), back)
+
+
+def minimum(a, b):
+    """The smaller of a and b, element by element. On a tie, the gradient goes to a."""
+    a, b = tensor(a), tensor(b)
+    left = a.data <= b.data
+    def back(g): a._give(np.where(left, g, 0.0)); b._give(np.where(left, 0.0, g))
+    return Tensor(np.where(left, a.data, b.data), (a, b), back)
+
+
+def clamp(x, low, high):
+    """x kept between low and high. Outside, the gradient is 0."""
+    inside = (x.data >= low) & (x.data <= high)
+    def back(g): x._give(np.where(inside, g, 0.0))
+    return Tensor(np.clip(x.data, low, high), (x,), back)
+
+
 def fill(x, mask, value):
     def back(g): x._give(np.where(mask, 0.0, g))
     return Tensor(np.where(mask, value, x.data), (x,), back)

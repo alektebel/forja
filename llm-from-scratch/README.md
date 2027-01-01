@@ -44,6 +44,9 @@ NumPy (`pip install numpy`). In the browser both are already there.
 | 64-69 | `judge.py` | A small model grades pages, and keeps the best |
 | 70-71 | `refine.py` | **Better data, not more steps**: the loss shows what cleaning is worth |
 | 72-86 | `heads.py` | GQA, MQA, MLA, DSA, windows and FlashAttention's tiles, and **what each costs in loss** |
+| 87-96 | `tune.py` | Supervised fine-tuning: prompt and answer, a loss on the answer only, one step for any loss, greedy answers and accuracy |
+| 97-102 | `prefer.py` | Preferences: Bradley-Terry, DPO, pairs from the model's own mistakes, and DPO's failure with its fix (RPO) |
+| 103-110 | `reinforce.py` | RLVR with GRPO: a reward a program checks, group advantages, PPO's clip, DeepSeekMath's KL, the loop |
 
 Given, not exercises: `corpus.py` (the text), `web.py` (a small, dirty web around the same
 stories), `engine.py` (arrays with gradients) and `llm.py` (the program). To build the engine too, take `autograd-from-scratch`.
@@ -111,6 +114,48 @@ not settled here; MHA against MLA is. At this size every number of the cache mat
 reports MLA as good as MHA at 236 billion weights, which this does not test. DSA is not in the
 table: at 48 tokens, choosing 8 of them saves nothing and the indexer learns nothing (it gets no
 gradient here; in DeepSeek V3.2 it learns from the main attention).
+
+## After pretraining
+
+Stages 87 to 110 take the story model and teach it the 100 sums of two digits from `tasks.py`,
+three ways. `llm.py` prints:
+
+```
+  sums         the story model answers 0% of the 100 sums of two digits
+  fine-tuned   after 400 steps on the answers: 44%
+  then         100 more of the same     63%
+               DPO on its mistakes      7%
+               DPO + the right answer   49%
+               GRPO, 800 groups         49%
+  no signal    12% of GRPO's groups were all right or all wrong
+```
+
+One run is not enough to rank them. Four runs (two seeds, 300 and 400 steps of SFT):
+
+| start (SFT) | 100 more SFT | DPO | DPO + NLL | GRPO, 800 groups |
+|---|---|---|---|---|
+| 23% | 47% | 10% | 31% | 28% |
+| 57% | 68% | 7% | 48% | 70% |
+| 44% | 60% | 7% | 49% | 49% |
+| 76% | 69% | 12% | 62% | 93% |
+
+What holds in all four:
+
+- **DPO alone breaks the model.** Its loss falls close to 0, but it gets there by pushing down
+  both answers: the chosen ones lose likelihood too, and the sums it already knew lose the most.
+  It ends up saying the same answer to everything. This is known (likelihood displacement); the
+  SFT term on the chosen answers (RPO, stage 101) stops it, but here it does not help either.
+- **With the right answers at hand, copying them is hard to beat.** DPO and GRPO exist for when
+  you can compare or check answers but cannot write them. Here a program writes them.
+- **GRPO against more SFT is not settled:** it wins twice and loses twice. It needs a model that
+  already gets some right: from 23% it barely moves.
+
+What does not hold: this is memory, not arithmetic. 100 facts, 30,880 weights, and the same sums
+for training and grading. Nothing here says the model can add numbers it has not seen.
+
+DPO and GRPO need smaller steps than SFT (0.001 and 0.0001 against 0.01): with Adam every weight
+moves about lr per step, and with noisy RL gradients a large lr is a random walk. At 0.003,
+GRPO made the model worse.
 
 ## Where it stops
 

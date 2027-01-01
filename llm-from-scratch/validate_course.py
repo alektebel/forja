@@ -28,7 +28,8 @@ def gradients():
         "transpose": lambda: a.transpose(2, 0, 1), "mean": lambda: a.mean(-1, keepdims=True) * a,
         "sum": lambda: a.sum(1), "softmax": lambda: e.softmax(a), "log_softmax": lambda: e.log_softmax(a),
         "silu": lambda: e.silu(a), "fill": lambda: e.fill(a, mask, 1.5), "concat": lambda: e.concat(a, b),
-        "rope": lambda: e.rope(a, 3),
+        "rope": lambda: e.rope(a, 3), "exp": lambda: e.exp(a * 0.3), "log_sigmoid": lambda: e.log_sigmoid(a * 3),
+        "minimum": lambda: e.minimum(a, b), "clamp": lambda: e.clamp(a, -0.5, 0.5),
     }
     for name, make in cases.items():
         weight = rng.normal(size=make().shape)
@@ -61,7 +62,8 @@ def examples():
     import engine
     import model
     names = {"web": web, "np": __import__("numpy"), "Tensor": engine.Tensor, "Config": engine.Config,
-             "self_attention": model.self_attention}
+             "self_attention": model.self_attention, "init_params": engine.init_params,
+             "new_state": __import__("train").new_state}
     for file in dict.fromkeys(lesson["file"][:-3] for lesson in lessons):
         names.update({k: v for k, v in vars(importlib.import_module(file)).items() if k[0] != "_"})
     for lesson in lessons[48:]:

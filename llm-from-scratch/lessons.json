@@ -1556,5 +1556,443 @@
       "Copy model.forward.",
       "lambda y, w=w: ... keeps this block's w. Without w=w, every block sees the last one."
     ]
+  },
+  {
+    "id": 87,
+    "file": "tune.py",
+    "title": "Prompt and answer",
+    "target": "join",
+    "optional": false,
+    "tags": [
+      "tune"
+    ],
+    "context": "Your model continues stories. To make it answer, show it (prompt, answer) pairs: supervised fine-tuning (SFT). tasks.py gives 100 sums, like '3+4=' and '7.'. The prompt is given; only the answer must be learned.",
+    "task": "Return (ids, mask): the prompt ids followed by the answer ids, and a list with 0 for each prompt token and 1 for each answer token. Make new lists.",
+    "example": ">>> join([4, 5], [6, 7])\n([4, 5, 6, 7], [0, 0, 1, 1])",
+    "predict": "Why not learn the prompt tokens too?",
+    "hints": [
+      "prompt + answer makes a new list.",
+      "[0] * len(prompt) repeats a list."
+    ]
+  },
+  {
+    "id": 88,
+    "file": "tune.py",
+    "title": "What comes next",
+    "target": "shift",
+    "optional": false,
+    "tags": [
+      "tune"
+    ],
+    "context": "The model predicts each token from the ones before it. So the inputs lose the last token, the targets lose the first, and the mask goes with the targets.",
+    "task": "Return (ids[:-1], ids[1:], mask[1:]).",
+    "example": ">>> shift([5, 6, 7, 8], [0, 0, 1, 1])\n([5, 6, 7], [6, 7, 8], [0, 1, 1])",
+    "predict": "Which input predicts the first answer token?",
+    "hints": [
+      "The mask says if a TARGET is answer.",
+      "mask[:-1] would grade the last prompt token."
+    ]
+  },
+  {
+    "id": 89,
+    "file": "tune.py",
+    "title": "Rows of one length",
+    "target": "pad",
+    "optional": false,
+    "tags": [
+      "tune"
+    ],
+    "context": "A batch is one array, but the rows are not equally long. Fill the short ones with 0 at the end. The mask is 0 there, so the filler is never graded.",
+    "task": "rows is a list of (inputs, targets, mask). Return three int arrays (B, T), where T is the longest row, each row filled with 0 at the end.",
+    "example": ">>> x, y, m = pad([([1, 2], [2, 3], [0, 1]), ([5], [6], [1])])\n>>> m.tolist()\n[[0, 1], [1, 0]]",
+    "predict": "The padding is 0, a real token id. Why does that not matter?",
+    "hints": [
+      "width = max(len(row[0]) for row in rows)",
+      "row + [0] * (width - len(row)) for each of the three."
+    ]
+  },
+  {
+    "id": 90,
+    "file": "tune.py",
+    "title": "How sure of each target?",
+    "target": "token_logprobs",
+    "optional": false,
+    "tags": [
+      "tune"
+    ],
+    "context": "The loss of pretraining averaged over all tokens. Now you need the log probability of each target on its own: to mask it here, and later to compare answers.",
+    "task": "Return a (B, T) Tensor: log_softmax(logits), picked at each target. Index the Tensor, so that gradients flow.",
+    "example": ">>> token_logprobs(Tensor(np.zeros((1, 2, 4))), np.array([[0, 3]])).data.round(3)\narray([[-1.386, -1.386]])",
+    "predict": "What is the log probability of a target when all 4 scores are equal?",
+    "hints": [
+      "Your cross_entropy in train.py does the same, before the mean.",
+      "[np.arange(B)[:, None], np.arange(T), targets]"
+    ]
+  },
+  {
+    "id": 91,
+    "file": "tune.py",
+    "title": "Grade the answer only",
+    "target": "masked_loss",
+    "optional": false,
+    "tags": [
+      "tune"
+    ],
+    "context": "Sum -log p where the mask is 1, and divide by how many 1s there are.",
+    "task": "Return -(token_logprobs(logits, targets) * mask).sum() / mask.sum(), as a Tensor.",
+    "example": ">>> float(masked_loss(Tensor(np.zeros((1, 2, 4))), np.array([[0, 3]]), np.array([[0, 1]])).data).__round__(3)\n1.386",
+    "predict": "Divided by all tokens instead, what happens to rows with short answers?",
+    "hints": [
+      "mask is an int array; * turns it into numbers.",
+      "mask.sum() counts the graded tokens."
+    ]
+  },
+  {
+    "id": 92,
+    "file": "tune.py",
+    "title": "One step, for any loss",
+    "target": "apply",
+    "optional": false,
+    "tags": [
+      "tune"
+    ],
+    "context": "train_step computes its own loss. DPO and GRPO have other losses, so split the step from the loss: given any loss Tensor, do what train_step does after it.",
+    "task": "loss.backward(). Gradients of leaves(params), zeros where .grad is None; clip them at 1. state[\"t\"] += 1. For each: adam, then decay(data, lr, 0.01) - lr * direction, and .grad = None. Return float(loss.data).",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1); p = init_params(cfg); s = new_state(p)\n>>> round(apply(p, s, (p[\"norm\"] * 1.0).sum(), 0.1), 3), s[\"t\"]\n(8.0, 1)",
+    "predict": "A weight that the loss does not touch: what happens to it in this step?",
+    "hints": [
+      "Copy the body of train_step, without the call to gradients.",
+      "Set .grad back to None, or the next backward adds to it."
+    ]
+  },
+  {
+    "id": 93,
+    "file": "tune.py",
+    "title": "Pairs to a batch",
+    "target": "batch_of",
+    "optional": false,
+    "tags": [
+      "tune"
+    ],
+    "context": "Now put the three together: each pair joined, shifted, and all of them padded.",
+    "task": "pairs is a list of (prompt ids, answer ids). Return pad of shift(*join(prompt, answer)) for each pair.",
+    "example": ">>> x, y, m = batch_of([([1, 2], [3])])\n>>> x.tolist(), y.tolist(), m.tolist()\n([[1, 2]], [[2, 3]], [[0, 1]])",
+    "predict": "Where in x is the last answer token?",
+    "hints": [
+      "shift(*join(...)) passes the two lists of join.",
+      "One line."
+    ]
+  },
+  {
+    "id": 94,
+    "file": "tune.py",
+    "title": "Fine-tuning",
+    "target": "sft",
+    "optional": false,
+    "tags": [
+      "tune"
+    ],
+    "context": "The loop of train, with pairs in place of windows: draw, make a batch, the masked loss, apply.",
+    "task": "rng = Random(seed), state = new_state(params). Each step: `size` pairs by rng.choice, batch_of, masked_loss(forward(params, cfg, x), y, m), apply with lr. Return the list of losses.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1); p = init_params(cfg)\n>>> len(sft(p, cfg, [([1, 2], [3, 4])], 3, size=2))\n3",
+    "predict": "After 400 steps, the model gets about half of the 100 sums right. Has it learned to add?",
+    "hints": [
+      "One Adam state for all steps.",
+      "new_state comes from train.py."
+    ]
+  },
+  {
+    "id": 95,
+    "file": "tune.py",
+    "title": "Answer, then stop",
+    "target": "reply",
+    "optional": false,
+    "tags": [
+      "tune"
+    ],
+    "context": "To grade the model, let it answer: take the best next token again and again. The full stop ends the answer, and `most` tokens end it too.",
+    "task": "Start with no ids. While fewer than `most`, and the last one is not `stop`: next_logits(params, cfg, prompt + ids), and append the position of its largest score. Return the ids.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> len(reply(init_params(cfg), cfg, [1, 2], stop=99, most=3))\n3",
+    "predict": "Why does greedy decoding grade the model more fairly than sampling here?",
+    "hints": [
+      "scores.index(max(scores)) is the best token.",
+      "Check the stop AFTER appending."
+    ]
+  },
+  {
+    "id": 96,
+    "file": "tune.py",
+    "title": "How many are right?",
+    "target": "accuracy",
+    "optional": false,
+    "tags": [
+      "tune"
+    ],
+    "context": "An answer is right only if it is exactly the right tokens, the full stop included.",
+    "task": "Return the share of (prompt, answer) pairs where reply(params, cfg, prompt, stop) equals answer.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> 0 <= accuracy(init_params(cfg), cfg, [([1], [2])], 2) <= 1\nTrue",
+    "predict": "The model says '7' without a full stop. Right or wrong, and should it be?",
+    "hints": [
+      "sum() of booleans counts the Trues.",
+      "Divide by len(pairs)."
+    ]
+  },
+  {
+    "id": 97,
+    "file": "prefer.py",
+    "title": "How likely is a whole answer?",
+    "target": "seq_logprob",
+    "optional": false,
+    "tags": [
+      "prefer"
+    ],
+    "context": "To compare two answers, you need one number for each: the sum of the log probabilities of its tokens, given the prompt.",
+    "task": "pairs is a list of (prompt ids, answer ids). Make batch_of(pairs), run forward, take token_logprobs, multiply by the mask, and sum over each row. Return a (B,) Tensor.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> seq_logprob(init_params(cfg), cfg, [([1], [2, 3]), ([4], [5])]).shape\n(2,)",
+    "predict": "A long answer and a short one: which has the lower sum, all else equal?",
+    "hints": [
+      "(... * m).sum(1) sums each row.",
+      "The mask keeps out the prompt and the padding."
+    ]
+  },
+  {
+    "id": 98,
+    "file": "prefer.py",
+    "title": "Which is better?",
+    "target": "bradley_terry",
+    "optional": false,
+    "tags": [
+      "prefer"
+    ],
+    "context": "People say which of two answers is better. Bradley-Terry turns scores into a probability: P(good beats bad) = sigmoid(r_good - r_bad). A reward model is trained to make that probability high.",
+    "task": "Return the mean of -log_sigmoid(good - bad), where good and bad are (B,) Tensors. log_sigmoid is in engine.py.",
+    "example": ">>> round(float(bradley_terry(Tensor([2.0]), Tensor([2.0])).data), 4)\n0.6931",
+    "predict": "Two scores are equal. What is the loss, and why ln 2?",
+    "hints": [
+      "-log_sigmoid(...).mean()",
+      "from engine import log_sigmoid"
+    ]
+  },
+  {
+    "id": 99,
+    "file": "prefer.py",
+    "title": "The model is the reward",
+    "target": "dpo_loss",
+    "optional": false,
+    "tags": [
+      "prefer"
+    ],
+    "context": "DPO (Rafailov et al., 2023) needs no reward model: the reward of an answer is beta * (log pi - log pi_ref), how much more likely the model made it than the frozen model it started from.",
+    "task": "Return bradley_terry of (chosen - ref_chosen) * beta and (rejected - ref_rejected) * beta. chosen and rejected are Tensors; the refs are arrays.",
+    "example": ">>> round(float(dpo_loss(Tensor([-1.0]), Tensor([-1.0]), np.array([-1.0]), np.array([-1.0]), 0.1).data), 4)\n0.6931",
+    "predict": "The model lowers the chosen answer a little, and the rejected one a lot. Does the loss go down?",
+    "hints": [
+      "Both rewards are measured from the reference.",
+      "bradley_terry does the rest."
+    ]
+  },
+  {
+    "id": 100,
+    "file": "prefer.py",
+    "title": "Pairs from its mistakes",
+    "target": "wrong_pairs",
+    "optional": false,
+    "tags": [
+      "prefer"
+    ],
+    "context": "Preferences need two answers. A program knows the right sum, so take the model's own wrong answer as the rejected one.",
+    "task": "For each (prompt, answer): said = reply(params, cfg, prompt, stop). If said is not the answer, keep (prompt, answer, said). Return them in order.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> all(len(t) == 3 for t in wrong_pairs(init_params(cfg), cfg, [([1], [2, 3])], 3))\nTrue",
+    "predict": "The pairs only contain sums the model gets wrong. What could happen to the ones it gets right?",
+    "hints": [
+      "reply is in tune.py.",
+      "Keep all three: prompt, right answer, its answer."
+    ]
+  },
+  {
+    "id": 101,
+    "file": "prefer.py",
+    "title": "Keep the good answer likely",
+    "target": "with_nll",
+    "optional": false,
+    "tags": [
+      "prefer"
+    ],
+    "context": "DPO only asks for a margin. It can grow it by pushing both answers down, and everything else with them. RPO (Pang et al., 2024) adds the SFT loss of the chosen answers.",
+    "task": "Return loss + alpha * (-chosen.sum() / tokens): the mean -log p per token of the chosen answers, weighed by alpha.",
+    "example": ">>> float(with_nll(Tensor(1.0), Tensor([-2.0, -4.0]), 3, 0.5).data)\n2.0",
+    "predict": "With alpha very large, what does this become?",
+    "hints": [
+      "chosen holds sums over answers; tokens counts their tokens.",
+      "alpha 0 gives the loss back."
+    ]
+  },
+  {
+    "id": 102,
+    "file": "prefer.py",
+    "title": "Preference tuning",
+    "target": "dpo",
+    "optional": false,
+    "tags": [
+      "prefer"
+    ],
+    "context": "Now the loop. ref is the model before, and never changes. Each step reads triples, not samples: DPO never asks the model to answer while it trains.",
+    "task": "rng, state as in sft. Each step: `size` triples by rng.choice. chosen = seq_logprob of (prompt, right); rejected of (prompt, its answer); ref's as .data. dpo_loss, then with_nll(loss, chosen, tokens of the chosen answers, alpha), apply. Return the losses.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1); p = init_params(cfg)\n>>> import copy; len(dpo(p, copy.deepcopy(p), cfg, [([1], [2], [3])], 2, size=1))\n2",
+    "predict": "DPO's loss falls close to 0. Will the accuracy rise with it?",
+    "hints": [
+      "ref's log probs: seq_logprob(ref, cfg, pairs).data",
+      "tokens = sum(len(a) for _, a in good)"
+    ]
+  },
+  {
+    "id": 103,
+    "file": "reinforce.py",
+    "title": "A reward no one can argue with",
+    "target": "reward",
+    "optional": false,
+    "tags": [
+      "reinforce"
+    ],
+    "context": "RLVR: reinforcement learning with verifiable rewards. For sums, a program can say if an answer is right. It must check the exact text, or the model learns to please the check instead.",
+    "task": "prompt is text like '3+4='. Return 1.0 if answer is exactly the sum followed by a full stop, like '7.', else 0.0.",
+    "example": ">>> reward(\"3+4=\", \"7.\"), reward(\"3+4=\", \"7\"), reward(\"3+4=\", \"07.\")\n(1.0, 0.0, 0.0)",
+    "predict": "The check accepts any answer that contains the right digits. What does the model learn?",
+    "hints": [
+      "prompt.rstrip('=').split('+') gives the two numbers.",
+      "Compare with the text f\"{a + b}.\""
+    ]
+  },
+  {
+    "id": 104,
+    "file": "reinforce.py",
+    "title": "Better than its siblings",
+    "target": "advantages",
+    "optional": false,
+    "tags": [
+      "reinforce"
+    ],
+    "context": "GRPO (Shao et al., 2024) has no value model. It samples a group of answers to one prompt, and an answer is good if its reward is above the group's mean.",
+    "task": "Return (r - mean) / std for each reward, with std of the whole group (divide by n). If all rewards are equal, return all 0.",
+    "example": ">>> advantages([2.0, 4.0]), advantages([1.0, 1.0])\n([-1.0, 1.0], [0.0, 0.0])",
+    "predict": "All 8 answers are right. What does the model learn from this group?",
+    "hints": [
+      "No division by 0: check std first.",
+      "statistics.pstdev would do it too."
+    ],
+    "out_of_scope": [
+      "Dr. GRPO (2025) drops the std: it gives more weight to prompts that are almost always right or wrong."
+    ]
+  },
+  {
+    "id": 105,
+    "file": "reinforce.py",
+    "title": "Try something",
+    "target": "sample_answer",
+    "optional": false,
+    "tags": [
+      "reinforce"
+    ],
+    "context": "To learn what works, the model must try different answers: draw each token with sample(), not the best one.",
+    "task": "As reply, but each token is sample(next_logits(params, cfg, prompt + ids), rng, temperature). Up to `stop` or `most` tokens.",
+    "example": ">>> from random import Random\n>>> cfg = Config(vocab=11, width=8, heads=2, layers=1)\n>>> len(sample_answer(init_params(cfg), cfg, [1], 99, Random(0), most=3))\n3",
+    "predict": "With temperature 0.1, how often do the 8 answers of a group differ?",
+    "hints": [
+      "sample is in sampling.py.",
+      "The same rng for every token."
+    ]
+  },
+  {
+    "id": 106,
+    "file": "reinforce.py",
+    "title": "Not too far in one step",
+    "target": "clipped",
+    "optional": false,
+    "tags": [
+      "reinforce"
+    ],
+    "context": "PPO's objective: the ratio of the new probability to the old one, times the advantage. Cut the ratio at 1 +- eps, and keep the smaller of the two, so that one group cannot move the model far.",
+    "task": "ratio = exp(logp - old). Return minimum(ratio * advantage, clamp(ratio, 1 - eps, 1 + eps) * advantage). exp, minimum and clamp are in engine.py.",
+    "example": ">>> clipped(Tensor(np.log([1.5])), np.zeros(1), np.ones(1)).data.round(3)\narray([1.2])",
+    "predict": "A bad answer (A < 0) became much more likely (ratio 1.5). Is it cut?",
+    "hints": [
+      "old is an array: it does not learn.",
+      "minimum keeps the worse one."
+    ]
+  },
+  {
+    "id": 107,
+    "file": "reinforce.py",
+    "title": "Stay near the start",
+    "target": "kl",
+    "optional": false,
+    "tags": [
+      "reinforce"
+    ],
+    "context": "DeepSeekMath keeps the model near the reference with a KL term in the loss. It estimates KL per token as e^(ref - logp) - (ref - logp) - 1: never below 0, 0 when they agree.",
+    "task": "gap = ref - logp. Return exp(gap) - gap - 1.",
+    "example": ">>> kl(Tensor([-1.0]), np.array([-1.0])).data\narray([0.])",
+    "predict": "Why not just logp - ref?",
+    "hints": [
+      "ref is an array.",
+      "exp is in engine.py."
+    ]
+  },
+  {
+    "id": 108,
+    "file": "reinforce.py",
+    "title": "The loss of GRPO",
+    "target": "grpo_loss",
+    "optional": false,
+    "tags": [
+      "reinforce"
+    ],
+    "context": "Per token: clipped minus beta times kl. Each answer gets the mean over its own tokens, then the answers are averaged. Minus, because apply goes down.",
+    "task": "gain = (clipped(logp, old, advantage) - kl(logp, ref) * beta) * mask. Return -(gain.sum(1) / mask.sum(1)).mean().",
+    "example": ">>> lp = Tensor(np.zeros((1, 2)))\n>>> float(grpo_loss(lp, np.zeros((1, 2)), np.zeros((1, 2)), np.ones((1, 1)), np.array([[1, 1]])).data)\n-1.0",
+    "predict": "Averaged per answer, a long wrong answer is pushed down less per token than a short one. Why?",
+    "hints": [
+      "advantage has shape (G, 1): one per answer, for all its tokens.",
+      "mask.sum(1) counts each answer's tokens."
+    ],
+    "out_of_scope": [
+      "Dr. GRPO: divide by a constant instead of each answer's length."
+    ]
+  },
+  {
+    "id": 109,
+    "file": "reinforce.py",
+    "title": "Freeze the old policy",
+    "target": "group_batch",
+    "optional": false,
+    "tags": [
+      "reinforce"
+    ],
+    "context": "Before the updates, remember how likely each token was under the model that sampled it (old), and under ref. Both stay fixed while the model changes.",
+    "task": "x, y, m = batch_of of (prompt, answer) for each answer. old = token_logprobs(forward(params, cfg, x), y).data, and the same with ref. Return (x, y, m, old, ref's).",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1); p = init_params(cfg)\n>>> [np.shape(a) for a in group_batch(p, p, cfg, [1], [[2, 3], [4]])]\n[(2, 2), (2, 2), (2, 2), (2, 2), (2, 2)]",
+    "predict": "If old were computed again before each update, what would the ratio always be?",
+    "hints": [
+      ".data makes them arrays.",
+      "The same batch for params and ref."
+    ]
+  },
+  {
+    "id": 110,
+    "file": "reinforce.py",
+    "title": "Learn from trying",
+    "target": "grpo",
+    "optional": false,
+    "tags": [
+      "reinforce"
+    ],
+    "context": "The loop: a prompt, a group of tries, their rewards, their advantages, and `inner` updates on the same group. It only needs score(): no right answer to copy.",
+    "task": "rng = Random(seed), state = new_state. Each step: prompt = rng.choice. `group` answers by sample_answer(..., rng). Rewards by score(prompt, answer). group_batch once, advantages as a (G, 1) array, then `inner` times apply(grpo_loss(...)). Return each step's mean reward.",
+    "example": ">>> cfg = Config(vocab=11, width=8, heads=2, layers=1); p = init_params(cfg); import copy\n>>> len(grpo(p, copy.deepcopy(p), cfg, [[1]], lambda q, a: 1.0, 2, 99, group=2))\n2",
+    "predict": "Compare in llm.py: GRPO, DPO, and 100 more steps of SFT. Which needs the right answers?",
+    "hints": [
+      "np.array(advantages(rewards))[:, None]",
+      "token_logprobs(forward(params, cfg, x), y) inside the inner loop: the new policy."
+    ]
   }
 ]

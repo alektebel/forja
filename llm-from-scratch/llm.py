@@ -58,6 +58,7 @@ def run(prompt):
     before = evaluate(params, cfg, val, cfg.context)
     train(params, cfg, ids, 600)
     show("training", f"loss on new text {before:.2f} -> {evaluate(params, cfg, val, cfg.context):.2f}")
+    trained = params
 
     from generate import generate_cached, next_logits
     room = max(1, min(24, cfg.context - len(start)))
@@ -97,6 +98,31 @@ def run(prompt):
         finally:
             training.forward = real
         show("heads" if kind == "mha" else "", f"{kind:<7} keeps {cache:<13} numbers per token and layer, loss {loss:.2f}")
+
+    import copy
+    import tasks
+    from prefer import dpo, wrong_pairs
+    from reinforce import grpo, reward
+    from tune import accuracy, sft
+    stop = encode(tasks.STOP, merges)[0]
+    sums = [(encode(p, merges), encode(a, merges)) for p, a in tasks.sums()]
+    show("sums", f"the story model answers {accuracy(trained, cfg, sums, stop):.0%} of the 100 sums of two digits")
+    tuned = copy.deepcopy(trained)
+    sft(tuned, cfg, sums, 400)
+    show("fine-tuned", f"after 400 steps on the answers: {accuracy(tuned, cfg, sums, stop):.0%}")
+    more = copy.deepcopy(tuned)
+    sft(more, cfg, sums, 100, seed=1)
+    triples = wrong_pairs(tuned, cfg, sums, stop)
+    tries = {"100 more of the same": more}
+    for name, alpha in (("DPO on its mistakes", 0.0), ("DPO + the right answer", 1.0)):
+        tries[name] = copy.deepcopy(tuned)
+        dpo(tries[name], tuned, cfg, triples, 100, alpha=alpha)
+    tries["GRPO, 800 groups"] = copy.deepcopy(tuned)
+    score = lambda p, a: reward(decode(p, merges), decode(a, merges))
+    means = grpo(tries["GRPO, 800 groups"], tuned, cfg, [p for p, _ in sums], score, 800, stop)
+    for name, model in tries.items():
+        show("then" if name.startswith("100") else "", f"{name:<24} {accuracy(model, cfg, sums, stop):.0%}")
+    show("no signal", f"{sum(m in (0.0, 1.0) for m in means) / len(means):.0%} of GRPO's groups were all right or all wrong")
 
 
 if __name__ == "__main__":

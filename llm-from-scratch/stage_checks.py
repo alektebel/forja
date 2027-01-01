@@ -1696,4 +1696,457 @@ def s86():
         "unless you give it w=w.")
 
 
-CHECKS = [globals()[f"s{i:02d}"] for i in range(1, 87)]
+# --- tune.py --------------------------------------------------------------------
+
+def _log_softmax(a):
+    import numpy as np
+    top = a - a.max(-1, keepdims=True)
+    return top - np.log(np.exp(top).sum(-1, keepdims=True))
+
+
+def _ref_logprobs(params, cfg, x, y):
+    import numpy as np
+    logp = _log_softmax(_reference_forward(params, cfg, x))
+    return np.take_along_axis(logp, y[..., None], -1)[..., 0]
+
+
+def _ref_batch(pairs):
+    import numpy as np
+    rows = [(p + a, [0] * len(p) + [1] * len(a)) for p, a in pairs]
+    width = max(len(ids) for ids, _ in rows) - 1
+    fill = lambda xs: xs + [0] * (width - len(xs))
+    x = np.array([fill(ids[:-1]) for ids, _ in rows])
+    y = np.array([fill(ids[1:]) for ids, _ in rows])
+    m = np.array([fill(mask[1:]) for _, mask in rows])
+    return x, y, m
+
+
+def _copy(params):
+    import copy
+    return copy.deepcopy(params)
+
+
+def _flat(params):
+    import numpy as np
+    from engine import leaves
+    return np.concatenate([t.data.reshape(-1) for _, t in leaves(params)])
+
+
+def s87():
+    from tune import join
+    prompt, answer = [4, 5], [6, 7, 8]
+    got = join(prompt, answer)
+    assert isinstance(got, tuple) and len(got) == 2, f"Return (ids, mask); got {got!r}"
+    ids, mask = got
+    assert list(ids) == [4, 5, 6, 7, 8], f"The prompt, then the answer; got {ids!r}"
+    assert list(mask) == [0, 0, 1, 1, 1], f"0 for each prompt token, 1 for each answer token; got {mask!r}"
+    assert prompt == [4, 5] and answer == [6, 7, 8], "Make a new list: the prompt list must not change."
+    assert list(join([1], [])[1]) == [0], "No answer: nothing to learn, all 0."
+
+
+def s88():
+    from tune import shift
+    got = shift([5, 6, 7, 8], [0, 0, 1, 1])
+    assert isinstance(got, tuple) and len(got) == 3, f"Return (inputs, targets, mask); got {got!r}"
+    x, y, m = got
+    assert list(x) == [5, 6, 7] and list(y) == [6, 7, 8], (
+        f"Each input is followed by its target: inputs [5, 6, 7], targets [6, 7, 8]; got {x!r}, {y!r}")
+    assert list(m) == [0, 1, 1], (
+        f"The mask belongs to the TARGET: 6 is prompt (0), 7 and 8 are answer (1). Got {m!r}")
+
+
+def s89():
+    import numpy as np
+    from tune import pad
+    got = pad([([1, 2, 3], [2, 3, 4], [0, 1, 1]), ([5], [6], [1])])
+    assert isinstance(got, tuple) and len(got) == 3, f"Return three arrays; got {type(got).__name__}"
+    x, y, m = got
+    for name, a, want in (("inputs", x, [[1, 2, 3], [5, 0, 0]]), ("targets", y, [[2, 3, 4], [6, 0, 0]]),
+                          ("mask", m, [[0, 1, 1], [1, 0, 0]])):
+        assert isinstance(a, np.ndarray) and a.dtype.kind in "iu", f"{name}: an int array, not {type(a).__name__}"
+        assert a.tolist() == want, f"{name} should be {want}; got {a.tolist()}. Pad with 0 at the END."
+
+
+def s90():
+    import numpy as np
+    from tune import token_logprobs
+    logits, y = _tensor((2, 3, 5), 30), np.array([[0, 4, 2], [1, 1, 3]])
+    got = token_logprobs(logits, y)
+    want = np.take_along_axis(_log_softmax(logits.data), y[..., None], -1)[..., 0]
+    assert _shape(got) == (2, 3), f"One number per target: (2, 3); got {_shape(got)}"
+    assert _same(got, want), "The values are off: log_softmax over the last axis, then pick each target's entry."
+    problem = _learns(lambda: token_logprobs(logits, y), logits)
+    assert not problem, problem
+
+
+def s91():
+    import numpy as np
+    from tune import masked_loss
+    logits, y = _tensor((2, 3, 5), 31), np.array([[0, 4, 2], [1, 1, 3]])
+    m = np.array([[0, 1, 1], [1, 0, 0]])
+    lp = np.take_along_axis(_log_softmax(logits.data), y[..., None], -1)[..., 0]
+    got = masked_loss(logits, y, m)
+    want = -(lp * m).sum() / 3
+    assert _same(got, want), (
+        f"-(sum of log p where the mask is 1) / 3, the count of 1s: {want:.5f}; got "
+        f"{float(getattr(got, 'data', got)):.5f}. Divide by the mask's sum, not by all 6 tokens.")
+    problem = _learns(lambda: masked_loss(logits, y, m), logits)
+    assert not problem, problem
+
+
+def s92():
+    import numpy as np
+    from engine import leaves
+    from model import forward
+    from train import cross_entropy, new_state, train_step
+    from tune import apply
+    cfg, params = _tiny()
+    x, y = np.array([[1, 2, 3, 4]]), np.array([[2, 3, 4, 5]])
+    mine, theirs = _copy(params), _copy(params)
+    s1, s2 = new_state(mine), new_state(theirs)
+    for _ in range(2):
+        got = apply(mine, s1, cross_entropy(forward(mine, cfg, x), y), 0.05)
+        want = train_step(theirs, cfg, s2, x, y, 0.05)
+    assert isinstance(got, float) and abs(got - want) < 1e-12, f"Return the loss as a float: {want:.6f}; got {got!r}"
+    assert s1["t"] == 2, f"state['t'] counts the steps: 2; got {s1['t']}"
+    assert np.allclose(_flat(mine), _flat(theirs)), (
+        "Two steps of apply must give the weights of two train_steps: backward, clip at 1, Adam, decay 0.01.")
+    assert all(t.grad is None for _, t in leaves(mine)), "Set every .grad back to None, or the next step adds to it."
+    only = _copy(params)
+    try:
+        apply(only, new_state(only), (only["norm"] * 1.0).sum(), 0.05)
+    except TypeError:
+        raise AssertionError("A weight the loss never touched has .grad None. Use zeros of its shape.")
+    assert np.allclose(only["embed"].data, params["embed"].data * (1 - 0.05 * 0.01)), (
+        "A weight the loss never touched has no .grad: treat it as zeros. It only decays.")
+
+
+def s93():
+    from tune import batch_of
+    got = batch_of([([1, 2], [3, 4]), ([5], [6])])
+    want = _ref_batch([([1, 2], [3, 4]), ([5], [6])])
+    assert isinstance(got, tuple) and len(got) == 3, f"Return (inputs, targets, mask); got {got!r}"
+    for name, a, b in zip(("inputs", "targets", "mask"), got, want):
+        assert a.tolist() == b.tolist(), f"{name} should be {b.tolist()}; got {a.tolist()}. join, shift, then pad."
+
+
+def s94():
+    from random import Random
+    import numpy as np
+    from model import forward
+    from train import new_state
+    from tune import apply, batch_of, masked_loss, sft
+    cfg, params = _tiny()
+    pairs = [([1, 2], [3, 4]), ([5], [6, 2]), ([7, 8, 9], [1])]
+    mine, theirs = _copy(params), _copy(params)
+    got = sft(mine, cfg, pairs, 3, lr=0.05, size=2, seed=4)
+    rng, state, want = Random(4), new_state(theirs), []
+    for _ in range(3):
+        x, y, m = batch_of([rng.choice(pairs) for _ in range(2)])
+        want.append(apply(theirs, state, masked_loss(forward(theirs, cfg, x), y, m), 0.05))
+    assert isinstance(got, list) and np.allclose(got, want), f"The losses of the 3 steps should be {np.round(want, 4).tolist()}; got {got!r}"
+    assert np.allclose(_flat(mine), _flat(theirs)), (
+        "The weights differ: one Adam state for all steps, `size` pairs drawn with rng.choice, in order.")
+
+
+def _answers(table):
+    """A pretend next_logits: the next token is table[(prompt, so far)], else 0."""
+    def next_logits(params, cfg, ids):
+        scores = [0.0] * 11
+        scores[table.get(tuple(ids), 0)] = 1.0
+        return scores
+    return next_logits
+
+
+def _patched(module, name, value, run):
+    import importlib
+    mod = importlib.import_module(module)
+    old = getattr(mod, name)
+    setattr(mod, name, value)
+    try:
+        return run()
+    finally:
+        setattr(mod, name, old)
+
+
+def s95():
+    import generate
+    import tune
+    table = {(1,): 5, (1, 5): 6, (1, 5, 6): 2, (3,): 7}
+    fake = _answers(table)
+    run = lambda prompt, most=4: _patched("generate", "next_logits", fake,
+                                          lambda: _patched("tune", "next_logits", fake,
+                                                           lambda: tune.reply(None, None, prompt, 2, most)))
+    got = run([1])
+    assert list(got) == [5, 6, 2], f"The best token each time, and stop after the stop token 2: [5, 6, 2]; got {got!r}"
+    got = run([3])
+    assert list(got) == [7, 0, 0, 0], f"No stop token comes: stop at `most`, 4 tokens; got {got!r}"
+    got = run([1], most=2)
+    assert list(got) == [5, 6], f"most=2: two tokens at most; got {got!r}"
+    assert generate.next_logits is not fake
+
+
+def s96():
+    import tune
+    said = {(1,): [4, 2], (2,): [5, 2], (3,): [9]}
+    fake = lambda params, cfg, prompt, stop, most=4: said[tuple(prompt)]
+    pairs = [([1], [4, 2]), ([2], [5]), ([3], [9])]
+    got = _patched("tune", "reply", fake, lambda: tune.accuracy(None, None, pairs, 2))
+    assert abs(got - 2 / 3) < 1e-12, (
+        f"[4, 2] is right; [5, 2] is not [5]; [9] is right: 2 of 3. Compare the whole answer; got {got!r}")
+
+
+# --- prefer.py ------------------------------------------------------------------
+
+def s97():
+    import numpy as np
+    from prefer import seq_logprob
+    cfg, params = _tiny()
+    pairs = [([1, 2], [3, 4]), ([5], [6])]
+    got = seq_logprob(params, cfg, pairs)
+    x, y, m = _ref_batch(pairs)
+    want = (_ref_logprobs(params, cfg, x, y) * m).sum(1)
+    assert _shape(got) == (2,), f"One number per answer: (2,); got {_shape(got)}"
+    assert _same(got, want), (
+        "The sum of log p over the ANSWER tokens only: the prompt and the padding do not count.")
+    problem = _learns(lambda: seq_logprob(params, cfg, pairs), params["embed"])
+    assert not problem, problem
+
+
+def s98():
+    import numpy as np
+    from prefer import bradley_terry
+    good, bad = _tensor((4,), 32), _tensor((4,), 33)
+    got = bradley_terry(good, bad)
+    want = np.log1p(np.exp(-(good.data - bad.data))).mean()
+    assert _same(got, want), f"Mean of -log sigmoid(good - bad): {want:.5f}; got {float(getattr(got, 'data', got)):.5f}"
+    from engine import Tensor
+    assert float(bradley_terry(Tensor([9.0]), Tensor([0.0])).data) < 0.001, "When good scores far higher, the loss is near 0."
+    problem = _learns(lambda: bradley_terry(good, bad), good, bad)
+    assert not problem, problem
+
+
+def s99():
+    import numpy as np
+    from prefer import dpo_loss
+    chosen, rejected = _tensor((3,), 34), _tensor((3,), 35)
+    ref_c, ref_r = np.array([0.5, -1.0, 0.2]), np.array([0.1, 0.3, -0.4])
+    got = dpo_loss(chosen, rejected, ref_c, ref_r, 0.5)
+    margin = 0.5 * ((chosen.data - ref_c) - (rejected.data - ref_r))
+    want = np.log1p(np.exp(-margin)).mean()
+    assert _same(got, want), (
+        f"The reward of an answer is beta * (log pi - log pi_ref). Then Bradley-Terry: {want:.5f}; "
+        f"got {float(getattr(got, 'data', got)):.5f}")
+    problem = _learns(lambda: dpo_loss(chosen, rejected, ref_c, ref_r, 0.5), chosen, rejected)
+    assert not problem, problem
+
+
+def s100():
+    import prefer
+    said = {(1,): [4, 2], (2,): [7, 2], (3,): [9, 2], (4,): [1]}
+    fake = lambda params, cfg, prompt, stop, most=4: said[tuple(prompt)]
+    pairs = [([1], [4, 2]), ([2], [5, 2]), ([3], [9, 2]), ([4], [8, 2])]
+    got = _patched("prefer", "reply", fake, lambda: prefer.wrong_pairs(None, None, pairs, 2))
+    want = [([2], [5, 2], [7, 2]), ([4], [8, 2], [1])]
+    assert [tuple(map(list, g)) for g in got] == [tuple(w) for w in want], (
+        f"Only the pairs it gets wrong, in order, as (prompt, right answer, its answer): {want}; got {got!r}")
+
+
+def s101():
+    import numpy as np
+    from engine import Tensor
+    from prefer import with_nll
+    loss, chosen = Tensor(0.7), _tensor((3,), 36)
+    got = with_nll(loss, chosen, 6, 2.0)
+    want = 0.7 - 2.0 * chosen.data.sum() / 6
+    assert _same(got, want), (
+        f"loss + alpha * (-sum of the chosen log probs / tokens): {want:.5f}; got {float(getattr(got, 'data', got)):.5f}")
+    assert _same(with_nll(loss, chosen, 6, 0.0), 0.7), "alpha 0: the loss as it was."
+    problem = _learns(lambda: with_nll(loss, chosen, 6, 2.0), chosen)
+    assert not problem, problem
+
+
+def s102():
+    from random import Random
+    import numpy as np
+    from engine import leaves
+    from prefer import dpo, dpo_loss, seq_logprob, with_nll
+    from train import new_state
+    from tune import apply
+    cfg, params = _tiny()
+    ref = _copy(params)
+    triples = [([1, 2], [3, 2], [4, 2]), ([5], [6, 2], [6, 6, 2]), ([7], [8, 2], [9])]
+    mine, theirs = _copy(params), _copy(params)
+    got = dpo(mine, ref, cfg, triples, 3, lr=0.05, beta=0.5, alpha=0.5, size=2, seed=2)
+    rng, state, want = Random(2), new_state(theirs), []
+    for _ in range(3):
+        some = [rng.choice(triples) for _ in range(2)]
+        good, bad = [(p, a) for p, a, _ in some], [(p, s) for p, _, s in some]
+        chosen = seq_logprob(theirs, cfg, good)
+        loss = dpo_loss(chosen, seq_logprob(theirs, cfg, bad), seq_logprob(ref, cfg, good).data,
+                        seq_logprob(ref, cfg, bad).data, 0.5)
+        want.append(apply(theirs, state, with_nll(loss, chosen, sum(len(a) for _, a in good), 0.5), 0.05))
+    assert np.allclose(_flat(ref), _flat(params)), "ref must never change."
+    assert all(t.grad is None for _, t in leaves(ref)), (
+        "ref got gradients: take its log probs as arrays (.data). It is fixed, it does not learn.")
+    assert isinstance(got, list) and np.allclose(got, want), f"The 3 losses should be {np.round(want, 4).tolist()}; got {got!r}"
+    assert np.allclose(_flat(mine), _flat(theirs)), (
+        "The weights differ. Each step: `size` triples by rng.choice, chosen and rejected, ref's "
+        "as arrays, dpo_loss, with_nll on the chosen with the count of chosen answer tokens, apply.")
+
+
+# --- reinforce.py ---------------------------------------------------------------
+
+def s103():
+    from reinforce import reward
+    for prompt, answer, want, why in (("3+4=", "7.", 1.0, "right"), ("12+9=", "21.", 1.0, "two digits"),
+                                      ("3+4=", "7", 0.0, "no full stop"), ("3+4=", "8.", 0.0, "wrong"),
+                                      ("3+4=", "07.", 0.0, "not the exact text"), ("3+4=", "7..", 0.0, "more after it"),
+                                      ("3+4=", " 7.", 0.0, "a space before it")):
+        got = reward(prompt, answer)
+        assert got == want, f"reward({prompt!r}, {answer!r}) is {want} ({why}); got {got!r}"
+
+
+def s104():
+    from reinforce import advantages
+    got = advantages([1, 0, 1, 0, 1, 0, 0, 0])
+    want = [1.2910, -0.7746, 1.2910, -0.7746, 1.2910, -0.7746, -0.7746, -0.7746]
+    assert len(got) == 8 and all(abs(g - w) < 1e-4 for g, w in zip(got, want)), (
+        f"(r - mean) / std, with the std of the whole group (divide by n, not n - 1): "
+        f"{[round(w, 2) for w in want]}; got {[round(g, 2) for g in got]}")
+    try:
+        same = list(advantages([1, 1, 1])), list(advantages([0, 0]))
+    except ZeroDivisionError:
+        raise AssertionError("All rewards the same: the std is 0. Return all 0, do not divide.")
+    assert same == ([0, 0, 0], [0, 0]), (
+        "All the same: no answer was better than another. All 0, and no division by 0.")
+    assert [round(a, 9) for a in advantages([2, 4])] == [-1, 1], "[2, 4]: mean 3, std 1."
+
+
+def s105():
+    import generate
+    import reinforce
+    from random import Random
+    seen = []
+
+    def fake_sample(logits, rng, temperature=1.0, **_):
+        seen.append((rng, temperature))
+        return [5, 6, 2, 9][len(seen) - 1] if len(seen) <= 4 else 7
+    fake = _answers({})
+    rng = Random(0)
+
+    def run(most):
+        seen.clear()
+        return _patched("reinforce", "sample", fake_sample, lambda: _patched(
+            "reinforce", "next_logits", fake, lambda: reinforce.sample_answer(None, None, [1], 2, rng, 0.7, most)))
+    got = run(4)
+    assert list(got) == [5, 6, 2], f"Draw with sample() until the stop token 2: [5, 6, 2]; got {got!r}"
+    assert all(r is rng and t == 0.7 for r, t in seen), "Give sample() the rng and the temperature you were given."
+    got = run(2)
+    assert list(got) == [5, 6], f"most=2: two tokens at most; got {got!r}"
+    assert generate.next_logits is not fake
+
+
+def s106():
+    import numpy as np
+    from engine import Tensor
+    from reinforce import clipped
+    old = np.zeros(4)
+    logp = Tensor(np.log([1.5, 0.5, 1.1, 1.5]))
+    adv = np.array([1.0, -1.0, 2.0, -1.0])
+    got = clipped(logp, old, adv)
+    want = [1.2, -0.8, 2.2, -1.5]
+    assert _same(got, want, 1e-9), (
+        f"ratio 1.5 with A = 1 is cut at 1.2; ratio 0.5 with A = -1 at 0.8; ratio 1.1 stays; "
+        f"ratio 1.5 with A = -1 is NOT cut (min keeps the worse). {want}; got "
+        f"{np.round(getattr(got, 'data', got), 4).tolist()}")
+    grad_at = Tensor(np.log([1.1, 1.5, 1.5]))
+    problem = _learns(lambda: clipped(grad_at, np.zeros(3), np.array([1.0, 1.0, -1.0])), grad_at)
+    assert not problem, problem
+
+
+def s107():
+    import numpy as np
+    from engine import Tensor
+    from reinforce import kl
+    logp = Tensor([-1.0, -2.0, -0.5])
+    ref = np.array([-1.0, -1.0, -2.0])
+    got = kl(logp, ref)
+    gap = ref - logp.data
+    want = np.exp(gap) - gap - 1
+    assert _same(got, want), f"e^(ref - logp) - (ref - logp) - 1: {np.round(want, 4).tolist()}; got {np.round(getattr(got, 'data', got), 4).tolist()}"
+    assert _same(got.data[0], 0.0) and (got.data >= 0).all(), "It is 0 when they agree, and never below 0."
+    problem = _learns(lambda: kl(logp, ref), logp)
+    assert not problem, problem
+
+
+def s108():
+    import numpy as np
+    from reinforce import grpo_loss
+    logp = _tensor((2, 3), 37)
+    old, ref = logp.data + 0.05, logp.data - 0.1
+    adv = np.array([[1.5], [-0.5]])
+    mask = np.array([[1, 1, 0], [1, 0, 0]])
+    got = grpo_loss(logp, old, ref, adv, mask, beta=0.1)
+    ratio = np.exp(logp.data - old)
+    gain = np.minimum(ratio * adv, np.clip(ratio, 0.8, 1.2) * adv)
+    gap = ref - logp.data
+    gain = (gain - 0.1 * (np.exp(gap) - gap - 1)) * mask
+    want = -(gain.sum(1) / mask.sum(1)).mean()
+    assert _same(got, want), (
+        f"Per answer, the mean over ITS tokens (mask), then the mean over answers, with a minus: "
+        f"{want:.6f}; got {float(getattr(got, 'data', got)):.6f}")
+    problem = _learns(lambda: grpo_loss(logp, old, ref, adv, mask, beta=0.1), logp)
+    assert not problem, problem
+
+
+def s109():
+    import numpy as np
+    from reinforce import group_batch
+    cfg, params = _tiny()
+    ref = _copy(params)
+    ref["embed"].data = ref["embed"].data * 1.5
+    answers = [[3, 4, 2], [5]]
+    got = group_batch(params, ref, cfg, [1, 2], answers)
+    assert isinstance(got, tuple) and len(got) == 5, f"Return (x, y, m, old, ref); got {type(got).__name__}"
+    x, y, m, old, ref_lp = got
+    wx, wy, wm = _ref_batch([([1, 2], a) for a in answers])
+    assert x.tolist() == wx.tolist() and y.tolist() == wy.tolist() and m.tolist() == wm.tolist(), (
+        "x, y, m: the batch of (prompt, answer) for each answer.")
+    for name, a, p in (("old", old, params), ("ref", ref_lp, ref)):
+        assert isinstance(a, np.ndarray), f"{name} must be an array (.data): it is fixed, nothing learns through it"
+        assert np.allclose(a, _ref_logprobs(p, cfg, wx, wy)), f"{name}: the log probs of {'params' if name == 'old' else 'ref'} for each target."
+
+
+def s110():
+    from random import Random
+    import numpy as np
+    from model import forward
+    from reinforce import advantages, grpo, grpo_loss, group_batch, sample_answer
+    from train import new_state
+    from tune import apply, token_logprobs
+    cfg, params = _tiny()
+    ref = _copy(params)
+    prompts = [[1, 2], [3], [4, 5]]
+    score = lambda prompt, answer: float(answer[0] % 2)
+    mine, theirs = _copy(params), _copy(params)
+    got = grpo(mine, ref, cfg, prompts, score, 3, 2, group=4, inner=2, lr=0.05, seed=3)
+    rng, state, want = Random(3), new_state(theirs), []
+    for _ in range(3):
+        prompt = rng.choice(prompts)
+        answers = [sample_answer(theirs, cfg, prompt, 2, rng) for _ in range(4)]
+        rewards = [score(prompt, a) for a in answers]
+        x, y, m, old, ref_lp = group_batch(theirs, ref, cfg, prompt, answers)
+        adv = np.array(advantages(rewards))[:, None]
+        for _ in range(2):
+            apply(theirs, state, grpo_loss(token_logprobs(forward(theirs, cfg, x), y), old, ref_lp, adv, m), 0.05)
+        want.append(sum(rewards) / 4)
+    assert any(0 < w < 1 for w in want), "the check itself needs groups with different rewards"
+    assert isinstance(got, list) and np.allclose(got, want), f"The mean reward of each step: {want}; got {got!r}"
+    assert np.allclose(_flat(mine), _flat(theirs)), (
+        "The weights differ. Each step: rng.choice a prompt, `group` answers with sample_answer and the "
+        "same rng, their scores, group_batch ONCE (old stays fixed), then `inner` updates.")
+    assert np.allclose(_flat(ref), _flat(params)), "ref must never change."
+
+
+CHECKS = [globals()[f"s{i:02d}"] for i in range(1, 111)]
