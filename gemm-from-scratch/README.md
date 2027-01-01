@@ -1,8 +1,8 @@
 # GEMM From Scratch
 
 One matrix multiplication, `C = A @ B`, in C. You start with three loops and make it faster
-one change at a time, each change one function, each measured. The last version is a few times
-slower than OpenBLAS; the README says where the rest of the gap is.
+one change at a time, each change one function, each measured. The last version reaches about
+60 % of OpenBLAS; the README says where the rest of the gap is.
 
 ```
 python3 check.py          # compiles your gemm.c and runs the first stage not passing
@@ -67,21 +67,20 @@ and 32 planted bugs are each caught at their own stage while 3 other correct ver
 ## Measured
 
 On the machine the course was written on (4 cores of a Xeon at 2.3 GHz with AVX-512; gcc 13),
-960 x 960 x 960, best of 3. Single-threaded versions were measured while other jobs shared the
-machine, so they are a little low; the threaded ones come from a quieter moment, and are the
-numbers most likely to differ on yours.
+960 x 960 x 960, best of 3, on an otherwise idle machine. Two runs agreed within 3 % except
+`gemm_threads` (163 and 211) and `gemm_avx` (18 and 23): the table shows the better run.
 
 | version | GFLOP/s | what changed |
 |---|---|---|
 | `gemm_naive` | 1.7 | baseline |
-| `gemm_ikj` | 14.3 | loop order: 8 times faster, not one multiplication fewer |
-| `gemm_tiled` (64) | 25.3 | stays in cache at this size |
+| `gemm_ikj` | 14.7 | loop order: 8 times faster, not one multiplication fewer |
+| `gemm_tiled` (64) | 25.4 | stays in cache at this size |
 | `gemm_blocks` | 4.3 | **slower**: the compiler kept the 32 sums in memory, not registers |
-| `gemm_avx` | 20.2 | the same block in AVX2 by hand; 55 at 480, where B's rows fit the cache |
-| `gemm_packed` | 52.9 | panels: the block reads B 8 floats apart, not N |
-| `gemm_threads` | 224 | 4 cores |
-| `gemm_fast` | 374 | 6 x 16 blocks |
-| OpenBLAS | 682 | AVX-512, assembly kernels, blocking for every cache |
+| `gemm_avx` | 22.7 | the same block in AVX2 by hand; 55 at 480, where B's rows fit the cache |
+| `gemm_packed` | 54.6 | panels: the block reads B 8 floats apart, not N |
+| `gemm_threads` | 211 | 4 cores |
+| `gemm_fast` | 384 | 6 x 16 blocks |
+| OpenBLAS | 607 | AVX-512, assembly kernels, blocking for every cache |
 
 Two results worth a second look. Stage 8 makes the program slower, because writing the sums in a
 local array did not put them in registers: that is what stage 9 is for. And `gemm_avx` is fast at
