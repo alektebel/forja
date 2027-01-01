@@ -2852,4 +2852,487 @@ def s156():
     assert got == -12 and len(seen) == 12, f"Going left forever: 12 steps, return -12; got {got!r} after {len(seen)} steps"
 
 
-CHECKS = [globals()[f"s{i:02d}"] for i in range(1, 157)]
+# --- perplexity.py --------------------------------------------------------------
+
+def s157():
+    import numpy as np
+    from perplexity import perplexity
+    from train import batch
+    cfg, params = _tiny()
+    ids = [(i * 5 + i // 3) % 11 for i in range(40)]
+    x, y = batch(ids, range(0, len(ids) - 9, 9), 9)
+    loss = float(-np.take_along_axis(_log_softmax(_reference_forward(params, cfg, x)), y[..., None], -1).mean())
+    got = perplexity(params, cfg, ids, 9)
+    assert isinstance(got, float), f"A float; got {type(got).__name__}"
+    assert not np.isclose(got, loss), f"That is the loss itself, {loss:.4f}. Perplexity is e to its power."
+    assert not np.isclose(got, 2 ** loss), "2^loss: the loss is a natural log (log_softmax), so use e."
+    assert np.isclose(got, np.exp(loss)), (
+        f"e^(evaluate on windows of 9, side by side) = e^{loss:.4f} = {np.exp(loss):.4f}; got {got:.4f}. "
+        "Use `length`, not cfg.context.")
+
+
+# --- schedule.py ----------------------------------------------------------------
+
+def s158():
+    import math
+    from schedule import cosine
+    for step, want, why in ((5, 0.05, "half way up the warmup"), (10, 0.1, "the top, at step warm"),
+                            (55, 0.1 * (0.1 + 0.9 * 0.5), "half way down: floor + (1 - floor) * 0.5"),
+                            (100, 0.01, "the end: floor * lr")):
+        got = cosine(step, 0.1, 100, warm=10)
+        assert math.isclose(got, want), f"cosine({step}, lr 0.1, 100 steps, warm 10) is {want:.4f} ({why}); got {got!r}"
+    got = cosine(40, 0.2, 70, warm=10, floor=0.0)
+    assert math.isclose(got, 0.1), f"70 steps, warm 10, floor 0: step 40 is half way down, 0.1; got {got!r}"
+    got = cosine(25, 0.2, 70, warm=10, floor=0.0)
+    want = 0.1 * (1 + math.cos(math.pi * 0.25))
+    assert math.isclose(got, want), (
+        f"Step 25 is a quarter of the way down (count from warm): {want:.4f}; got {got!r}. Half a cosine, not a whole one.")
+
+
+def s159():
+    import math
+    from schedule import wsd
+    for step, want, why in ((5, 0.05, "half way up"), (50, 0.1, "flat"), (80, 0.1, "the decay starts at 80"),
+                            (90, 0.05, "half way down the last 20 steps"), (100, 0.0, "0 at the end")):
+        got = wsd(step, 0.1, 100, warm=10)
+        assert math.isclose(got, want, abs_tol=1e-12), f"wsd({step}, lr 0.1, 100 steps, warm 10, cool 0.2) is {want} ({why}); got {got!r}"
+    got = wsd(30, 0.2, 40, warm=4, cool=0.5)
+    assert math.isclose(got, 0.1), f"40 steps, cool 0.5: down over the last 20, so step 30 is 0.1; got {got!r}"
+    got = wsd(3, 0.2, 40, warm=4, cool=0.5)
+    assert math.isclose(got, 0.15), f"warm 4: step 3 is 3/4 of lr, 0.15; got {got!r}"
+
+
+def s160():
+    from random import Random
+    import numpy as np
+    from train import batch, new_state, train_step
+    from schedule import train_scheduled
+    cfg, params = _tiny()
+    ids = [(i * 7 + i // 4) % 11 for i in range(60)]
+    seen = []
+
+    def rate(step, lr, steps):
+        seen.append((step, lr, steps))
+        return lr * step / steps
+    mine, theirs = _copy(params), _copy(params)
+    got = train_scheduled(mine, cfg, ids, 3, rate, lr=0.05, size=2, seed=5)
+    assert seen == [(1, 0.05, 3), (2, 0.05, 3), (3, 0.05, 3)], (
+        f"Call schedule(step, lr, steps) once per step, steps counted from 1: [(1, 0.05, 3), ...]; got {seen!r}")
+    rng, state, want = Random(5), new_state(theirs), []
+    for step in range(1, 4):
+        x, y = batch(ids, [rng.randrange(len(ids) - cfg.context) for _ in range(2)], cfg.context)
+        want.append(train_step(theirs, cfg, state, x, y, 0.05 * step / 3))
+    assert isinstance(got, list) and np.allclose(got, want), f"The 3 losses: {np.round(want, 4).tolist()}; got {got!r}"
+    assert np.allclose(_flat(mine), _flat(theirs)), (
+        "The weights differ: as train(), one Adam state, starts drawn with Random(seed), and the rate the schedule gives.")
+
+
+# --- quantize.py ----------------------------------------------------------------
+
+def s161():
+    import numpy as np
+    from quantize import quantize8
+    w = np.array([[0.5, -2.0, 0.0], [-1.27, 1.0, 0.0], [0.6769, 0.3, 0.0]])
+    got = quantize8(w)
+    assert isinstance(got, tuple) and len(got) == 2, f"Return (q, scale); got {type(got).__name__}"
+    q, scale = got
+    assert np.shape(scale) == (1, 3), f"One scale per column, as a (1, 3) array; got shape {np.shape(scale)}"
+    assert np.allclose(scale, [[0.01, 2 / 127, 1.0]]), (
+        f"max |column| / 127: [0.01, 2/127], and 1 for a column of zeros; got {np.round(scale, 5).tolist()}")
+    assert isinstance(q, np.ndarray) and q.dtype == np.int8, f"q is an int8 array; got {getattr(q, 'dtype', type(q))}"
+    assert q[:, 0].tolist() == [50, -127, 68], f"Column 0 / 0.01, ROUNDED: [50, -127, 68]; got {q[:, 0].tolist()}"
+    assert q[:, 1].tolist() == [-127, 64, 19], f"Column 1 / (2/127): [-127, 64, 19]; got {q[:, 1].tolist()}"
+    assert q[:, 2].tolist() == [0, 0, 0], "A column of zeros stays 0."
+
+
+def s162():
+    import numpy as np
+    from quantize import dequantize
+    q = np.array([[1, 2], [3, 4], [5, 6], [7, 8]], dtype=np.int8)
+    got = dequantize(q, np.array([[0.5, 2.0]]))
+    assert _same(got, [[0.5, 4], [1.5, 8], [2.5, 12], [3.5, 16]]), "One row of scales: every row of q uses it."
+    got = dequantize(q, np.array([[0.5, 2.0], [10.0, 0.1]]))
+    want = [[0.5, 4], [1.5, 8], [50, 0.6], [70, 0.8]]
+    assert _same(got, want), (
+        f"Two rows of scales for 4 rows: rows 0-1 use the first, rows 2-3 the second: {want}; got "
+        f"{np.round(got, 4).tolist()}")
+
+
+def s163():
+    import numpy as np
+    from quantize import quantize4
+    w = np.array([[0.7, 1.0], [-0.35, -0.5], [0.1, 0.0], [0.2, -1.4]])
+    got = quantize4(w, group=2)
+    assert isinstance(got, tuple) and len(got) == 2, f"Return (q, scale); got {type(got).__name__}"
+    q, scale = got
+    assert np.shape(scale) == (2, 2), f"4 rows in groups of 2, 2 columns: scale is (2, 2); got {np.shape(scale)}"
+    assert np.allclose(scale, [[0.1, 1 / 7], [0.2 / 7, 0.2]]), (
+        f"max |w| of each group of 2 rows in each column, / 7; got {np.round(scale, 4).tolist()}")
+    assert q.dtype == np.int8 and q.shape == (4, 2), f"q: int8, the shape of w; got {q.dtype} {q.shape}"
+    assert q.tolist() == [[7, 7], [-4, -4], [4, 0], [7, -7]], (
+        f"round(w / its group's scale), from -7 to 7: [[7, 7], [-4, -4], [4, 0], [7, -7]]; got {q.tolist()}")
+    q, scale = quantize4(np.arange(24.0).reshape(8, 3) - 11, group=4)
+    assert scale.shape == (2, 3) and np.allclose(scale[:, 0], [11 / 7, 10 / 7]), (
+        f"group=4: rows 0-3 and 4-7 are the groups; got scales {np.round(scale[:, 0], 3).tolist()} in column 0")
+
+
+def s164():
+    import numpy as np
+    from engine import leaves
+    from quantize import quantize_model
+    cfg, params = _tiny()
+    before = _flat(params)
+    tenths = lambda w: (np.round(w * 10).astype(np.int8), np.full((1, w.shape[1]), 0.1))
+    got = quantize_model(params, tenths)
+    assert np.allclose(_flat(params), before), "Work on a copy: the model you were given must not change."
+    names = [n for n, _ in leaves(params)]
+    assert [n for n, _ in leaves(got)] == names, "The same structure as params: embed, blocks, norm."
+    for (name, t), (_, old) in zip(leaves(got), leaves(params)):
+        want = np.round(old.data * 10) / 10 if old.data.ndim == 2 else old.data
+        assert _same(t.data, want), (
+            f"{name}: {'every matrix becomes dequantize(*quant(matrix))' if old.data.ndim == 2 else 'a vector stays as it is'}")
+
+
+def s165():
+    import numpy as np
+    from engine import Tensor
+    from quantize import footprint
+    zeros = lambda *shape: Tensor(np.zeros(shape))
+    params = {"embed": zeros(16, 4), "blocks": [{"a": zeros(8, 2), "g": zeros(3)}], "norm": zeros(4)}
+    got = footprint(params, 8)
+    assert got == 120, (
+        f"8 bits per column: embed 64 + 2 * 4 scales, a 16 + 2 * 2, vectors (3 + 4) * 4 bytes = 120; got {got!r}")
+    got = footprint(params, 4, group=4)
+    assert got == 108, (
+        f"4 bits, groups of 4 rows: embed 32 + 2 * 16 scales, a 8 + 2 * 4, vectors 28 = 108; got {got!r}")
+
+
+# --- lora.py --------------------------------------------------------------------
+
+def s166():
+    import numpy as np
+    from engine import leaves
+    from lora import adapters
+    cfg, params = _tiny()
+    before = _flat(params)
+    got = adapters(params, ["query", "up"], 3, seed=2)
+    assert isinstance(got, dict) and len(got.get("blocks", [])) == 2, "{'blocks': [one dict per block]}"
+    for extra in got["blocks"]:
+        assert sorted(extra) == ["query.a", "query.b", "up.a", "up.b"], f"Keys '<name>.a' and '<name>.b'; got {sorted(extra)}"
+        for key, shape in (("query.a", (8, 3)), ("query.b", (3, 8)), ("up.a", (8, 3)), ("up.b", (3, 16))):
+            assert _shape(extra[key]) == shape, f"{key}: {shape} for rank 3; got {_shape(extra[key])}"
+        assert not extra["query.b"].data.any() and not extra["up.b"].data.any(), (
+            "b starts at zero, so a @ b = 0 and the model starts unchanged.")
+    a = np.concatenate([e[k].data.reshape(-1) for e in got["blocks"] for k in ("query.a", "up.a")])
+    assert 0.04 < a.std() < 0.16, f"a is drawn from N(0, 0.08); its std is {a.std():.3f}"
+    assert not np.allclose(got["blocks"][0]["query.a"].data, got["blocks"][1]["query.a"].data), (
+        "Each block gets its own a: draw them all from ONE generator.")
+    again, other = adapters(params, ["query", "up"], 3, seed=2), adapters(params, ["query", "up"], 3, seed=3)
+    assert np.allclose(_flat(again), _flat(got)) and not np.allclose(_flat(other), _flat(got)), "Use the seed."
+    assert len(leaves(got)) == 8 and np.allclose(_flat(params), before), "params must not change."
+
+
+def _ref_lora(params, lora, scale):
+    out = _copy(params)
+    for w, extra in zip(out["blocks"], lora["blocks"]):
+        for key in extra:
+            if key.endswith(".a"):
+                w[key[:-2]].data = w[key[:-2]].data + extra[key].data @ extra[key[:-2] + ".b"].data * scale
+    return out
+
+
+def _lora_fixture():
+    from lora import adapters
+    cfg, params = _tiny()
+    lora = adapters(params, ["query", "down"], 2, seed=1)
+    for i, extra in enumerate(lora["blocks"]):
+        for key in ("query.b", "down.b"):
+            extra[key].data = _tensor(extra[key].shape, 60 + i).data
+    return cfg, params, lora
+
+
+def s167():
+    import numpy as np
+    from lora import lora_forward
+    cfg, params, lora = _lora_fixture()
+    before = _flat(params)
+    ids = np.array([[1, 2, 3, 4], [5, 3, 9, 10]])
+    got = lora_forward(params, lora, cfg, ids, 0.5)
+    want = _reference_forward(_ref_lora(params, lora, 0.5), cfg, ids)
+    assert _shape(got) == (2, 4, 11), f"The scores of forward, (2, 4, 11); got {_shape(got)}"
+    assert np.allclose(_flat(params), before), "Do not change the base weights: build new ones for this call."
+    assert _same(got, want), "w[name] + (a @ b) * scale for each adapted name, in each block, then forward."
+    again = lora_forward(params, lora, cfg, ids, 0.5)
+    assert _same(again, want), "A second call gives the same: nothing is added for good."
+    block = lora["blocks"][1]
+    problem = _learns(lambda: lora_forward(params, lora, cfg, ids, 0.5), block["down.a"], block["down.b"])
+    assert not problem, problem
+
+
+def s168():
+    from random import Random
+    import numpy as np
+    from lora import lora_forward, lora_sft
+    from train import new_state
+    from tune import apply, batch_of, masked_loss
+    cfg, params, lora = _lora_fixture()
+    before = _flat(params)
+    pairs = [([1, 2], [3, 4]), ([5], [6, 2]), ([7, 8, 9], [1])]
+    mine, theirs = _copy(lora), _copy(lora)
+    got = lora_sft(params, mine, cfg, pairs, 3, 0.5, lr=0.05, size=2, seed=4)
+    rng, state, want = Random(4), new_state(theirs), []
+    for _ in range(3):
+        x, y, m = batch_of([rng.choice(pairs) for _ in range(2)])
+        want.append(apply(theirs, state, masked_loss(lora_forward(params, theirs, cfg, x, 0.5), y, m), 0.05))
+    assert np.allclose(_flat(params), before), "The base is frozen: give only the adapters to apply."
+    assert isinstance(got, list) and np.allclose(got, want), f"The 3 losses: {np.round(want, 4).tolist()}; got {got!r}"
+    assert np.allclose(_flat(mine), _flat(theirs)), (
+        "The adapters differ: one Adam state for the adapters, pairs by rng.choice, the loss of lora_forward with scale.")
+
+
+def s169():
+    import numpy as np
+    from lora import merged
+    cfg, params, lora = _lora_fixture()
+    before = _flat(params)
+    got = merged(params, lora, 0.5)
+    assert np.allclose(_flat(params), before), "Return a copy: params must not change."
+    want = _ref_lora(params, lora, 0.5)
+    assert np.allclose(_flat(got), _flat(want)), "Each adapted matrix gets (a @ b) * scale added, in every block."
+    lora["blocks"][0]["query.b"].data += 1.0
+    assert np.allclose(_flat(got), _flat(want)), "The merged model is plain weights: changing the adapters later must not change it."
+
+
+# --- rlhf.py --------------------------------------------------------------------
+
+def _ref_hidden(params, cfg, ids):
+    import numpy as np
+    norm = lambda x: x / np.sqrt((x ** 2).mean(-1, keepdims=True) + 1e-6)
+    x = params["embed"].data[ids]
+    for w in params["blocks"]:
+        x = x + _reference_self_attention(norm(x) * w["norm1"].data, w, cfg.heads)
+        y = norm(x) * w["norm2"].data
+        gate = y @ w["gate"].data
+        x = x + (y @ w["up"].data) * gate / (1 + np.exp(-gate)) @ w["down"].data
+    return norm(x) * params["norm"].data
+
+
+def _head(seed=7):
+    from rlhf import with_head
+    cfg, params = _tiny()
+    return cfg, with_head(params, seed)
+
+
+def s170():
+    import numpy as np
+    from rlhf import head_scores
+    cfg, model = _head()
+    ids = np.array([[1, 2, 3, 4, 5], [6, 7, 8, 9, 10]])
+    got = head_scores(model, cfg, ids)
+    want = (_ref_hidden(model, cfg, ids) @ model["head"].data)[..., 0]
+    assert _shape(got) == (2, 5), f"One number per position: (2, 5); got {_shape(got)}"
+    assert _same(got, want), "The last hidden state, normalised with model['norm'], @ model['head']."
+    problem = _learns(lambda: head_scores(model, cfg, ids), model["head"], model["norm"])
+    assert not problem, problem
+
+
+def s171():
+    import numpy as np
+    from rlhf import reward_of
+    cfg, model = _head()
+    pairs = [([1, 2], [3, 4, 5]), ([6], [7]), ([8, 9], [10])]
+    got = reward_of(model, cfg, pairs)
+    want = [(_ref_hidden(model, cfg, np.array([p + a])) @ model["head"].data)[0, -1, 0] for p, a in pairs]
+    assert _shape(got) == (3,), f"One reward per pair: (3,); got {_shape(got)}"
+    assert _same(got, want), (
+        f"The score at the LAST token of prompt + answer, not at the padding after it: {np.round(want, 4).tolist()}; "
+        f"got {np.round(getattr(got, 'data', got), 4).tolist()}")
+    problem = _learns(lambda: reward_of(model, cfg, pairs), model["head"])
+    assert not problem, problem
+
+
+def s172():
+    from random import Random
+    import numpy as np
+    from prefer import bradley_terry
+    from rlhf import reward_of, train_reward
+    from train import new_state
+    from tune import apply
+    cfg, model = _head()
+    triples = [([1, 2], [3, 4], [5]), ([6], [7, 2], [7, 3]), ([8, 9], [1], [10, 10])]
+    mine, theirs = _copy(model), _copy(model)
+    got = train_reward(mine, cfg, triples, 3, lr=0.05, size=2, seed=6)
+    rng, state, want = Random(6), new_state(theirs), []
+    for _ in range(3):
+        some = [rng.choice(triples) for _ in range(2)]
+        good = reward_of(theirs, cfg, [(p, a) for p, a, _ in some])
+        bad = reward_of(theirs, cfg, [(p, b) for p, _, b in some])
+        want.append(apply(theirs, state, bradley_terry(good, bad), 0.05))
+    assert isinstance(got, list) and np.allclose(got, want), (
+        f"The 3 losses of bradley_terry(better, worse): {np.round(want, 4).tolist()}; got {got!r}")
+    assert np.allclose(_flat(mine), _flat(theirs)), "The weights differ: one Adam state, `size` triples by rng.choice, then apply."
+
+
+def s173():
+    import numpy as np
+    from rlhf import token_rewards
+    old = np.array([[-1.0, -2.0, -0.5, -1.0, -3.0], [-1.0, -1.0, -2.0, -1.0, -1.0]])
+    ref = np.array([[-2.0, -1.0, -1.0, -1.5, -1.0], [-1.0, -1.0, -1.0, -1.0, -1.0]])
+    mask = np.array([[0, 1, 1, 1, 0], [0, 0, 1, 0, 0]])
+    got = token_rewards(np.array([2.0, -1.0]), old, ref, mask, beta=0.5)
+    want = [[0.0, 0.5, -0.25, -0.25 + 2.0, 0.0], [0.0, 0.0, 0.5 - 1.0, 0.0, 0.0]]
+    assert isinstance(got, np.ndarray) and got.shape == (2, 5), f"A (2, 5) array; got {_shape(got)}"
+    assert np.allclose(got, want), (
+        f"-beta * (old - ref) on answer tokens only, and each row's score on ITS last answer token: {want}; "
+        f"got {np.round(got, 4).tolist()}")
+
+
+def s174():
+    import numpy as np
+    from rlhf import gae
+    rewards = np.array([[0.0, 0.5, 0.0, 2.0], [1.0, 0.0, -1.0, 0.0]])
+    values = np.array([[0.3, -0.2, 0.4, 1.0], [0.5, 0.1, 0.0, -0.3]])
+    want = np.zeros((2, 4))
+    running = 0.0
+    for t in range(3, -1, -1):
+        after = values[:, t + 1] if t < 3 else 0.0
+        running = rewards[:, t] + 0.9 * after - values[:, t] + 0.9 * 0.8 * running
+        want[:, t] = running
+    got = gae(rewards, values, gamma=0.9, lam=0.8)
+    assert isinstance(got, np.ndarray) and got.shape == (2, 4), f"A (2, 4) array; got {_shape(got)}"
+    assert np.allclose(got, want), (
+        f"From the last step back: delta = r + gamma V[t + 1] - V[t], A = delta + gamma lam A[t + 1]: "
+        f"{np.round(want, 4).tolist()}; got {np.round(got, 4).tolist()}")
+    got = gae(rewards, values, gamma=1.0, lam=1.0)
+    want = rewards[:, ::-1].cumsum(1)[:, ::-1] - values
+    assert np.allclose(got, want), "gamma = lam = 1: A[t] is the sum of the rewards from t on, minus V[t]."
+
+
+def s175():
+    import numpy as np
+    from rlhf import ppo_loss
+    logp, values = _tensor((2, 3), 70), _tensor((2, 3), 71)
+    old, adv = logp.data + 0.1, np.array([[1.0, -2.0, 0.5], [0.3, 1.0, -1.0]])
+    returns = np.array([[0.5, 0.0, 1.0], [1.0, 2.0, 0.0]])
+    mask = np.array([[1, 1, 0], [0, 1, 1]])
+    ratio = np.exp(logp.data - old)
+    policy = (np.minimum(ratio * adv, np.clip(ratio, 0.8, 1.2) * adv) * mask).sum() / 4
+    value = ((values.data - returns) ** 2 * mask).sum() / 4
+    got = ppo_loss(logp, values, old, adv, returns, mask, c=0.3)
+    want = 0.3 * value - policy
+    assert _same(got, want), (
+        f"c * masked mean of (values - returns)^2 minus the masked mean of clipped: {want:.6f}; got "
+        f"{float(getattr(got, 'data', got)):.6f}. Masked means divide by mask.sum(), here 4.")
+    problem = _learns(lambda: ppo_loss(logp, values, old, adv, returns, mask, c=0.3), logp, values)
+    assert not problem, problem
+
+
+def s176():
+    from random import Random
+    import numpy as np
+    from model import forward
+    from reinforce import group_batch, sample_answer
+    from rlhf import gae, head_scores, ppo, ppo_loss, reward_of, token_rewards, with_head
+    from train import new_state
+    from tune import apply, token_logprobs
+    cfg, model = _head()
+    ref = _copy(model)
+    rm = with_head(_tiny()[1], 9)
+    prompts = [[1, 2], [3], [4, 5]]
+    mine, theirs = _copy(model), _copy(model)
+    got = ppo(mine, ref, rm, cfg, prompts, 2, 2, group=3, inner=2, lr=0.05, beta=0.2, seed=8)
+    rng, state, want = Random(8), new_state(theirs), []
+    for _ in range(2):
+        prompt = rng.choice(prompts)
+        answers = [sample_answer(theirs, cfg, prompt, 2, rng) for _ in range(3)]
+        score = reward_of(rm, cfg, [(prompt, a) for a in answers]).data
+        x, y, m, old, ref_lp = group_batch(theirs, ref, cfg, prompt, answers)
+        values = head_scores(theirs, cfg, x).data * m
+        adv = gae(token_rewards(score, old, ref_lp, m, 0.2), values)
+        for _ in range(2):
+            logp = token_logprobs(forward(theirs, cfg, x), y)
+            apply(theirs, state, ppo_loss(logp, head_scores(theirs, cfg, x), old, adv, adv + values, m), 0.05)
+        want.append(float(score.mean()))
+    assert isinstance(got, list) and np.allclose(got, want), f"The mean reward (from rm) of each step: {np.round(want, 4).tolist()}; got {got!r}"
+    assert np.allclose(_flat(mine), _flat(theirs)), (
+        "The weights differ. Each step: a prompt and `group` answers as in GRPO, scores from rm, group_batch once, "
+        "values (times the mask) from the head, GAE of token_rewards, then `inner` updates with returns = adv + values.")
+    assert np.allclose(_flat(ref), _flat(model)), "ref must never change."
+
+
+# --- speculate.py ---------------------------------------------------------------
+
+def s177():
+    import speculate
+    table = {(1,): 5, (1, 5): 6, (1, 5, 6): 2, (1, 5, 6, 2): 9}
+    ids = [1]
+    got = _patched("speculate", "next_logits", _answers(table), lambda: speculate.draft(None, None, ids, 3))
+    assert list(got) == [5, 6, 2], (
+        f"3 tokens, each the best after the text AND the guesses so far: [5, 6, 2]; got {got!r}. Only the new ones.")
+    assert ids == [1], "Do not change the list you were given."
+    got = _patched("speculate", "next_logits", _answers(table), lambda: speculate.draft(None, None, [1, 5], 1))
+    assert list(got) == [6], f"k = 1: one token; got {got!r}"
+
+
+def s178():
+    import numpy as np
+    import speculate
+    from generate import next_logits
+    cfg, params = _tiny()
+    ids, proposed = [1, 4, 2, 7], [3, 3, 9]
+    want = []
+    for j in range(4):
+        scores = next_logits(params, cfg, ids + proposed[:j])
+        want.append(scores.index(max(scores)))
+    calls = []
+
+    def counted(p, c, x):
+        import model
+        calls.append(1)
+        return model.forward(p, c, x)
+    got = _patched("speculate", "forward", counted, lambda: speculate.verify(params, cfg, ids, proposed))
+    assert list(got) == want, (
+        f"The best token after ids, after ids + 1 guess, ..., after all 3: {want}; got {got!r}")
+    assert len(calls) == 1, f"ONE forward on ids + proposed gives them all; got {len(calls)} calls"
+    assert all(isinstance(t, int) for t in got), "ints, not NumPy numbers"
+
+
+def s179():
+    from speculate import accept
+    for proposed, checked, want, why in (([5, 6, 7], [5, 9, 7, 8], [5, 9], "6 differs: keep 5, then the big model's 9"),
+                                         ([5, 6, 7], [5, 6, 7, 8], [5, 6, 7, 8], "all agree: all 3, and the token after them"),
+                                         ([5, 6], [4, 6, 1], [4], "the first differs: only the big model's token"),
+                                         ([5, 3, 5], [5, 4, 5, 1], [5, 4], "stop at the FIRST difference")):
+        got = accept(proposed, checked)
+        assert list(got) == want, f"accept({proposed}, {checked}) is {want} ({why}); got {got!r}"
+
+
+def s180():
+    import numpy as np
+    from bigram import generate
+    from engine import init_params
+    from generate import next_logits
+    from sampling import greedy
+    from speculate import speculative
+    cfg, big = _tiny(context=24)
+    small = init_params(cfg, seed=11)
+    ids = [1, 4, 2]
+    plain = generate(lambda x: next_logits(big, cfg, x), ids, 9, greedy)
+    got = speculative(big, cfg, small, cfg, ids, 9, 3)
+    assert isinstance(got, tuple) and len(got) == 2, f"Return (ids, calls); got {type(got).__name__}"
+    assert list(got[0]) == plain, f"Exactly the big model's greedy text: {plain}; got {list(got[0])}"
+    got = speculative(big, cfg, big, cfg, ids, 9, 3)
+    assert list(got[0]) == plain and got[1] == 3, (
+        f"A draft that is the big model itself is always right: 4 tokens per call, 3 calls for 9; got {got[1]}")
+    got = speculative(big, cfg, big, cfg, ids, 10, 3)
+    assert list(got[0]) == generate(lambda x: next_logits(big, cfg, x), ids, 10, greedy) and got[1] == 3, (
+        "10 tokens: 3 calls give 12; keep the first 10.")
+    try:
+        speculative(big, cfg, small, cfg, ids, 20, 3)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("3 + 20 + 3 guesses do not fit in 24: raise ValueError")
+
+
+CHECKS = [globals()[f"s{i:02d}"] for i in range(1, 181)]
